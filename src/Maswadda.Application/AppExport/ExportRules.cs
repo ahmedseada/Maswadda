@@ -34,6 +34,8 @@ public static class ExportRules
         [CanvasItemType.Account] = "it is about your sign-ins",
         [CanvasItemType.Mail] = "it shows your mail",
         [CanvasItemType.Database] = "it needs your database",
+        [CanvasItemType.Ssh] = "it is the way to your server",
+        [CanvasItemType.TeamsChat] = "it is a private conversation",
         [CanvasItemType.ClipboardShelf] = "it holds what you copied",
         [CanvasItemType.FolderShortcut] = "it opens a folder of this PC",
         [CanvasItemType.AppShortcut] = "it opens an app of this PC",

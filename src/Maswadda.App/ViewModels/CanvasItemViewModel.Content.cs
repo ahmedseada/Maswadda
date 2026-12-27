@@ -14,6 +14,9 @@ public abstract partial class CanvasItemViewModel
         () => Host?.ClearElementAsync(this) ?? Task.CompletedTask,
         onError: ex => Notifications.ReportCrash($"Clear {Definition.DisplayName}", ex));
 
+    /// <summary>What ends when this card is deleted, as a sentence for the question; null when nothing does.</summary>
+    internal virtual string? EndsWhenDeleted => null;
+
     /// <summary>False when the card is only a file, a shortcut or a door: there is no content of its own to clear.</summary>
     public virtual bool CanClear => !Definition.Has(ElementCapabilities.FileBacked) || CanEditCaption;
 

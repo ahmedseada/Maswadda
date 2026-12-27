@@ -14,6 +14,7 @@ public sealed class TerminalSession : IDisposable
 {
     private readonly IPseudoTerminalFactory _factory;
     private readonly Func<string, string?> _getEnvironmentVariable;
+    private readonly TerminalLaunchSpec? _launch;
     private readonly object _gate = new();
     private IPseudoTerminal? _pty;
     private Decoder _decoder = Encoding.UTF8.GetDecoder();
@@ -24,13 +25,18 @@ public sealed class TerminalSession : IDisposable
     private bool _awaitsPrompt; // something was entered, and the shell has not asked for more since
     private int _idleProcesses; // of the shell at its prompt: some have a helper of their own. 0: not known yet
 
+    /// <param name="launch">
+    /// A program that is no shell, for example ssh. It starts only by <see cref="Start"/>, never by Enter, and what it reports about
+    /// folders is ignored: that comes from another computer.
+    /// </param>
     public TerminalSession(
         ShellProfile profile,
         string workingDirectory,
         IPseudoTerminalFactory factory,
         Func<string, string?>? getEnvironmentVariable = null,
         int columns = 120,
-        int rows = 30)
+        int rows = 30,
+        TerminalLaunchSpec? launch = null)
     {
         Profile = profile ?? throw new ArgumentNullException(nameof(profile));
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
@@ -38,9 +44,13 @@ public sealed class TerminalSession : IDisposable
         StartDirectory = workingDirectory;
         WorkingDirectory = workingDirectory;
         Buffer = new TerminalScreenBuffer(columns, rows);
-        Buffer.WorkingDirectoryReported += OnWorkingDirectoryReported;
         Buffer.ResponseRequested += OnResponseRequested;
-        RefreshGitBranch();
+        _launch = launch;
+        if (launch is null)
+        {
+            Buffer.WorkingDirectoryReported += OnWorkingDirectoryReported;
+            RefreshGitBranch();
+        }
     }
 
     public Guid Id { get; } = Guid.NewGuid();
@@ -61,6 +71,9 @@ public sealed class TerminalSession : IDisposable
     public bool IsRunning { get; private set; }
 
     public int? ExitCode { get; private set; }
+
+    /// <summary>The user typed or pasted something since it began.</summary>
+    public bool WasTypedInto { get; private set; }
 
     /// <summary>
     /// A program still runs in the shell, or something that it started. A shell that does not report its prompt (WSL) counts as
@@ -117,7 +130,7 @@ public sealed class TerminalSession : IDisposable
         try
         {
             (int columns, int rows) = (Buffer.Columns, Buffer.Rows);
-            TerminalLaunchSpec spec = ShellLaunchBuilder.Build(Profile, StartDirectory, _getEnvironmentVariable);
+            TerminalLaunchSpec spec = _launch ?? ShellLaunchBuilder.Build(Profile, StartDirectory, _getEnvironmentVariable);
             pty = _factory.Start(spec, (short)Math.Min(columns, short.MaxValue), (short)Math.Min(rows, short.MaxValue));
             IPseudoTerminal started = pty;
             started.OutputReceived += (bytes, count) => OnPtyOutput(started, bytes, count);
@@ -170,12 +183,16 @@ public sealed class TerminalSession : IDisposable
                 TerminalShellKind.Wsl => "Enable the Windows Subsystem for Linux and install a distribution (wsl --install).",
                 _ => null
             };
-            if (hint is not null)
+            if (hint is not null && _launch is null)
             {
                 Buffer.Feed($"\x1b[33m{hint}\x1b[0m\r\n");
             }
 
-            Buffer.Feed("\x1b[90m[Press Enter to try again]\x1b[0m\r\n");
+            if (_launch is null)
+            {
+                Buffer.Feed("\x1b[90m[Press Enter to try again]\x1b[0m\r\n");
+            }
+
             OutputReceived?.Invoke(this, EventArgs.Empty);
         }
 
@@ -225,7 +242,7 @@ public sealed class TerminalSession : IDisposable
         }
 
         Buffer.EndProgram();
-        Buffer.Feed($"\r\n\x1b[90m[Process exited with code {code}. Press Enter to restart]\x1b[0m\r\n");
+        Buffer.Feed($"\r\n\x1b[90m[{(_launch is null ? $"Process exited with code {code}. Press Enter to restart" : "Ended")}]\x1b[0m\r\n");
         OutputReceived?.Invoke(this, EventArgs.Empty);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -304,7 +321,7 @@ public sealed class TerminalSession : IDisposable
         return true;
     }
 
-    /// <summary>Sends keystrokes or pasted text to the shell. Enter on an ended shell starts a new one.</summary>
+    /// <summary>Sends keystrokes or pasted text to the shell. Enter on an ended shell starts a new one, but never a program of a card (its launch).</summary>
     public void Write(string data)
     {
         if (string.IsNullOrEmpty(data))
@@ -322,6 +339,7 @@ public sealed class TerminalSession : IDisposable
             }
 
             _awaitsPrompt |= data.Contains('\r');
+            WasTypedInto = true;
             if (IsRunning && _typedEarly is not null)
             {
                 _typedEarly.Add(data);
@@ -334,7 +352,7 @@ public sealed class TerminalSession : IDisposable
 
         if (!running)
         {
-            if (data.Contains('\r'))
+            if (data.Contains('\r') && _launch is null)
             {
                 Restart();
             }

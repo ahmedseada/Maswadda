@@ -66,7 +66,7 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         string[] withoutNames =
         [
             // Looking for something in the card.
-            "DataViewer: Filter data", "Database: Find a table", "Mail: Search in subject and sender", "Environment: Filter the output", "FolderShortcut: Find by name",
+            "DataViewer: Filter data", "Database: Find a table", "Mail: Search in subject and sender", "Environment: Filter the output", "FolderShortcut: Find by name", "TeamsChat: Search your chats",
             // Compared or read exactly as written, so a name would never become its value.
             "TextDiff: Original label", "TextDiff: Original text", "TextDiff: Changed label", "TextDiff: Changed text", "DataViewer: Data source",
             // Numbers and colours.
@@ -75,7 +75,7 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
             // Names of things, which decide how the value is kept or what it is for.
             "ApiRequest: Name", "ApiRequest: Header", "Environment: Name", "Environment: Variable name",
             // The value of a secret must have nothing to do with variables; the chat is a conversation, not a text of the pad.
-            "Secret: Label (e.g. Password, API key). The value itself is never shown here unless you reveal it.", "Chat: Message",
+            "Secret: Label (e.g. Password, API key). The value itself is never shown here unless you reveal it.", "Chat: Message", "TeamsChat: Message",
             // Sent to GitHub exactly as written: the value of a variable, which may be a secret, must not go there.
             "Repository: TitleBox", "Repository: BranchBox", "Repository: TargetBox", "Repository: WordsBox",
             "Project: TitleBox", "Project: BranchBox", "Project: TargetBox", "Project: WordsBox"

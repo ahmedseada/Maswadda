@@ -1,6 +1,6 @@
 # Register Maswadda at GitHub, GitLab and Microsoft
 
-First GitHub, then [GitLab](#gitlab), then [Microsoft for Azure DevOps](#microsoft-for-azure-devops).
+First GitHub, then [GitLab](#gitlab), then [Microsoft for Azure DevOps and Teams](#microsoft-for-azure-devops-and-teams).
 
 Account cards sign in to GitHub in the browser with a **GitHub App**. You register it once. It needs no server and no
 client secret. Until then the card says that sign-in is not set up, and a pasted token works.
@@ -101,13 +101,16 @@ Copy the **Application ID**. It is public. Do not copy the secret: Maswadda does
 **With a token instead:** on GitLab, **Edit profile › Access › Personal access tokens**. Scope `read_api` to read, or `api` to
 allow changes too. Paste it in Settings › Integrations › **GitLab token**, or **Token for your GitLab server**.
 
-# Microsoft, for Azure DevOps
+# Microsoft, for Azure DevOps and Teams
 
 Account cards sign in to Azure DevOps with a **work or school account** and an app at Microsoft Entra, by a code that the
 user types. It is a public client: no secret. Until it is registered the card says so, and a pasted token works.
 
 **Personal Microsoft accounts** (outlook.com, hotmail.com) can't sign in this way: Microsoft gives such apps no token for
 Azure DevOps. They use a pasted token.
+
+**Teams Chat cards** use the same app with a sign-in of their own, on the card. They need a work or school account too; there is no
+pasted token for them.
 
 ## 1. Create the app
 
@@ -125,6 +128,7 @@ Then in the app:
 |---|---|
 | Authentication › Advanced settings › **Allow public client flows** | **Yes**, then **Save**. Without it Microsoft asks for a secret. |
 | API permissions › Add a permission › **Azure DevOps** › **Delegated permissions** | `vso.work_write`, `vso.code_write`, `vso.build_execute` |
+| API permissions › Add a permission › **Microsoft Graph** › **Delegated permissions** | `Chat.Read`, `ChatMessage.Send`, `User.Read`, `offline_access`. Only for Teams Chat cards. |
 | Certificates & secrets | Nothing. Maswadda uses no secret. |
 
 | Permission | Why |
@@ -132,9 +136,12 @@ Then in the app:
 | `vso.work_write` | List, create, comment, close and reopen work items. |
 | `vso.code_write` | Pull requests: list, create, comment, approve, complete. Branches: list, compare, create. |
 | `vso.build_execute` | List builds, read a log, run again, cancel. |
+| `Chat.Read` | The user's own chats and their messages. |
+| `ChatMessage.Send` | Send a message as the user. |
+| `User.Read` | The name on the card, and which messages are the user's own. |
 
-Each also reads. Maswadda asks besides for `openid`, `profile` (the name on the card) and `offline_access` (to renew the
-sign-in). The user's own rights in Azure DevOps still limit what is possible.
+The three for Azure DevOps also read; there Maswadda asks besides for `openid`, `profile` (the name on the card) and `offline_access` (to renew the
+sign-in). For Teams it asks for `offline_access` besides. The user's own rights still limit what is possible.
 
 ## 2. Put the application ID in Maswadda
 
@@ -149,7 +156,7 @@ Copy the **Application (client) ID** from **Overview**. It is public.
 - **Codes**: Microsoft advises organizations to block sign-in by code (Conditional Access › Authentication flows). Then the
   sign-in fails, or ends later, and Maswadda says so.
 
-A pasted token works in both cases, if the organization allows tokens.
+For Azure DevOps a pasted token works in both cases, if the organization allows tokens. For Teams there is no other way.
 
 **Take the right away:** <https://myapps.microsoft.com>, the app's menu › **Manage your application** › **Revoke**. A new app
 shows there only when **Enterprise apps › Maswadda › Properties › Visible to users** is **Yes**.

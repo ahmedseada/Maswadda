@@ -365,6 +365,13 @@ Enter) starts one: never start or type into one from loading, a hook, an agent o
 The card stores the name of a shell and a folder, and nothing that was typed or shown. `TerminalCardView` gives the session to the
 newest view of the card, and sets `IsSeen` so that a card outside the window draws nothing.
 
+**SSH** is the same terminal (`ITerminalCard`) with Windows' own `ssh.exe` in it. Only `ConnectCommand` starts it: a `TerminalSession`
+with a `launch` never starts again by Enter, and ignores what the server says about folders. `SshElementCore` checks every part when it is
+read and again when variables are filled, and gives ssh a list of arguments: never add an option from a text, `-o` least of all. After the
+server's name ssh still reads options, so what runs after connecting stands behind `--`. That command is allowed once per card
+(`SshElementCore.Mark` has the card's id). `SshTalk` guesses the state from ssh's words, for show only. Of the `.ssh` folder only `config` is
+read, only when the list is opened, and only its names.
+
 ## Account, Repository and Project
 
 - **Account** stores nothing. `IRepositorySignIn` (`GitHubSignIn`, `GitLabSignIn`, `AzureDevOpsSignIn`, each a `RepositoryDeviceSignIn`) owns the
@@ -379,6 +386,15 @@ newest view of the card, and sets `IsSeen` so that a card outside the window dra
 - **Project** reads through `IProjectPort`: columns are the states of the current sprint (Azure DevOps), the lists of a board
   (GitLab) or milestones (GitHub). It stores only the address (`ProjectAddress`) and the filters. What it shares with the
   Repository card (calls, rows, the form, the switch and the question) is in `RepositoryCardViewModel`.
+
+## Teams Chat
+
+One chat through `ITeamsPort` (`TeamsChats`, Microsoft Graph v1.0) with `TeamsSignIn`, which shares the application ID with Azure DevOps
+but has its own token. It is not registered as an `IRepositorySignIn`: the Account card lists those. **No timer:** Microsoft lets an app
+look for changes in Teams only once a day, so messages are read when the user opens, comes back, writes or refreshes. After a 429
+nothing is asked until `Retry-After`. A message is sent once; without an answer it is `Unsure`, the card looks for it once, and only
+the user sends it again. The card stores `ChatId` and `Name`; drafts and messages on their way are in `TeamsOutboxes`, in memory.
+`TeamsText` turns HTML into text and links: never show a message as HTML or load a picture of it.
 
 ## Event and Hook
 

@@ -109,5 +109,11 @@ public enum CanvasItemType
     Ruler = 74,
 
     /// <summary>Records an area of the screen as a GIF by a click. The card stores no recording: it is a temporary file until it is put on the pad.</summary>
-    ScreenGif = 76
+    ScreenGif = 76,
+
+    /// <summary>One server, connected only by a click with Windows' own ssh, in the built-in terminal. It stores the way to the server, never a password or what was shown.</summary>
+    Ssh = 78,
+
+    /// <summary>One Microsoft Teams chat of the user, read and answered. It stores which chat, never a message or a sign-in.</summary>
+    TeamsChat = 79
 }

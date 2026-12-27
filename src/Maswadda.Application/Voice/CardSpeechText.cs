@@ -82,6 +82,8 @@ public static partial class CardSpeechText
             CanvasItemType.Ruler => Join(Label(ar ? "مسطرة" : "Ruler", card.Title), plain),
             CanvasItemType.ScreenGif => Label(ar ? "تسجيل الشاشة" : "Screen to GIF", card.Title),
             CanvasItemType.Terminal => Label(ar ? "طرفية" : "Terminal", card.Title),
+            CanvasItemType.Ssh => Label(ar ? "خادم" : "Server", card.Title),
+            CanvasItemType.TeamsChat => Label(ar ? "محادثة تيمز" : "Teams chat", card.Title),
             CanvasItemType.Event => Label(ar ? "حدث" : "Event", card.Title),
             CanvasItemType.Hook => Label(ar ? "خطّاف" : "Hook", card.Title),
             CanvasItemType.AgenticCode => Label(ar ? "مهمة برمجة" : "Coding job", card.Title),

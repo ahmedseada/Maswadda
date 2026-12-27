@@ -301,6 +301,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
         services.AddScreenTools();
+        services.AddSingleton<Elements.TeamsOutboxes>();
         services.AddElementAppServices();
         services.AddMaswaddaGiphy();
         services.AddSingleton<GiphyPickerViewModel>();

@@ -28,7 +28,7 @@ public sealed class ClearCardTests(ITestOutputHelper output) : IAsyncLifetime
 {
     /// <summary>Only a file, a shortcut or a door: nothing of their own to clear.</summary>
     private static readonly CanvasItemType[] WithoutClear =
-        [CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker, CanvasItemType.AppShortcut, CanvasItemType.FolderShortcut, CanvasItemType.BoardPortal, CanvasItemType.Account, CanvasItemType.Terminal, CanvasItemType.ScreenGif];
+        [CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker, CanvasItemType.AppShortcut, CanvasItemType.FolderShortcut, CanvasItemType.BoardPortal, CanvasItemType.Account, CanvasItemType.Terminal, CanvasItemType.Ssh, CanvasItemType.ScreenGif];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("MaswaddaClear_").FullName;
     private readonly ScriptedDialogs _dialogs = new(accept: true);

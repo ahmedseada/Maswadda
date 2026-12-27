@@ -685,10 +685,10 @@ public static class SettingsCatalog
         list.Add(new TextSettingDescriptor(
             nameof(AppSettings.AzureDevOpsClientId), SettingCategory.Integrations,
             "Microsoft application ID",
-            "Lets Account cards sign in to Azure DevOps in your browser with a work or school account. It is the public application (client) ID of the app that Maswadda uses at Microsoft Entra, not a secret. Leave it empty for the one that comes with Maswadda.",
+            "Lets Account cards sign in to Azure DevOps, and Teams Chat cards to Microsoft Teams, in your browser with a work or school account. It is the public application (client) ID of the app that Maswadda uses at Microsoft Entra, not a secret. Leave it empty for the one that comes with Maswadda.",
             s => s.AzureDevOpsClientId, (s, v) => s with { AzureDevOpsClientId = TextSettingDescriptor.Normalize(v) })
         {
-            Section = RepositorySection, Placeholder = "Built in", Keywords = ["azure", "devops", "microsoft", "entra", "application", "client", "sign in", "login", "account"],
+            Section = RepositorySection, Placeholder = "Built in", Keywords = ["azure", "devops", "teams", "microsoft", "entra", "application", "client", "sign in", "login", "account"],
             Check = t => AzureDevOpsRegistration.IsClientId(t.Trim()) ? null : "This is not an application ID. It looks like 00000000-0000-0000-0000-000000000000."
         });
         list.Add(new TextSettingDescriptor(

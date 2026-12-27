@@ -38,7 +38,7 @@
                 <TextBlock Text="{Binding StartText}" Opacity="0.55" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"/>
             </Button>
             <TextBlock x:Name="Elsewhere" Text="Open in another view" Style="{DynamicResource ElementMutedTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
-            <controls:Skeleton IsLoading="{Binding IsWaiting}" Count="2" Margin="10,8" VerticalAlignment="Top" AutomationProperties.Name="The shell is starting"/>
+            <controls:Skeleton IsLoading="{Binding IsWaiting}" Count="2" Margin="10,8" VerticalAlignment="Top" AutomationProperties.Name="Waiting for the first words"/>
         </elements:RoundedGrid>
     </DockPanel>
 </UserControl>
