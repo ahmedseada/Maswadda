@@ -70,6 +70,7 @@ public static class DependencyInjection
         services.TryAddSingleton<ICodeHelpPort, CodeHelp.IdrakCodeHelpService>();
         services.TryAddSingleton<IWeekSummaryPort, IdrakWeekSummaryService>();
         services.TryAddSingleton<IAskDatabasePort, IdrakAskDatabaseService>();
+        services.TryAddSingleton<Maswadda.Application.FillCard.IFillCardPort, FillCard.IdrakFillCardService>();
         services.TryAddSingleton<ITaskStepsPort, IdrakTaskStepsService>();
         services.TryAddSingleton<IActionItemsPort, IdrakActionItemsService>();
         services.TryAddSingleton<ICardSuggestionsPort, IdrakCardSuggestionsService>();

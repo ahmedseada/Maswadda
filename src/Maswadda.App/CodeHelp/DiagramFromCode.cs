@@ -34,7 +34,7 @@ public sealed class DiagramFromCode(ICodeHelpPort port, ICanvasItemRepository ca
         };
     }
 
-    private static bool IsDarkTheme() =>
+    internal static bool IsDarkTheme() =>
         System.Windows.Application.Current?.TryFindResource("SurfaceBrush") is SolidColorBrush surface
         && new ColorValue(surface.Color.R, surface.Color.G, surface.Color.B).RelativeLuminance() < 0.4;
 }

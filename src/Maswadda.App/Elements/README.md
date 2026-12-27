@@ -176,6 +176,22 @@ board asks, saves what is typed, and makes one undo step. An element only overri
 | `StopWork()` | cancels the card's job, stops media | end what runs and drop a shown answer |
 | `ResetContent(now)` | sets `EmptyContent` on the model | content that is kept outside the text |
 
+### Fill (✦)
+
+The same buttons start with ✦: the user types or says what the card should hold, sees the answer and accepts it (W18). It is in the
+shared header and in "Fill with Idrak…", so an element does nothing for it. Which cards have it is said in one place,
+`CardFills` (Application/FillCard): a new type needs either a `CardFill` there (one short instruction, `Read` and `Write`)
+or a line in `CardFills.LeftOut` with the reason; `FillCardTests` fails without one of both.
+
+| Member of `CardFill` | Say… |
+|---|---|
+| `Form` | `Text`, `Code`, or `Json` for a card of fields (`FillFields` reads them and refuses unknown names) |
+| `Read`, `Write` | the stored text as the model reads it, and the stored text with an answer in it, or why it does not fit |
+| `OnlyAdds` | the answer is put beside what is there |
+| `NotYet` | what is missing before the card can be filled |
+
+`Write` may never run, switch on or send anything, and a card in `PrivateCards` gives nothing of its content to the model.
+
 ### Format
 
 The button beside Clear, "Format Content" in the menu, and Shift+Alt+F tidy a card as one undo step. An element that has

@@ -30,4 +30,5 @@ public interface ICodeHelpPort
 /// <summary>What the model wrote.</summary>
 /// <param name="Model">The model that wrote it.</param>
 /// <param name="Notice">Something the user should know about it (the model has no chat template), or null.</param>
-public sealed record CodeHelpAnswer(string Text, string Model, string? Notice = null);
+/// <param name="Problem">Why it cannot be used as it is, or null. It is shown all the same.</param>
+public sealed record CodeHelpAnswer(string Text, string Model, string? Notice = null, string? Problem = null);

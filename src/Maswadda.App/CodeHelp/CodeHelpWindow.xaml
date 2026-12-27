@@ -1,6 +1,8 @@
 <Window x:Class="Maswadda.App.CodeHelp.CodeHelpWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ai="clr-namespace:Maswadda.App.Controls.Ai"
+        xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
         Style="{StaticResource ThemedWindowStyle}"
         Title="{Binding Title, Mode=OneWay}"
         Width="760"
@@ -23,6 +25,20 @@
                 <ComboBox ItemsSource="{Binding Choice.Options}" SelectedItem="{Binding Choice.Selected}" DisplayMemberPath="Label"
                           Width="200" Padding="8,4" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Choice.Label}"/>
             </DockPanel>
+            <!-- The request in the user's words, typed or spoken -->
+            <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0" Visibility="{Binding Prompt, Converter={StaticResource NullToVisibility}}">
+                <Grid>
+                    <TextBox x:Name="PromptBox" Text="{Binding Prompt.Text, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding Prompt.Direction, FallbackValue=LeftToRight}"
+                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="58" MaxHeight="130" Padding="8,6,30,6" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                             IsReadOnly="{Binding IsBusy, Mode=OneWay}" PreviewKeyDown="OnPromptKey"
+                             behaviors:VoiceDictation.ShowMic="True" behaviors:VoiceDictation.TargetName="the request"
+                             ToolTip="Enter sends, Shift+Enter starts a new line" AutomationProperties.Name="What the card should hold"/>
+                    <TextBlock Text="{Binding Prompt.Hint}" Foreground="{DynamicResource TextMutedBrush}" Margin="11,8,34,0" VerticalAlignment="Top" TextWrapping="Wrap" IsHitTestVisible="False"
+                               Visibility="{Binding Prompt.IsEmpty, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
+                </Grid>
+                <TextBlock Text="{Binding Prompt.Note}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Visibility="{Binding Prompt.Note, Converter={StaticResource NullToVisibility}, FallbackValue=Collapsed}"/>
+            </StackPanel>
             <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Options}" Focusable="False" Margin="0,6,0,0">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -31,8 +47,9 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-                <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True"/>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" IsCancel="True"/>
                 <Button Content="{Binding CopyLabel}" Command="{Binding CopyCommand}" Margin="8,0,0,0"
                         Visibility="{Binding CopyLabel, Converter={StaticResource NullToVisibility}}"/>
                 <Button Content="Stop" Command="{Binding StopCommand}" Margin="8,0,0,0" ToolTip="Stop the model"
@@ -41,6 +58,10 @@
                         Visibility="{Binding IsBusy, Converter={StaticResource InverseBoolToVisibility}}"/>
                 <Button Content="{Binding AcceptLabel}" Command="{Binding AcceptCommand}" Style="{StaticResource PrimaryAccentButtonStyle}" Margin="8,0,0,0"/>
             </StackPanel>
+            <ai:ChatModelChoice DataContext="{Binding Models}" IsQuiet="True" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,8,0"
+                                IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=Window}}"
+                                Visibility="{Binding DataContext.Models, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource NullToVisibility}}"/>
+            </DockPanel>
             <TextBlock DockPanel.Dock="Bottom" Text="{Binding ProblemText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
                        AutomationProperties.LiveSetting="Polite"
                        Visibility="{Binding ProblemText, Converter={StaticResource NullToVisibility}}"/>
@@ -57,15 +78,41 @@
                 <DockPanel Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock DockPanel.Dock="Top" Text="Idrak is working…" Foreground="{DynamicResource TextMutedBrush}" AutomationProperties.LiveSetting="Polite"/>
                     <ProgressBar DockPanel.Dock="Top" IsIndeterminate="{Binding IsBusy}" Height="4" Margin="0,6,0,8"/>
-                    <TextBox Text="{Binding Preview.Text, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FlowDirection="LeftToRight"
+                    <TextBox Text="{Binding Preview.Text, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FlowDirection="{Binding PreviewDirection}"
                              TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="The answer so far"/>
                 </DockPanel>
 
-                <!-- The answer as the difference from the card's code -->
-                <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource SurfaceBrush}"
+                <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" MaxHeight="300"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Visibility="{Binding ShowsPicture, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+                    <Image Source="{Binding Picture}" MaxHeight="280" Stretch="Uniform" StretchDirection="DownOnly" AutomationProperties.Name="The diagram"
+                           Visibility="{Binding Picture, Converter={StaticResource NullToVisibility}}"/>
+                    <TextBlock Text="{Binding PictureProblem}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite"
+                               Visibility="{Binding PictureProblem, Converter={StaticResource NullToVisibility}}"/>
+                </StackPanel>
+
+                <!-- The answer as the difference from what is in the card -->
+                <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource SurfaceBrush}"
                         Visibility="{Binding ShowsDifference, Converter={StaticResource BoolToVisibility}}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Difference}" Margin="0,4" Focusable="False" FlowDirection="LeftToRight">
+                    <!-- Only the lines in sight are made, or a long answer holds the window -->
+                    <ItemsControl ItemsSource="{Binding Difference}" Focusable="False" FlowDirection="{Binding AnswerDirection}"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel">
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="0,4">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid>
@@ -88,24 +135,12 @@
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    </ItemsControl>
                 </Border>
 
                 <!-- The answer as text to edit, under its picture when it is a diagram -->
-                <Grid Visibility="{Binding ShowsText, Converter={StaticResource BoolToVisibility}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" MaxHeight="300"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <StackPanel Visibility="{Binding ShowsPicture, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
-                        <Image Source="{Binding Picture}" MaxHeight="280" Stretch="Uniform" StretchDirection="DownOnly" AutomationProperties.Name="The diagram"
-                               Visibility="{Binding Picture, Converter={StaticResource NullToVisibility}}"/>
-                        <TextBlock Text="{Binding PictureProblem}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
-                                   AutomationProperties.LiveSetting="Polite"
-                                   Visibility="{Binding PictureProblem, Converter={StaticResource NullToVisibility}}"/>
-                    </StackPanel>
-                    <TextBox Grid.Row="1" Text="{Binding Answer, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FlowDirection="{Binding AnswerDirection}"
+                <TextBox Grid.Row="1" Visibility="{Binding ShowsText, Converter={StaticResource BoolToVisibility}}" IsReadOnly="{Binding IsReadOnly, Mode=OneWay}"
+                             Text="{Binding Answer, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FlowDirection="{Binding AnswerDirection}"
                              AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                              AutomationProperties.Name="The answer"/>
                 </Grid>
