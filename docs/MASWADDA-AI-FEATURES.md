@@ -8,11 +8,11 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **76 AI features**: 74 done and 2 partly done. **32 more** are worth building, and 14 were tried or removed.
+Maswadda has **76 AI features**: 74 done and 2 partly done. **33 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
-| Writing | 11 | 0 | 3 | 5 |
+| Writing | 11 | 0 | 4 | 5 |
 | Search | 4 | 0 | 3 | 3 |
 | Voice and audio | 9 | 1 | 5 | 3 |
 | Images and documents | 4 | 0 | 4 | 0 |
@@ -22,7 +22,7 @@ Maswadda has **76 AI features**: 74 done and 2 partly done. **32 more** are wort
 | Chat and research | 6 | 0 | 3 | 4 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 3 | 1 | 3 | 1 |
-| **All** | 74 | 2 | 32 | 40 |
+| **All** | 74 | 2 | 33 | 40 |
 
 Of the 76 features, 40 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
@@ -45,7 +45,7 @@ Of the 76 features, 40 have a recorded run with a real model. For the other 36 t
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 18 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 19 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 4 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -62,7 +62,7 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 
 **On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
 
-C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. They are done since that day.
+C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. They are done since that day. W18: the owner agreed on 27 December 2026 that it is built.
 
 ## Feature tree
 
@@ -89,6 +89,7 @@ Maswadda AI
 │   ├── [x] W17 Pad to slides  [Medium | done | ✅]
 │   ├── [ ] W11 Write a message from my notes  [Medium | work S | Useful]
 │   ├── [ ] W12 Translate a whole pad  [Medium | work M | Useful]
+│   ├── [ ] W18 Fill any card  [Medium | work L | Must have]
 │   └── [ ] W13 Write a report from a pad  [Huge | work L | Useful]
 ├── Search
 │   ├── [x] S1 Search by meaning  [Small | done | ☑]
@@ -212,6 +213,7 @@ Maswadda AI
 - [x] **W17 Pad to slides** ✅ A pad or the selected cards become a short slide show: a title and three or four points for each part, with the pictures and code of its cards. You change the slides, then show them full screen.
 - [ ] **W11 Write a message from my notes** (Useful · Medium model · work S) Select five cards and get a client email, a status update or a formal Arabic letter.
 - [ ] **W12 Translate a whole pad** (Useful · Medium model · work M) Makes a second pad in the other language with the same layout, and keeps names and terms the same on every card.
+- [ ] **W18 Fill any card** (Must have · Medium model · work L) A ✦ button on every card: type or say what should be in it, press Send, and your model writes it in the form of that card. You see it first and accept it. It fills a card and never runs it.
 - [ ] **W13 Write a report from a pad** (Useful · Huge model · work L) 40 research cards become a structured report, section by section, with a link back to the card behind each part.
 
 ### Search
@@ -496,6 +498,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 |---|---|---|---|---|---|---|---|
 | W11 | Selection › ✦ Idrak | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | – |
 | W12 | Pad ▾ | `ChatGenerator.StreamBatchAsync` | Medium | Should fit, not measured | M | Now | Quality for long Arabic text is not measured |
+| W18 | The ✦ button on every card | `ChatGenerator.StreamAsync`, `JsonRepairs`, `LiveTranscriber` | Medium | Should fit, not measured | L | Now | Any chat model; quality per card type is not measured yet |
 | W13 | Export ▾ | `ChatGenerator.StreamAsync`, `RetrievalIndex` | Huge | No | L | Now | An 8B model could draft single sections; a good long text needs more than your GPU holds |
 
 ### Search
