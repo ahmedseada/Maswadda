@@ -35,6 +35,13 @@ public partial class AppWindow : Window
         When(viewModel.Preview, nameof(QuickPreviewViewModel.IsOpen), () => viewModel.Preview.IsOpen && PreviewHost.Child is null, () => PreviewHost.Child = new QuickPreviewDrawer { DataContext = viewModel.Preview });
         When(viewModel.Dialog, nameof(DialogViewModel.IsOpen), () => viewModel.Dialog.IsOpen && DialogHost.Child is null, () => DialogHost.Child = new CustomDialogOverlay { DataContext = viewModel.Dialog });
 
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AppWindowViewModel.Opacity) && Handle != IntPtr.Zero)
+            {
+                SeeThrough.Apply(Handle, viewModel.Opacity);
+            }
+        };
         StateChanged += (_, _) => _isMaximized = WindowState == WindowState.Maximized || (WindowState == WindowState.Minimized && _isMaximized);
         viewModel.IdentityChanged += (_, _) => ApplyIdentity();
         viewModel.CloseRequested += (_, _) => Close();
@@ -60,6 +67,8 @@ public partial class AppWindow : Window
     {
         base.OnSourceInitialized(e);
         TaskbarIdentity.Apply(Handle, ViewModel.Target); // before the taskbar shows the window
+        SeeThrough.Allow(Handle, () => ViewModel.Opacity < 1);
+        SeeThrough.Apply(Handle, ViewModel.Opacity);
     }
 
     protected override async void OnClosing(CancelEventArgs e)

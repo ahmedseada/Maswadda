@@ -434,6 +434,43 @@ public sealed class AppWindowTests(ITestOutputHelper output)
     });
 
     [Fact]
+    public void PinOnTop_OpensTheCardOverAllWindows_AndItCanBeSeeThrough() => AppWindowRig.Run(output, async rig =>
+    {
+        CanvasItemViewModel card = await rig.NewAsync(CanvasItemType.Text, "Remember the milk");
+        ActionDescriptor pin = card.GetActions(rig.H.Board.CreateActionContext(), ActionPlacement.ContextMenu).Single(a => a.Label == "Pin on Top");
+        await ((AsyncRelayCommand)pin.Command!).ExecuteAsync(null);
+        AppWindow window = Assert.Single(rig.Host.Windows);
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        Assert.True(window.Topmost);
+        Assert.Equal(1, SeeThrough.Of(handle));
+        Assert.DoesNotContain(window.ViewModel.Card!.GetActions(window.ViewModel.Board.CreateActionContext(), ActionPlacement.ContextMenu), a => a.Label == "Pin on Top");
+
+        await AppWindowRig.RunAsync(AppWindowRig.Entry(window.ViewModel.Menu(), "See-through", "30 %"));
+        Assert.Equal(0.7, SeeThrough.Of(handle), 0.01);
+        Assert.True(AppWindowRig.Entry(window.ViewModel.Menu(), "See-through", "30 %").IsChecked);
+        await AppWindowRig.CloseAsync(window);
+        Assert.Equal("Remember the milk", (await rig.H.Items.GetByIdAsync(card.Id))!.TextContent); // the card stays
+
+        AppWindow again = await rig.OpenAsync(card);
+        handle = new WindowInteropHelper(again).Handle;
+        Assert.True(again.Topmost);
+        Assert.Equal(0.7, SeeThrough.Of(handle), 0.01);
+        await AppWindowRig.RunAsync(AppWindowRig.Entry(again.ViewModel.Menu(), "See-through", "Off"));
+        Assert.Equal(1, SeeThrough.Of(handle));
+
+        // A window that is open already is only put on top; what was stored by an older Maswadda or by hand can't hide it.
+        await AppWindowRig.RunAsync(AppWindowRig.Entry(again.ViewModel.Menu(), "Always on Top"));
+        Assert.False(again.Topmost);
+        Assert.True(await rig.Host.PinAsync(AppTarget.Card(card.Id)));
+        Assert.True(again.Topmost);
+        Assert.Single(rig.Host.Windows);
+        await AppWindowRig.CloseAsync(again);
+        AppWindowSettings kept = await rig.Host.Settings.OfAsync(AppTarget.Card(card.Id));
+        await rig.Host.Settings.SaveAsync(AppTarget.Card(card.Id), kept with { Opacity = 0 });
+        Assert.Equal(1, (await rig.OpenAsync(card)).ViewModel.Opacity);
+    });
+
+    [Fact]
     public void TheIcon_IsTheCards_AnEmojiOrAPicture() => AppWindowRig.Run(output, async rig =>
     {
         CanvasItemViewModel card = await rig.NewAsync(CanvasItemType.Timer);

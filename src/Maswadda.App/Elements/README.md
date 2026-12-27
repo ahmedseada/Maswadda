@@ -398,6 +398,14 @@ newest view of the card, and sets `IsSeen` so that a card outside the window dra
   shows its question on the Hook card each time. There is no way to skip it. `MadeIssue` keeps such an issue from starting the
   Event that led to it.
 
+## Ruler and Screen to GIF
+
+Both take the screen only after a click on their button: no `ICardRunner`, no palette entry, nothing on load, undo or paste.
+The parts are in `ScreenTools/`: `IScreenPicker` (the user marks a line or an area), `ScreenGifs` (one recording at a time, kept
+as a temporary file until it is put on the pad), `ScreenRecorder` and `GifWriter` on a thread of their own. Tests give a pretend
+`IScreenPicker` and `IScreenSource`; no test may read the real screen. The app sees scaled pixels, so code that needs real ones
+runs inside `RealPixels.Use()`, never across an `await`.
+
 ## Reactions
 
 Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu

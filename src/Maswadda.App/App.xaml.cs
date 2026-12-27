@@ -12,6 +12,7 @@ using Maswadda.App.Services.Voice;
 using Maswadda.App.Checker;
 using Maswadda.App.StagedWriting;
 using Maswadda.App.TestWriting;
+using Maswadda.App.ScreenTools;
 using Maswadda.App.Terminal;
 using Maswadda.App.Voice;
 using Maswadda.App.Validation;
@@ -299,6 +300,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddScreenTools();
         services.AddElementAppServices();
         services.AddMaswaddaGiphy();
         services.AddSingleton<GiphyPickerViewModel>();

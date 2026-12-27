@@ -63,27 +63,6 @@ Added 27 December 2026.
 Every `TODO`, `FIXME` and `HACK` of a folder with its file and line, in groups by file. A click opens the line; one can become a
 task. It leaves out `bin`, `obj`, `node_modules` and what `.gitignore` names, reads in the background, and changes no file.
 
-## Pin
-
-Added 27 December 2026.
-
-Keeps a picture, text or card on top of all windows in a small window. Size and see-through can be set; closing it leaves the card
-as it is. Run as app may already do most of this: check it first.
-
-## Ruler
-
-Added 27 December 2026.
-
-Measures on the screen in pixels: drag from one point to another and see width, height and distance. Escape ends it. The result can
-be copied or put on the pad. Must be right on screens with another scaling and on several screens.
-
-## Screen to GIF
-
-Added 27 December 2026.
-
-Mark an area, record it, stop, and the GIF is on the pad. A red frame shows what is recorded; no sound, nothing is recorded before
-the click, and there is a limit on length and size. To check before building: how to write the GIF without a new library.
-
 ## Test Server
 
 Added 27 December 2026. The owner wants a minimal environment, not Windows Sandbox.
