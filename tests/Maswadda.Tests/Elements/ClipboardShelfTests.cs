@@ -255,8 +255,10 @@ public sealed class ClipboardShelfTests(ITestOutputHelper output) : IAsyncLifeti
         ClipboardShelfElementViewModel arabic = await AddAsync("الحافظة", new ShelfEntry { Kind = ShelfEntryKind.Picture, Text = "خريطة.png", File = file }, Text("شكرا، سأرسل الملف غدا"), Text("العنوان: شارع النيل ١٢"), Text("npm run build"));
         await PasteAsync(filled, new(ClipboardPayloadKind.Text, Text: "x", IsSensitive: true));
         await Task.WhenAll(new[] { filled, arabic }.Select(s => { _ = s.Rows[0].Thumbnail; return s.Rows[0].Loading; }));
-        filled.Rows[2].CopyCommand.Execute(null);
         Border stage = await SmallCard.DrawAsync("shelf", theme, empty, filled, arabic);
+        filled.Rows[2].CopyCommand.Execute(null); // after drawing, which can take longer than the sign stays
+        stage.UpdateLayout();
+        CardPictures.Save(stage, $"shelf-{theme}", scale: 1.5);
         Assert.Contains(SmallCard.In<TextBlock>(stage), t => t.Text == "Copied" && t.Visibility == Visibility.Visible);
     });
 
