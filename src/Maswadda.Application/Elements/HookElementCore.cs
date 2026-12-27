@@ -53,7 +53,15 @@ public enum HookAction
     CreateIssue,
 
     /// <summary>Ticks the tasks that an agent was given and worked on; only after a run that ended well.</summary>
-    TickWorked
+    TickWorked,
+
+    /// <summary>The opposite of <see cref="Tick"/>.</summary>
+    Untick,
+
+    /// <summary>Every task of a list.</summary>
+    TickAll,
+
+    UntickAll
 }
 
 /// <summary>Stored data of a Hook card. Its switch, its permission and its history are kept apart: a copy of the card is off.</summary>
@@ -70,6 +78,10 @@ public sealed record HookElementData
 
     /// <summary>For <see cref="HookAction.Colour"/>: "#RRGGBB".</summary>
     public string Colour { get; init; } = "#DCFCE7";
+
+    /// <summary>The user's own words for a notification, a card, a line or an issue; null for those of the event.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Message { get; init; }
 
     /// <summary>It also works while its pad is closed, as long as the app runs and the pad exists.</summary>
     public bool WorksWhileClosed { get; init; } = true;
@@ -101,6 +113,9 @@ public sealed class HookElementCore : ElementCoreBase<HookElementData>
     /// <summary>The user's model writes the text.</summary>
     public static bool UsesModel(HookAction action) => action is HookAction.Summarize or HookAction.Translate or HookAction.Tag;
 
+    /// <summary>It writes a line that can be the user's own (<see cref="HookElementData.Message"/>).</summary>
+    public static bool TakesMessage(HookAction action) => action is HookAction.Notify or HookAction.AddCard or HookAction.AddLine or HookAction.CreateIssue;
+
     public static string Words(HookAction action) => action switch
     {
         HookAction.Notify => "show a notification",
@@ -115,6 +130,9 @@ public sealed class HookElementCore : ElementCoreBase<HookElementData>
         HookAction.Tag => "write tags for it into",
         HookAction.CreateIssue => "create an issue in",
         HookAction.TickWorked => "tick the tasks it worked on in",
+        HookAction.Untick => "untick",
+        HookAction.TickAll => "tick all tasks of",
+        HookAction.UntickAll => "untick all tasks of",
         _ => "do something"
     };
 
@@ -146,12 +164,14 @@ public sealed class HookElementCore : ElementCoreBase<HookElementData>
     {
         string text = (data.CheckText ?? string.Empty).Trim();
         text = text.Length > MaxCheckText ? text[..MaxCheckText] : text;
+        string? message = data.Message?.Trim() is { Length: > 0 } own ? own.Length > MaxCheckText ? own[..MaxCheckText] : own : null;
         HookCheck check = Enum.IsDefined(data.Check) ? data.Check : HookCheck.None;
         return data with
         {
             Action = Enum.IsDefined(data.Action) ? data.Action : HookAction.None,
             Check = check is HookCheck.Contains or HookCheck.Ask && text.Length == 0 ? HookCheck.None : check,
             CheckText = text,
+            Message = message,
             WaitMinutes = Math.Clamp(data.WaitMinutes, 1, 24 * 60),
             Colour = ColorValue.TryParse(data.Colour, out _) ? data.Colour : "#DCFCE7"
         };

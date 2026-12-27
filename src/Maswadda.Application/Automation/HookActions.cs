@@ -4,6 +4,7 @@ using Maswadda.Application.Calendar;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
@@ -50,9 +51,9 @@ public sealed class HookActions(
         {
             HookAction.AddLine or HookAction.Summarize or HookAction.Translate or HookAction.Tag => TakesText(card.ItemType),
             HookAction.Run => runners.ContainsKey(card.ItemType),
-            HookAction.Tick or HookAction.Colour or HookAction.Move => true,
+            HookAction.Tick or HookAction.Untick or HookAction.Colour or HookAction.Move => true,
             HookAction.CreateIssue => card.ItemType == CanvasItemType.Repository,
-            HookAction.TickWorked => card.ItemType == CanvasItemType.TaskList,
+            HookAction.TickWorked or HookAction.TickAll or HookAction.UntickAll => card.ItemType == CanvasItemType.TaskList,
             _ => false
         };
     }
@@ -121,12 +122,13 @@ public sealed class HookActions(
         ArgumentNullException.ThrowIfNull(hook);
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(occurrence);
-        if (data.Action is HookAction.Tick or HookAction.TickWorked && occurrence.Agent is { Result: not AgentResult.Good } bad)
+        if (data.Action is HookAction.Tick or HookAction.TickWorked or HookAction.TickAll && occurrence.Agent is { Result: not AgentResult.Good } bad)
         {
             return HookOutcome.Skipped($"{bad.Title}, so nothing was ticked");
         }
 
-        string by = onCard is null ? hook.Title : $"When {onCard.EventWords}";
+        string by = onCard is null ? hook.Title : $"When {onCard.EventWords(hook.ItemType)}";
+        occurrence = WithMessage(occurrence, data);
         switch (data.Action)
         {
             case HookAction.Notify:
@@ -135,9 +137,24 @@ public sealed class HookActions(
             case HookAction.AddCard:
                 return await AddCardAsync(hook, by, occurrence, ct).ConfigureAwait(false);
             case HookAction.TickWorked:
-                return await TickWorkedAsync(hook, by, target!, occurrence.Agent, onCard?.Row, ct).ConfigureAwait(false);
+                return await TickWorkedAsync(hook, by, target!, occurrence.Agent, onCard?.ActsOnRow, ct).ConfigureAwait(false);
             case HookAction.AddLine:
                 return await ChangeAsync(hook, by, target!, card => Append(card, occurrence.Title), "Line added to", ct).ConfigureAwait(false);
+            case HookAction.Tick or HookAction.Untick when onCard?.ActsOnRow is { } row:
+                return await TickRowsAsync(hook, by, target!, data.Action == HookAction.Tick, row, ct).ConfigureAwait(false);
+            case HookAction.TickAll or HookAction.UntickAll:
+                return await TickRowsAsync(hook, by, target!, data.Action == HookAction.TickAll, null, ct).ConfigureAwait(false);
+            case HookAction.Untick:
+                return await ChangeAsync(hook, by, target!, card =>
+                {
+                    if (!card.IsTaskDone)
+                    {
+                        return "is not ticked";
+                    }
+
+                    card.SetTaskDone(false, clock.UtcNow);
+                    return null;
+                }, "Unticked", ct).ConfigureAwait(false);
             case HookAction.Tick:
                 return await ChangeAsync(hook, by, target!, card =>
                 {
@@ -173,13 +190,13 @@ public sealed class HookActions(
                     return null;
                 }, "Moved", ct).ConfigureAwait(false);
             case HookAction.Summarize or HookAction.Translate or HookAction.Tag:
-                return await WriteWithModelAsync(hook, data.Action, target!, occurrence, ct).ConfigureAwait(false);
+                return await WriteWithModelAsync(hook, by, data.Action, target!, occurrence, ct).ConfigureAwait(false);
             default:
                 return HookOutcome.Skipped("Nothing is chosen to do");
         }
     }
 
-    private async Task<HookOutcome> WriteWithModelAsync(CanvasItem hook, HookAction action, CanvasItem target, EventOccurrence occurrence, CancellationToken ct)
+    private async Task<HookOutcome> WriteWithModelAsync(CanvasItem hook, string by, HookAction action, CanvasItem target, EventOccurrence occurrence, CancellationToken ct)
     {
         string input = Input(occurrence);
         AiResult<string>? answer = action switch
@@ -209,7 +226,44 @@ public sealed class HookActions(
         }
 
         string what = action switch { HookAction.Translate => "Translation", HookAction.Summarize => "Summary", _ => "Tags" };
-        return await ChangeAsync(hook, hook.Title, target, card => Append(card, action == HookAction.Tag ? "Tags: " + written : written), $"{what} added to", ct).ConfigureAwait(false);
+        return await ChangeAsync(hook, by, target, card => Append(card, action == HookAction.Tag ? "Tags: " + written : written), $"{what} added to", ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The event with the user's own words in place of its title.</summary>
+    internal static EventOccurrence WithMessage(EventOccurrence occurrence, HookElementData data) =>
+        data.Message is { } own && HookElementCore.TakesMessage(data.Action)
+            ? occurrence with { Title = OutsideText.Clean(own, EventOccurrence.MaxTitle), Text = occurrence.Text.Length == 0 ? occurrence.Title : occurrence.Text }
+            : occurrence;
+
+    /// <summary>Ticks or unticks one task, known by its words, or all tasks of a list.</summary>
+    private async Task<HookOutcome> TickRowsAsync(CanvasItem hook, string by, CanvasItem target, bool done, string? row, CancellationToken ct)
+    {
+        int count = 0;
+        string word = done ? "Ticked" : "Unticked";
+        HookOutcome outcome = await ChangeAsync(hook, by, target, card =>
+        {
+            if (card.ItemType != CanvasItemType.TaskList)
+            {
+                return "does not show tasks now, so nothing was changed";
+            }
+
+            List<TaskListRow> meant = [.. TaskListText.Parse(card.TextContent).Where(r => r.Text.Trim() is { Length: > 0 } text && (row is null || text == row))];
+            if (row is not null && meant.Count != 1)
+            {
+                return meant.Count == 0 ? "has this task no more: it was changed or is gone" : "has this task more than once, so nothing was changed";
+            }
+
+            List<TaskListRow> open = [.. meant.Where(r => r.IsDone != done)];
+            if (open.Count == 0)
+            {
+                return done ? "has nothing left to tick" : "has nothing left to untick";
+            }
+
+            count = open.Count;
+            card.UpdateText(open.Aggregate(card.TextContent ?? string.Empty, (text, r) => TaskListText.SetRowDone(text, r.RowIndex, done)), clock.UtcNow);
+            return null;
+        }, $"{word} tasks of", ct).ConfigureAwait(false);
+        return outcome.Kind == HappenedKind.Done ? HookOutcome.Done($"{word} {(count == 1 ? "1 task" : $"{count} tasks")} of “{OutsideText.Clean(target.Title, 60)}”") : outcome;
     }
 
     /// <summary>Only rows that are certainly those the agent was given are ticked; what is left is named.</summary>

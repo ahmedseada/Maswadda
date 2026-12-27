@@ -181,19 +181,17 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
 
     public override string ToPlainText()
     {
-        if (!IsChosen)
-        {
-            return string.Empty;
-        }
+        return IsChosen ? $"When {Words(Data.Kind, Repository?.Words)}{DetailWords}" : string.Empty;
+    }
 
-        string link = IsFiles(Data.Kind) ? " to " : IsProject(Data.Kind) || IsRepository(Data.Kind) ? " in " : " ";
-        if (Data.Kind == EventKind.FileChanged)
+    /// <summary><see cref="Detail"/> as it follows the source: " to Downloads (*.pdf)"; empty when there is nothing more to say.</summary>
+    public string DetailWords
+    {
+        get
         {
-            link = " in ";
+            string link = Data.Kind == EventKind.FileNew ? " to " : IsFiles(Data.Kind) || IsProject(Data.Kind) || IsRepository(Data.Kind) ? " in " : " ";
+            return (Detail.Length == 0 ? string.Empty : link + Detail) + (IsFiles(Data.Kind) && Data.Filter.Length > 0 ? $" ({Data.Filter})" : string.Empty);
         }
-
-        string detail = Detail.Length == 0 ? string.Empty : link + Detail;
-        return $"When {Words(Data.Kind, Repository?.Words)}{detail}{(IsFiles(Data.Kind) && Data.Filter.Length > 0 ? $" ({Data.Filter})" : string.Empty)}";
     }
 
     private static string Count(int count, string unit) => count == 1 ? $"1 {unit}" : $"{count} {unit}s";

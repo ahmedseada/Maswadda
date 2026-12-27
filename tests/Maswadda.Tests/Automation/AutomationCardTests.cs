@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Automation;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
@@ -106,10 +107,32 @@ public sealed class AutomationCardTests(ITestOutputHelper output)
         Assert.True(hook.IsOn);
         await f.QuietAsync();
         Assert.True(hook.IsOn);
+        await SavedAsync(f);
         Assert.Equal(hook.Model.TextContent, await f.TextAsync(hook.Model));
         source.ToggleSwitchCommand.Execute(null);
         await Eventually(() => !source.IsOn && source.Note == "Off");
         Dispose([source, hook]);
+    });
+
+    /// <summary>The storage is busy with something else: the card shows the last choice at once, and both are written later, in order.</summary>
+    [Fact]
+    public void TwoQuickChoices_WhileTheStorageIsBusy_AreBothSaved_TheLastOneLast() => HiddenDesktop.Run(async () =>
+    {
+        await using AutomationFixture f = await CreateAsync();
+        var hook = (HookElementViewModel)await NewAsync(f, CanvasItemType.Hook, new HookElementCore(new HookElementData { Action = HookAction.Notify }).Save(), 300);
+        string? before = await f.TextAsync(hook.Model);
+        var isFree = new TaskCompletionSource();
+        Task busy = CardWrites.OneByOneAsync(f.Items, () => isFree.Task);
+        _ = ChooseAsync(hook.Sentence[^1].Choices!, "hook.if.monday");
+        await ChooseAsync(hook.Sentence[^1].Choices!, "hook.if.sunday");
+        Assert.Equal("from Sunday to Thursday", hook.Sentence[^1].Text);
+        Assert.Equal(before, await f.TextAsync(hook.Model)); // still waiting, not lost
+        isFree.SetResult();
+        await busy;
+        await SavedAsync(f);
+        Assert.Equal(HookCheck.SundayToThursday, HookElementCore.Load(await f.TextAsync(hook.Model)).Data.Check);
+        Assert.Equal(hook.Model.TextContent, await f.TextAsync(hook.Model));
+        Dispose([hook]);
     });
 
     [Fact]
@@ -218,6 +241,9 @@ public sealed class AutomationCardTests(ITestOutputHelper output)
 
         static IEnumerable<ActionDescriptor> All(IEnumerable<ActionDescriptor> some) => some.SelectMany(c => All(c.Children).Prepend(c));
     }
+
+    /// <summary>Every save that was asked for before this is done: changes of cards wait for each other in order.</summary>
+    private static Task SavedAsync(AutomationFixture f) => CardWrites.OneByOneAsync(f.Items, () => Task.CompletedTask);
 
     private static Task Eventually(Func<bool> isSo) => TestDoubles.Eventually.TrueAsync(isSo);
 

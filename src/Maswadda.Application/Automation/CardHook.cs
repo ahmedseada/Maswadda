@@ -1,12 +1,33 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Maswadda.Application.Calendar;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.Application.Automation;
+
+/// <summary>Which card a hook on a card listens to, or works on. Values are stored by name.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<HookPlace>))]
+public enum HookPlace
+{
+    /// <summary>What the hook is on: the card, or the one task.</summary>
+    Own = 0,
+
+    /// <summary>For a hook on a task: the list with the task.</summary>
+    WholeCard,
+
+    /// <summary>The card that a line leads to; only for an action.</summary>
+    Linked,
+
+    /// <summary>One card of the pad that the user chose.</summary>
+    Picked,
+
+    /// <summary>Any other card of the pad; only for an event.</summary>
+    Pad
+}
 
 /// <summary>
 /// "When … then …" on a card itself, or on one task of it, without an Event and a Hook card. It is stored in the card's metadata;
@@ -33,18 +54,42 @@ public sealed record CardHook
     [JsonIgnore]
     public string Stored { get; private init; } = string.Empty;
 
-    /// <summary>For example "When an agent finishes well, tick the tasks it worked on".</summary>
-    [JsonIgnore]
-    public string Sentence => $"When {EventWords}{(Detail.Length == 0 ? string.Empty : " " + Detail)}, {Words(Do.Action, Row is not null, ActionIsOnLinked)}";
+    /// <summary>Whose event it is.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public HookPlace About { get; init; }
 
-    [JsonIgnore]
-    public string EventWords => Words(When.Kind, Row is not null);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid? AboutCard { get; init; }
 
-    [JsonIgnore]
-    public string Detail => new EventElementCore(When).Detail;
+    /// <summary>The card that the action works on.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public HookPlace ActOn { get; init; }
 
-    /// <summary>It runs the linked card, because its own cannot run.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid? ActOnCard { get; init; }
+
+    /// <summary>Of a hook from before <see cref="ActOn"/>: it runs the linked card, because its own cannot run.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ActionIsOnLinked { get; init; }
+
+    /// <summary>An event and an action are chosen.</summary>
+    [JsonIgnore]
+    public bool IsChosen => When.Kind != EventKind.None && Do.Action != HookAction.None;
+
+    /// <summary>What the user still has to choose; null when nothing is missing.</summary>
+    [JsonIgnore]
+    public string? Missing =>
+        EventElementCore.IsFiles(When.Kind) && When.Folder.Length == 0 ? "Choose the folder."
+        : EventElementCore.IsRepository(When.Kind) && When.Repository.Length == 0 ? "Choose the repository."
+        : null;
+
+    /// <summary>A model reads the text of the event, so nothing of a private card may be in it.</summary>
+    [JsonIgnore]
+    public bool UsesModel => HookElementCore.UsesModel(Do.Action) || Do.Check == HookCheck.Ask;
+
+    /// <summary>The one task the action works on; null when it works on a whole card.</summary>
+    [JsonIgnore]
+    public string? ActsOnRow => ActOn == HookPlace.Own ? Row : null;
 
     /// <summary>The id its switch is kept under: another one on every card, so a copy never shares it.</summary>
     public Guid KeyOn(Guid cardId)
@@ -120,128 +165,105 @@ public sealed record CardHook
         return tidy with { Stored = ElementJson.Serialize(tidy) };
     }
 
-    // ---------------------------------------------------------------- what makes sense on which card
+    // ---------------------------------------------------------------- in words
 
-    /// <summary>The events to offer; empty for a card that takes no hook.</summary>
-    /// <param name="canRun">Its type has an <see cref="ICardRunner"/>.</param>
-    public static IReadOnlyList<EventKind> Events(CanvasItemType type, bool isRow, bool canRun)
+    /// <summary>For example "When an agent finishes well, tick the tasks it worked on".</summary>
+    /// <param name="type">The card it is on.</param>
+    /// <param name="nameOf">The title of a card of the pad; null for one that is not there.</param>
+    public string Sentence(CanvasItemType type, Func<Guid, string?>? nameOf = null)
     {
-        if (type is CanvasItemType.Event or CanvasItemType.Hook)
-        {
-            return [];
-        }
+        var core = new HookElementCore(Do);
+        string own = Do.Message is { } message && HookElementCore.TakesMessage(Do.Action) ? $" “{message}”" : string.Empty;
+        return $"When {EventWords(type, nameOf)}{new EventElementCore(When).DetailWords}{AgentWords(nameOf)}, {ActionWords(type, nameOf)}{own}{(core.CheckWords.Length == 0 ? string.Empty : ", " + core.CheckWords)}";
+    }
 
-        if (isRow)
+    public string EventWords(CanvasItemType type, Func<Guid, string?>? nameOf = null)
+    {
+        string name = NameOf(AboutCard, nameOf);
+        return (When.Kind, About) switch
         {
-            return type == CanvasItemType.TaskList ? [EventKind.AgentFinished, EventKind.TaskTicked] : [];
-        }
-
-        List<EventKind> kinds = type switch
-        {
-            CanvasItemType.Timer => [EventKind.TimerEnds],
-            CanvasItemType.Reminder => [EventKind.ReminderDue],
-            _ => []
+            (EventKind.CardChanged, HookPlace.Own) => "this card is changed",
+            (EventKind.CardChanged, HookPlace.WholeCard) => "this list is changed",
+            (EventKind.CardChanged, HookPlace.Picked) => $"{name} is changed",
+            (EventKind.CardChanged, _) => "another card is changed",
+            (EventKind.CardDeleted, HookPlace.Picked) => $"{name} is deleted",
+            (EventKind.CardDeleted, _) => "another card is deleted",
+            (EventKind.TaskTicked, HookPlace.Own) => Row is not null ? "this task is ticked" : type == CanvasItemType.TaskList ? "a task here is ticked" : "this card is ticked",
+            (EventKind.TaskTicked, HookPlace.WholeCard) => "a task of this list is ticked",
+            (EventKind.TaskTicked, HookPlace.Picked) => $"{name} or a task of it is ticked",
+            (EventKind.TaskTicked, _) => "a task on another card is ticked",
+            (EventKind.ListDone, HookPlace.Own) => "its last task is done",
+            (EventKind.ListDone, HookPlace.WholeCard) => "the last task of this list is done",
+            (EventKind.ListDone, HookPlace.Picked) => $"the last task of {name} is done",
+            (EventKind.ListDone, _) => "the last task of another list is done",
+            (EventKind.TimerEnds, HookPlace.Own) => "it ends",
+            (EventKind.TimerEnds, HookPlace.Picked) => $"{name} ends",
+            (EventKind.ReminderDue, HookPlace.Own) => type == CanvasItemType.Reminder ? "it is due" : "something in it is due",
+            (EventKind.ReminderDue, HookPlace.Picked) => $"{name} is due",
+            _ => EventElementCore.Words(When.Kind, new EventElementCore(When).Repository?.Words)
         };
-        if (!PrivateCards.Has(type) || type is CanvasItemType.AgenticCode or CanvasItemType.Chat)
-        {
-            kinds.Add(EventKind.AgentFinished);
-        }
-
-        if (type == CanvasItemType.TaskList)
-        {
-            kinds.AddRange([EventKind.TaskTicked, EventKind.ListDone]);
-        }
-
-        kinds.Add(EventKind.CardChanged);
-        if (canRun)
-        {
-            kinds.AddRange([EventKind.AtTime, EventKind.Every]);
-        }
-
-        return kinds;
     }
 
-    /// <summary>The actions to offer for <paramref name="kind"/>, the likeliest first.</summary>
-    public static IReadOnlyList<HookAction> Actions(CanvasItemType type, bool isRow, EventKind kind)
+    public string ActionWords(CanvasItemType type, Func<Guid, string?>? nameOf = null)
     {
-        List<HookAction> actions = type == CanvasItemType.TaskList && kind == EventKind.AgentFinished ? [HookAction.TickWorked] : [];
-        if (kind is EventKind.TimerEnds or EventKind.ReminderDue or EventKind.AtTime or EventKind.Every)
+        HookAction action = Do.Action;
+        if (!HookElementCore.NeedsTarget(action))
         {
-            actions.Add(HookAction.Run);
+            return HookElementCore.Words(action);
         }
 
-        actions.AddRange([HookAction.Notify, HookAction.AddCard]);
-        if (!isRow)
+        bool isLinked = ActionIsOnLinked || ActOn == HookPlace.Linked;
+        if (action == HookAction.TickWorked && ActOn == HookPlace.Own && !isLinked)
         {
-            if (type != CanvasItemType.TaskList)
-            {
-                actions.Add(HookAction.Tick);
-            }
-
-            if (HookActions.TakesText(type))
-            {
-                actions.Add(HookAction.AddLine);
-            }
-
-            actions.Add(HookAction.Colour);
+            return Row is not null ? "tick this task" : "tick the tasks it worked on";
         }
 
-        return actions.Contains(HookAction.Run) ? actions : [.. actions, HookAction.Run];
+        string where = isLinked ? "the linked card" : TargetWords(type, nameOf);
+        return action == HookAction.Move ? $"bring {where} here" : $"{HookElementCore.Words(action)} {where}";
     }
 
-    /// <summary>Whether <paramref name="action"/> works on the card itself; <see cref="HookAction.Run"/> does only where the card can run.</summary>
-    public static bool IsOnItself(HookAction action, bool canRun) => action switch
+    /// <summary>"this card", "this task", "“Release”".</summary>
+    public string TargetWords(CanvasItemType type, Func<Guid, string?>? nameOf = null) => ActOn switch
     {
-        HookAction.TickWorked or HookAction.Tick or HookAction.Colour or HookAction.AddLine => true,
-        HookAction.Run => canRun,
-        _ => false
+        HookPlace.Linked => "the linked card",
+        HookPlace.Picked => NameOf(ActOnCard, nameOf),
+        HookPlace.WholeCard => Do.Action is HookAction.Tick or HookAction.Untick ? "the card of this list" : "this list",
+        _ => Row is not null && Do.Action is HookAction.Tick or HookAction.Untick or HookAction.TickWorked ? "this task" : type == CanvasItemType.TaskList && Do.Action is not (HookAction.Colour or HookAction.Tick or HookAction.Untick) ? "this list" : "this card"
     };
 
-    /// <summary>The first choice for a card: it is only shown, and off, until the user takes it.</summary>
-    public static CardHook? Suggest(CanvasItemType type, string? row, bool canRun)
+    private string AgentWords(Func<Guid, string?>? nameOf) => When.Kind != EventKind.AgentFinished ? string.Empty : About switch
     {
-        IReadOnlyList<EventKind> kinds = Events(type, row is not null, canRun);
-        if (kinds.Count == 0)
-        {
-            return null;
-        }
+        HookPlace.WholeCard => " with this list",
+        HookPlace.Picked => $" with {NameOf(AboutCard, nameOf)}",
+        HookPlace.Pad => " on this pad",
+        _ => string.Empty
+    };
 
-        HookAction action = Actions(type, row is not null, kinds[0])[0];
-        return new CardHook
+    private static string NameOf(Guid? card, Func<Guid, string?>? nameOf) =>
+        card is { } id && nameOf?.Invoke(id) is { Length: > 0 } name ? $"“{OutsideText.Clean(name, 60)}”" : "the chosen card";
+
+    private CardHook Tidied()
+    {
+        string? row = string.IsNullOrWhiteSpace(Row) ? null : Row.Trim();
+        EventElementData when = new EventElementCore(When).Data;
+        HookElementData @do = new HookElementCore(Do).Data;
+        HookPlace about = !CardHookOffers.IsAboutCards(when.Kind) || !Enum.IsDefined(About) ? HookPlace.Own
+            : when.Kind == EventKind.CardAdded || About == HookPlace.Linked || (when.Kind == EventKind.CardDeleted && About != HookPlace.Picked) ? HookPlace.Pad
+            : About == HookPlace.WholeCard && row is null ? HookPlace.Own
+            : About;
+        HookPlace actOn = !HookElementCore.NeedsTarget(@do.Action) || !Enum.IsDefined(ActOn) || ActOn == HookPlace.Pad || (ActOn == HookPlace.WholeCard && row is null) ? HookPlace.Own
+            : ActOn;
+        return this with
         {
-            When = new EventElementData { Kind = kinds[0] },
-            Do = new HookElementData { Action = action },
+            When = when,
+            Do = @do,
             Row = row,
-            ActionIsOnLinked = action == HookAction.Run && !canRun
+            About = about,
+            AboutCard = about == HookPlace.Picked ? AboutCard : null,
+            ActOn = actOn,
+            ActOnCard = actOn == HookPlace.Picked ? ActOnCard : null
         };
     }
-
-    public static string Words(EventKind kind, bool isRow) => kind switch
-    {
-        EventKind.CardChanged => "this card is changed",
-        EventKind.TaskTicked => isRow ? "this task is ticked" : "a task here is ticked",
-        EventKind.ListDone => "its last task is done",
-        EventKind.TimerEnds => "it ends",
-        EventKind.ReminderDue => "it is due",
-        _ => EventElementCore.Words(kind)
-    };
-
-    public static string Words(HookAction action, bool isRow, bool onLinked) => action switch
-    {
-        HookAction.TickWorked => isRow ? "tick this task" : "tick the tasks it worked on",
-        HookAction.Tick => "tick this card",
-        HookAction.Colour => "colour this card",
-        HookAction.AddLine => "add a line to this card",
-        HookAction.Run => onLinked ? "run the linked card" : "run this card",
-        _ => HookElementCore.Words(action)
-    };
-
-    private CardHook Tidied() => this with
-    {
-        When = new EventElementCore(When).Data,
-        Do = new HookElementCore(Do).Data,
-        Row = string.IsNullOrWhiteSpace(Row) ? null : Row.Trim()
-    };
 
     private static CardMetadata With(CardMetadata metadata, IReadOnlyList<CardHook> all) =>
         metadata.WithText(MetadataName, all.Count == 0 ? null : $"[{string.Join(',', all.Take(MaxOnCard).Select(h => h.Stored.Length > 0 ? h.Stored : h.Ready().Stored))}]");

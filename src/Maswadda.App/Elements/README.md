@@ -484,7 +484,12 @@ without a window: `PlanAsync` reads and checks everything at one moment, `NewRun
 - `HookAction.TickWorked` ticks only after a good end, and only rows that are certainly those that were given (`AgentWork.Tick`).
 - **"When…" on a card or a task** (`CardHook`, `CardHooksHost`, `CardHookWindow`) is stored in the card's metadata (`when`), which
   guests and exported apps never get. The switch is in `AutomationSwitches` under `CardHook.KeyOn(card)`; from there on it runs as a Hook card does.
-  `CardHook.Events` and `CardHook.Actions` say what each card type offers.
+  A new hook has nothing chosen, and is stored once an event and an action are.
+- `CardHookOffers` is what "When…" offers: every `EventKind` and `HookAction`, for this card or task, its list, the linked card, a chosen
+  one or the pad (`HookPlace`). What cannot work in a place has its reason in `WhyNot` there. `CardHookOffersTests` fails for a new event
+  or action until it is offered and works, or has such a reason. Nothing that happens on a private card goes to a model.
+- The settings of an event or action are menus in `EventChoices` and `HookChoices`, shared by the Event card, the Hook card and "When…".
+  The lists of the window are `HookPicker`; the cards of a pad are read in the background when the list opens.
 
 ## Ruler and Screen to GIF
 

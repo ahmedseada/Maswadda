@@ -43,13 +43,17 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
             window.Show();
             await HiddenDesktop.SettleAsync();
             Assert.Empty(card.Hooks); // looking stores nothing
-            foreach (string id in editor.When[1].Choices!.Select(c => c.Id).ToList())
+            Assert.Equal(("Choose what happens", "Choose what it does", string.Empty), (editor.EventPicker.Text, editor.ActionPicker.Text, editor.Sentence));
+            Assert.False(editor.CanSwitch);
+            foreach (string id in Ids(editor.EventPicker))
             {
-                await ChooseAsync(editor.When[1], id);
-                foreach (string action in editor.Then[0].Choices!.Select(c => c.Id).ToList())
+                await PickAsync(editor.EventPicker, id);
+                Assert.True(editor.EventPicker.IsChosen);
+                foreach (string action in definition.Type is CanvasItemType.Text or CanvasItemType.TaskList or CanvasItemType.Secret ? Ids(editor.ActionPicker) : ["notify"])
                 {
-                    await ChooseAsync(editor.Then[0], action);
+                    await PickAsync(editor.ActionPicker, action);
                     Assert.Equal(editor.Hook, Assert.Single(card.Hooks));
+                    Assert.StartsWith("When ", editor.Sentence, StringComparison.Ordinal);
                     Assert.False(editor.IsOn);
                 }
             }
@@ -69,8 +73,10 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
         var list = (TaskListElementViewModel)await ShownAsync(f, await f.AddAsync(CanvasItemType.TaskList, "Release", Tasks));
         Assert.False(list.HasHookSign);
         CardHookViewModel editor = Open(f, Menu(f, list)!);
-        Assert.Equal("When an agent finishes well", Words(editor.When));
-        Assert.Equal("tick the tasks it worked on", Words(editor.Then));
+        await PickAsync(editor.EventPicker, "agentfinished.own");
+        Assert.Empty(list.Hooks); // half a hook is not stored
+        await PickAsync(editor.ActionPicker, "tickworked");
+        Assert.Equal("When an agent finishes well, tick the tasks it worked on", editor.Sentence);
         Assert.Contains("/exit", editor.Note, StringComparison.Ordinal);
         await RunAsync(editor.ToggleSwitchCommand);
         Assert.True(editor.IsOn);
@@ -108,7 +114,9 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
         ActionDescriptor entry = Assert.Single(f.Hooks.GetRowActions(list, list.Rows[1]));
         Assert.Equal(("When…", null), (entry.Label, entry.IconKey));
         using CardHookViewModel editor = Open(f, entry);
-        Assert.Equal(("Test it", "tick this task"), (editor.On, Words(editor.Then)));
+        await PickAsync(editor.EventPicker, "agentfinished.own");
+        await PickAsync(editor.ActionPicker, "tickworked");
+        Assert.Equal(("Test it", "When an agent finishes well, tick this task"), (editor.On, editor.Sentence));
         await RunAsync(editor.ToggleSwitchCommand);
         Assert.Equal("Test it", Assert.Single(list.Hooks).Row);
         Assert.Equal("When", Assert.Single(f.Hooks.GetRowActions(list, list.Rows[1])).Label);
@@ -125,7 +133,7 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
     public void AGuest_SeesNoEntry_AndCanNeitherStoreNorSwitchOne() => Run(async f =>
     {
         var list = (TaskListElementViewModel)await ShownAsync(f, await f.AddAsync(CanvasItemType.TaskList, "Release", Tasks));
-        CardHook hook = CardHookViewModel.Suggest(list, null)!;
+        CardHook hook = CardHookTests.Hook(EventKind.AgentFinished, HookAction.TickWorked);
         await list.SaveHookAsync(hook.Ready());
         typeof(BoardViewModel).GetMethod("ShowAsGuest", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Pads.Board, [(Func<ActionDescriptor, bool>)(_ => true)]);
         Assert.Null(Menu(f, list));
@@ -152,7 +160,10 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
         CanvasItem code = await f.AddAsync(CanvasItemType.Code, "Build", "dotnet build src/Shop -c Release");
         await f.ConnectAsync(reminder.Model, code);
 
+        await SaveAsync(Open(f, Menu(f, list)!), $"when-empty-{theme}");
         CardHookViewModel onList = Open(f, Menu(f, list)!);
+        await PickAsync(onList.EventPicker, "agentfinished.own");
+        await PickAsync(onList.ActionPicker, "tickworked");
         await RunAsync(onList.ToggleSwitchCommand);
         await ArmedAsync(f);
         AgentRun run = f.Agents.Begin(f.Pad.Id, "Claude Code", [list.WorkFor(list.Rows[1])]);
@@ -161,13 +172,15 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
         await SaveAsync(onList, $"when-tasklist-{theme}");
 
         CardHookViewModel onReminder = Open(f, Menu(f, reminder)!);
-        Assert.Equal("run the linked card", Words(onReminder.Then));
+        await PickAsync(onReminder.EventPicker, "reminderdue.own");
+        await PickAsync(onReminder.ActionPicker, "run");
+        Assert.Equal("When it is due, run the linked card", onReminder.Sentence);
         await RunAsync(onReminder.ToggleSwitchCommand);
         await Eventually(() => onReminder.IsAsking && reminder.HookSign == HookSign.Asks);
         await SaveAsync(onReminder, $"when-reminder-{theme}");
 
         CanvasItemViewModel off = await ShownAsync(f, await f.AddAsync(CanvasItemType.Text, "Notes", "Off for now"), 240, 190);
-        await off.SaveHookAsync(CardHookViewModel.Suggest(off, null)!.Ready());
+        await off.SaveHookAsync(CardHookTests.Hook(EventKind.CardChanged, HookAction.Notify).Ready());
         Assert.Equal(HookSign.Off, off.HookSign);
         Border drawn = await SmallPicture.DrawAsync("when-signs", theme, list, reminder, off);
         Assert.Equal(3, SmallPicture.In<Button>(drawn).Count(b => b is { Name: "PART_HookSign", Visibility: Visibility.Visible }));
@@ -178,6 +191,8 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
     {
         var list = (TaskListElementViewModel)await ShownAsync(f, await f.AddAsync(CanvasItemType.TaskList, "مهام الإصدار", "[ ] اكتب الصفحة\n[ ] اختبر الصفحة\n[x] الخطة"), 320, 190);
         CardHookViewModel editor = Open(f, Assert.Single(f.Hooks.GetRowActions(list, list.Rows[1])));
+        await PickAsync(editor.EventPicker, "taskticked.own");
+        await PickAsync(editor.ActionPicker, "addline");
         await RunAsync(editor.ToggleSwitchCommand);
         var window = new CardHookWindow(editor);
         Assert.Equal(FlowDirection.RightToLeft, ((TextBlock)window.FindName("OnText")).FlowDirection);
@@ -195,7 +210,7 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
         for (int i = 0; i < 60; i++)
         {
             lists.Add((TaskListElementViewModel)await ShownAsync(f, await f.AddAsync(CanvasItemType.TaskList, $"List {i}", string.Join('\n', Enumerable.Range(0, 10).Select(n => $"[ ] Task {n}")))));
-            await lists[i].SwitchHookAsync(CardHookViewModel.Suggest(lists[i], null)!.Ready(), on: true);
+            await lists[i].SwitchHookAsync(CardHookTests.Hook(EventKind.AgentFinished, HookAction.TickWorked).Ready(), on: true);
             panel.Children.Add(ElementScreen.Host(new ElementChrome { DataContext = lists[i], Width = 260, Height = 140 }));
         }
 
@@ -258,10 +273,10 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
         await f.Engine.WhenTakenAsync();
     }
 
-    private static ActionDescriptor? Menu(AutomationFixture f, CanvasItemViewModel card) =>
+    internal static ActionDescriptor? Menu(AutomationFixture f, CanvasItemViewModel card) =>
         card.GetActions(f.Pads.Board.CreateActionContext(), ActionPlacement.ContextMenu).SingleOrDefault(a => a.Id == "card.when");
 
-    private static CardHookViewModel Open(AutomationFixture f, ActionDescriptor entry)
+    internal static CardHookViewModel Open(AutomationFixture f, ActionDescriptor entry)
     {
         CardHookViewModel? opened = null;
         f.Hooks.Show = hook => opened = hook;
@@ -269,13 +284,27 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
         return opened!;
     }
 
-    private static string Words(IEnumerable<SentencePart> parts) => string.Join(' ', parts.Select(p => p.Text));
+    internal static List<string> Ids(HookPickerViewModel picker)
+    {
+        picker.IsOpen = true;
+        List<string> ids = [.. picker.Rows.Where(r => r.CanChoose).Select(r => r.Id)];
+        picker.IsOpen = false;
+        return ids;
+    }
 
-    private static Task ChooseAsync(SentencePart part, string id) => RunAsync(part.Choices!.Single(c => c.Id == id).Command!);
+    internal static async Task PickAsync(HookPickerViewModel picker, string id)
+    {
+        picker.IsOpen = true;
+        await picker.Reading;
+        PickRow row = picker.Rows.Single(r => r.Id == id);
+        Assert.True(row.CanChoose, id);
+        await picker.ChooseAsync(row);
+        Assert.False(picker.IsOpen);
+    }
 
-    private static Task RunAsync(System.Windows.Input.ICommand command) => ((AsyncRelayCommand)command).ExecuteAsync(null);
+    internal static Task RunAsync(System.Windows.Input.ICommand command) => ((AsyncRelayCommand)command).ExecuteAsync(null);
 
-    private static async Task SaveAsync(CardHookViewModel editor, string name)
+    internal static async Task SaveAsync(CardHookViewModel editor, string name)
     {
         var window = new CardHookWindow(editor);
         window.Show();
@@ -284,7 +313,7 @@ public sealed class CardHookCardTests(ITestOutputHelper output)
         window.Close();
     }
 
-    private static async Task<CanvasItemViewModel> ShownAsync(AutomationFixture f, CanvasItem item, double width = 260, double height = 140)
+    internal static async Task<CanvasItemViewModel> ShownAsync(AutomationFixture f, CanvasItem item, double width = 260, double height = 140)
     {
         CanvasItemViewModel? card = f.Pads.Board.Items.FirstOrDefault(i => i.Id == item.Id);
         if (card is null)

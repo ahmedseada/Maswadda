@@ -25,7 +25,8 @@ public static class PadEvents
     /// <summary>The event of <paramref name="kind"/> in <paramref name="change"/>: its title and text, or null when it did not happen.</summary>
     /// <param name="card">Only this card counts; null for all of the pad.</param>
     /// <param name="row">Only the task with this text counts.</param>
-    public static (string Title, string Text)? Of(CanvasChangeSet change, Guid padId, EventKind kind, Guid? card = null, string? row = null)
+    /// <param name="counts">Says of a card whether it counts; null for all.</param>
+    public static (string Title, string Text)? Of(CanvasChangeSet change, Guid padId, EventKind kind, Guid? card = null, string? row = null, Func<CanvasItem, bool>? counts = null)
     {
         ArgumentNullException.ThrowIfNull(change);
         if (kind is not (EventKind.CardAdded or EventKind.CardChanged or EventKind.CardDeleted or EventKind.TaskTicked or EventKind.ListDone))
@@ -33,8 +34,8 @@ public static class PadEvents
             return null;
         }
 
-        Dictionary<Guid, CanvasItem> before = change.ItemsBefore.Where(i => i.BoardId == padId && Counts(i) && (card is null || i.Id == card)).ToDictionary(i => i.Id);
-        Dictionary<Guid, CanvasItem> after = change.ItemsAfter.Where(i => i.BoardId == padId && Counts(i) && (card is null || i.Id == card)).ToDictionary(i => i.Id);
+        Dictionary<Guid, CanvasItem> before = change.ItemsBefore.Where(IsMeant).ToDictionary(i => i.Id);
+        Dictionary<Guid, CanvasItem> after = change.ItemsAfter.Where(IsMeant).ToDictionary(i => i.Id);
         IEnumerable<(CanvasItem Before, CanvasItem After)> both = after.Values.Where(a => before.ContainsKey(a.Id)).Select(a => (before[a.Id], a));
         return kind switch
         {
@@ -44,6 +45,8 @@ public static class PadEvents
             EventKind.TaskTicked => Ticked([.. both.SelectMany(p => NewlyDone(p.Before, p.After)).Where(label => row is null || label.Trim() == row)]),
             _ => ListsDone([.. both.Where(p => IsDone(p.After) && !IsDone(p.Before)).Select(p => p.After)])
         };
+
+        bool IsMeant(CanvasItem item) => item.BoardId == padId && Counts(item) && (card is null || item.Id == card) && counts?.Invoke(item) != false;
     }
 
     private static bool Counts(CanvasItem item) => item.ItemType is not (CanvasItemType.Event or CanvasItemType.Hook);

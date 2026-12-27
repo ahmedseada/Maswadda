@@ -357,23 +357,27 @@ public sealed class CardHookTests
         return new CardHook { When = more?.Invoke(when) ?? when, Do = new HookElementData { Action = action } };
     }
 
-    private static ScheduledAlert Alert(CanvasItem card) =>
+    internal static ScheduledAlert Alert(CanvasItem card) =>
         new(card.Id, card.BoardId, card.ItemType, card.Title, "due", DateTimeOffset.UtcNow, false, false, string.Empty);
 
-    private static string Lines(string? text) => (text ?? string.Empty).ReplaceLineEndings("\n");
+    internal static string Lines(string? text) => (text ?? string.Empty).ReplaceLineEndings("\n");
 
-    private static (HappenedKind Kind, string Text) Last(Rig r, CanvasItem card, CardHook hook) => (r.State(card, hook).History[0].Kind, r.State(card, hook).History[0].Text);
+    internal static (HappenedKind Kind, string Text) Last(Rig r, CanvasItem card, CardHook hook) => (r.State(card, hook).History[0].Kind, r.State(card, hook).History[0].Text);
 
-    private sealed class Rig : IAsyncDisposable
+    internal sealed class Rig : IAsyncDisposable
     {
         public AutomationFixture F { get; private set; } = null!;
 
         public AgentRuns Runs { get; private set; } = null!;
 
-        public static async Task<Rig> CreateAsync()
+        public static async Task<Rig> CreateAsync(Func<AutomationFixture, AutomationParts, AutomationParts>? more = null)
         {
             var r = new Rig();
-            r.F = await AutomationFixture.CreateAsync((f, p) => p with { Agents = r.Runs = new AgentRuns(f.State) });
+            r.F = await AutomationFixture.CreateAsync((f, p) =>
+            {
+                p = p with { Agents = r.Runs = new AgentRuns(f.State) };
+                return more?.Invoke(f, p) ?? p;
+            });
             return r;
         }
 

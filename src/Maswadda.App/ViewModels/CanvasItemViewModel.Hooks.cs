@@ -2,6 +2,9 @@ using System.Windows.Threading;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.Application.Automation;
+using Maswadda.Application.Ports;
+using Maswadda.Application.Repositories;
+using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.ViewModels;
 
@@ -38,7 +41,7 @@ public abstract partial class CanvasItemViewModel
 
     public bool HasHookSign => HookSign != HookSign.None;
 
-    public string HookSignToolTip => string.Join('\n', _hooks.Select(h => $"{h.Sentence}{(StateOf(h) is not { IsOn: true } state ? " (off)" : state.Question is null ? string.Empty : " (asks you first)")}"));
+    public string HookSignToolTip => string.Join('\n', _hooks.Select(h => $"{SentenceOf(h)}{(StateOf(h) is not { IsOn: true } state ? " (off)" : state.Question is null ? string.Empty : " (asks you first)")}"));
 
     /// <summary>What a click on the sign opens; built then.</summary>
     public IEnumerable<ActionDescriptor> HookMenu
@@ -51,6 +54,15 @@ public abstract partial class CanvasItemViewModel
             }
         }
     }
+
+    /// <summary>The hook in words, with the titles of the cards it names.</summary>
+    internal string SentenceOf(CardHook hook) => hook.Sentence(ItemType, TitleOnPad);
+
+    /// <summary>The title of a card of this pad; null when it is not there.</summary>
+    internal string? TitleOnPad(Guid card) => (Host as BoardViewModel)?.Items.FirstOrDefault(i => i.Id == card)?.Title;
+
+    /// <summary>The user's own GitLab server, for an address on it.</summary>
+    internal string? OwnGitLabServer => GetAppService<ISettingsService>() is { } settings ? GitLabServers.OwnServerOf(settings.Current) : null;
 
     internal AutomationEngine? HookEngine => GetAppService<AutomationEngine>();
 
@@ -167,6 +179,11 @@ public abstract partial class CanvasItemViewModel
             run();
         }
     });
+
+    internal bool IsClosed => IsDisposed;
+
+    internal void SayOfHook(string text) =>
+        Notifications.Publish(ItemType == CanvasItemType.Event ? Definition.DisplayName : "When…", text, ToastSeverity.Info, NotificationCategory.Feature);
 
     internal void ReportHookProblem(Exception ex) => Notifications.ReportCrash("When…", ex);
 

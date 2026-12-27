@@ -109,7 +109,7 @@ public sealed partial class AutomationEngine
 
     // ---------------------------------------------------------------- issues that hooks create
 
-    private async Task<HookOutcome> CreateIssueAsync(CanvasItem hook, HookLinks links, EventOccurrence occurrence, IReadOnlyList<Guid> chain, CancellationToken ct)
+    private async Task<HookOutcome> CreateIssueAsync(HookAt hook, HookLinks links, EventOccurrence occurrence, IReadOnlyList<Guid> chain, CancellationToken ct)
     {
         CanvasItem target = links.Target!;
         string name = $"“{OutsideText.Clean(target.Title, 60)}”";
@@ -124,7 +124,7 @@ public sealed partial class AutomationEngine
             return HookOutcome.Failed($"{name} has no repository yet");
         }
 
-        if (await window.ChangesOfAsync(hook.BoardId, target.Id).ConfigureAwait(false) is not { } control)
+        if (await window.ChangesOfAsync(hook.Card.BoardId, target.Id).ConfigureAwait(false) is not { } control)
         {
             return HookOutcome.Failed($"No issue was created: open this pad and allow changes in the right-click menu of {name}");
         }
@@ -163,8 +163,8 @@ public sealed partial class AutomationEngine
             : HookOutcome.Failed(result.Message);
     }
 
-    /// <summary>Shows the question of <see cref="RepositoryControl"/> on the hook's card and waits for the user's answer.</summary>
-    private async Task<bool> AskOnceAsync(CanvasItem hook, HookLinks links, RepositoryPlan plan, CancellationToken ct)
+    /// <summary>Shows the question of <see cref="RepositoryControl"/> on the hook's card, or in its "When…" and waits for the user's answer.</summary>
+    private async Task<bool> AskOnceAsync(HookAt hook, HookLinks links, RepositoryPlan plan, CancellationToken ct)
     {
         var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var question = new HookQuestion(plan.Title, plan.Message, Guid.NewGuid().ToString("N"), links.LineId!.Value, links.Target!.Id) { ConfirmLabel = plan.ConfirmLabel, Once = answer };
@@ -175,7 +175,7 @@ public sealed partial class AutomationEngine
         }
 
         Note(hook.Id, HappenedKind.Asked, $"Waits for your yes: {plan.Title}");
-        _parts.Window!.Notify(hook.Title, $"{plan.Title} Answer on the Hook card.", hook.BoardId, hook.Id);
+        _parts.Window!.Notify(hook.Card.Title, $"{plan.Title} {(hook.OnCard is null ? "Answer on the Hook card." : "Answer under “When…” on this card.")}", hook.Card.BoardId, hook.Card.Id);
         try
         {
             return await answer.Task.WaitAsync(ct).ConfigureAwait(false);

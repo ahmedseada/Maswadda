@@ -486,7 +486,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
                     }
                     else
                     {
-                        Arm(armed, at, open.Contains(pad.Key));
+                        await ArmAsync(armed, at, open.Contains(pad.Key)).ConfigureAwait(false);
                     }
                 }
             }
@@ -519,7 +519,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
 
                 if (EventElementCore.IsProject(data.Kind) && data.Folder.Length == 0)
                 {
-                    project ??= (await _parts.Pads.GetByIdAsync(pad.Key, _closing.Token).ConfigureAwait(false))?.ProjectFolder ?? string.Empty;
+                    project ??= await ProjectOfAsync(pad.Key).ConfigureAwait(false);
                     data = data with { Folder = project };
                 }
 
@@ -721,7 +721,7 @@ public sealed partial class AutomationEngine : IAsyncDisposable
     {
         EventKind kind = alert.ItemType == CanvasItemType.Timer ? EventKind.TimerEnds : EventKind.ReminderDue;
         string name = OutsideText.Clean(alert.Title, 100);
-        foreach (Armed armed in Matching(a => a.PadId == alert.BoardId && a.Data.Kind == kind && (a.OnCard is null || a.OnCard == alert.ItemId)))
+        foreach (Armed armed in Matching(a => a.PadId == alert.BoardId && a.Data.Kind == kind && (a.About is null || a.About == alert.ItemId)))
         {
             Deliver(armed, kind == EventKind.TimerEnds ? $"“{name}” ended" : $"“{name}” is due", OutsideText.Clean(alert.Message, 1_000, keepLines: true), []);
         }
@@ -781,12 +781,15 @@ public sealed partial class AutomationEngine : IAsyncDisposable
 
         if (step.Kind == CanvasChangeKind.Applied)
         {
-            Dictionary<(Guid, EventKind, Guid?, string?), (string, string)?> events = []; // many cards may ask for the same
+            Dictionary<(Guid, EventKind, Guid?, string?, Guid?, bool), (string, string)?> events = []; // many cards may ask for the same
             foreach (Armed armed in Matching(a => a.Key == "pad" && change.AffectedBoardIds.Contains(a.PadId)))
             {
-                if (!events.TryGetValue((armed.PadId, armed.Data.Kind, armed.OnCard, armed.Row), out var happened))
+                Guid? except = armed.About is null ? armed.OnCard : null; // "another card" is not the one the hook is on
+                var asked = (armed.PadId, armed.Data.Kind, armed.About, armed.Row, except, armed.LeavesOutPrivate);
+                if (!events.TryGetValue(asked, out var happened))
                 {
-                    events[(armed.PadId, armed.Data.Kind, armed.OnCard, armed.Row)] = happened = PadEvents.Of(change, armed.PadId, armed.Data.Kind, armed.OnCard, armed.Row);
+                    events[asked] = happened = PadEvents.Of(change, armed.PadId, armed.Data.Kind, armed.About, armed.Row,
+                        c => c.Id != except && !(armed.LeavesOutPrivate && PrivateCards.Has(c.ItemType)));
                 }
 
                 if (happened is var (title, text))
@@ -1032,6 +1035,11 @@ public sealed partial class AutomationEngine : IAsyncDisposable
 
     private async Task<HookOutcome> ActAsync(HookAt hook, HookElementData data, EventOccurrence occurrence, IReadOnlyList<Guid> chain, CancellationToken ct)
     {
+        if (hook.OnCard is { UsesModel: true } && PrivateCards.Has(hook.Card.ItemType))
+        {
+            return HookOutcome.Skipped(CardHookOffers.PrivateReason);
+        }
+
         if (data.Check == HookCheck.Ask)
         {
             (bool? answer, string? problem) = await _parts.Actions.AskAsync(data.CheckText, occurrence, ct).ConfigureAwait(false);
@@ -1046,12 +1054,12 @@ public sealed partial class AutomationEngine : IAsyncDisposable
         HookLinks links = await TargetAsync(hook, ct).ConfigureAwait(false);
         if (HookElementCore.NeedsTarget(data.Action) && links.Target is null)
         {
-            return HookOutcome.Failed("No linked card fits this action");
+            return HookOutcome.Failed(hook.OnCard?.ActOn == HookPlace.Picked ? "The chosen card is gone or can't take this" : "No linked card fits this action");
         }
 
         if (data.Action == HookAction.CreateIssue)
         {
-            return await CreateIssueAsync(hook.Card, links, occurrence, chain, ct).ConfigureAwait(false);
+            return await CreateIssueAsync(hook, links, HookActions.WithMessage(occurrence, data), chain, ct).ConfigureAwait(false);
         }
 
         return data.Action == HookAction.Run
@@ -1128,8 +1136,14 @@ public sealed partial class AutomationEngine : IAsyncDisposable
     /// <param name="Key">Cards with the same key share a watcher.</param>
     private sealed record Armed(Guid CardId, Guid PadId, EventElementData Data, string Key, IReadOnlyList<Guid> Hooks)
     {
-        /// <summary>For a hook on a card: that card. Only what is about it counts, and <see cref="Hooks"/> is the hook itself.</summary>
+        /// <summary>For a hook on a card: that card. <see cref="Hooks"/> is then the hook itself.</summary>
         public Guid? OnCard { get; init; }
+
+        /// <summary>Only what is about this card counts; null for all of the pad.</summary>
+        public Guid? About { get; init; }
+
+        /// <summary>A model reads the text of the event, so what happens to a private card does not count.</summary>
+        public bool LeavesOutPrivate { get; init; }
 
         /// <summary>Only what is about the task with this text counts.</summary>
         public string? Row { get; init; }

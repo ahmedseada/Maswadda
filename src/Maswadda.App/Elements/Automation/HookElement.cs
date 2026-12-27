@@ -37,11 +37,7 @@ public sealed class HookElementDefinition : ElementDefinition
 
 public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCore>
 {
-    private static readonly (string Name, string Hex)[] Colours =
-        [("Green", "#DCFCE7"), ("Yellow", "#FEF3C7"), ("Blue", "#DBEAFE"), ("Pink", "#FCE7F3"), ("Dark", "#1E293B")];
-
-    private static readonly int[] Waits = [1, 5, 10, 30, 60, 240];
-
+    private readonly HookChoices _choices;
     private readonly ICanvasChangeHistory? _history;
     private HookLinks? _links;
     private int _linksRound;
@@ -52,6 +48,7 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
     {
         AllowCommand = new RelayCommand(() => Answer(true), onError: OnError);
         NotNowCommand = new RelayCommand(() => Answer(false), onError: OnError);
+        _choices = new HookChoices(this, "hook", () => ElementCore.Data, SetAsync, OnError);
         _history = GetAppService<ICanvasChangeHistory>();
         if (_history is not null)
         {
@@ -86,21 +83,12 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
             bool needsTarget = HookElementCore.NeedsTarget(ElementCore.Data.Action);
             return IsWorking ? "Working…"
                 : _links is { Events: 0 } ? "Draw a line from an Event to this card."
-                : needsTarget && _links is { Target: null } ? TargetHint
+                : needsTarget && _links is { Target: null } ? HookChoices.LineHint(ElementCore.Data.Action, Engine)
                 : !IsOn ? State.OffReason ?? "Off"
                 : ElementCore.Data.Action == HookAction.CreateIssue && _repository is { HasRepository: true, IsControlOn: false } ? "Allow changes in the right-click menu of the Repository card."
                 : string.Empty;
         }
     }
-
-    private string TargetHint => ElementCore.Data.Action switch
-    {
-        HookAction.CreateIssue => "Draw a line from this card to a Repository card.",
-        HookAction.Run => $"Draw a line from this card to a card that runs: {string.Join(", ", (Engine?.Runners.Keys ?? []).Select(t => ElementRegistry.Default.Get(t).DisplayName).Order())}.",
-        HookAction.TickWorked => "Draw a line from this card to a Task List.",
-        HookAction.AddLine or HookAction.Summarize or HookAction.Translate or HookAction.Tag => "Draw a line from this card to a text or a list.",
-        _ => "Draw a line from this card to another one."
-    };
 
     protected override IReadOnlyList<SentencePart> CreateSentence()
     {
@@ -113,10 +101,10 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
 
         if (data.Action == HookAction.Colour)
         {
-            parts.Add(new(Colours.FirstOrDefault(c => c.Hex.Equals(data.Colour, StringComparison.OrdinalIgnoreCase)).Name?.ToLowerInvariant() ?? data.Colour, ColourChoices()));
+            parts.Add(_choices.ColourPart());
         }
 
-        parts.Add(new(data.Check == HookCheck.None ? "every time" : ElementCore.CheckWords, Checks()));
+        parts.Add(_choices.CheckPart());
         return parts;
     }
 
@@ -246,13 +234,15 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
 
     private IReadOnlyList<ActionDescriptor> ActionChoices()
     {
-        bool ai = Host?.CreateActionContext().IsAiEnabled != false;
         return
         [
             One(HookAction.Notify, "Show a Notification"),
             One(HookAction.AddCard, "Add a Card"),
             One(HookAction.AddLine, "Add a Line to the Linked Card"),
             One(HookAction.Tick, "Tick the Linked Card"),
+            One(HookAction.Untick, "Untick the Linked Card"),
+            One(HookAction.TickAll, "Tick All Tasks of the Linked List"),
+            One(HookAction.UntickAll, "Untick All Tasks of the Linked List"),
             One(HookAction.TickWorked, "Tick the Tasks the Agent Worked On in the Linked List", "Only tasks that were given to the agent and are still the same, and only when it finished well"),
             One(HookAction.Colour, "Colour the Linked Card"),
             One(HookAction.Move, "Bring the Linked Card Here"),
@@ -261,8 +251,8 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
             new("hook.do.model", "With Your Model")
             {
                 RequiresAi = true,
-                IsEnabled = ai,
-                ToolTip = ai ? "The chat model you chose in Settings" : "AI is switched off in Settings",
+                IsEnabled = _choices.IsAiOn,
+                ToolTip = _choices.AiToolTip,
                 Children =
                 [
                     One(HookAction.Summarize, "Summarize into the Linked Card"),
@@ -276,47 +266,4 @@ public sealed class HookElementViewModel : AutomationCardViewModel<HookElementCo
             Choice($"do.{action}", label, () => SetAsync(d => d with { Action = action }), ElementCore.Data.Action == action, toolTip);
     }
 
-    private IReadOnlyList<ActionDescriptor> ColourChoices() =>
-        [.. Colours.Select(c => Choice($"colour.{c.Name}", c.Name, () => SetAsync(d => d with { Colour = c.Hex }), c.Hex.Equals(ElementCore.Data.Colour, StringComparison.OrdinalIgnoreCase)))];
-
-    private IReadOnlyList<ActionDescriptor> Checks()
-    {
-        HookElementData data = ElementCore.Data;
-        bool ai = Host?.CreateActionContext().IsAiEnabled != false;
-        return
-        [
-            Choice("if.none", "Every Time", () => SetAsync(d => d with { Check = HookCheck.None }), data.Check == HookCheck.None),
-            Choice("if.contains", "If It Contains…", () => AskTextAsync(HookCheck.Contains, "If it contains", "Which words must be in the event?"), data.Check == HookCheck.Contains),
-            Choice("if.monday", "From Monday to Friday", () => SetAsync(d => d with { Check = HookCheck.MondayToFriday }), data.Check == HookCheck.MondayToFriday),
-            Choice("if.sunday", "From Sunday to Thursday", () => SetAsync(d => d with { Check = HookCheck.SundayToThursday }), data.Check == HookCheck.SundayToThursday),
-            new ActionDescriptor("hook.if.wait", "Later")
-            {
-                Children =
-                [
-                    .. Waits.Select(m => Choice($"wait.{m}", $"After {EventElementCore.Span(m)}", () => SetAsync(d => d with { Check = HookCheck.Wait, WaitMinutes = m }), data.Check == HookCheck.Wait && data.WaitMinutes == m)),
-                    Choice("wait.own", "Other…", AskWaitAsync)
-                ]
-            },
-            Choice("if.ask", "If Your Model Says Yes to…", () => AskTextAsync(HookCheck.Ask, "Yes or no?", "Which question about the event must your model answer with yes?"), data.Check == HookCheck.Ask,
-                ai ? "Asks the chat model you chose in Settings. Its answer is only read as yes or no." : "AI is switched off in Settings", ai)
-        ];
-    }
-
-    private async Task AskTextAsync(HookCheck check, string title, string message)
-    {
-        string now = ElementCore.Data.Check == check ? ElementCore.Data.CheckText : string.Empty;
-        if (Host is not null && await Host.PromptAsync(title, message, now) is { } text && !string.IsNullOrWhiteSpace(text))
-        {
-            await SetAsync(d => d with { Check = check, CheckText = text });
-        }
-    }
-
-    private async Task AskWaitAsync()
-    {
-        if (Host is not null && await Host.PromptAsync("Later", "How many minutes after the event?", ElementCore.Data.WaitMinutes.ToString(CultureInfo.InvariantCulture)) is { } typed
-            && int.TryParse(typed, NumberStyles.Integer, CultureInfo.CurrentCulture, out int minutes))
-        {
-            await SetAsync(d => d with { Check = HookCheck.Wait, WaitMinutes = minutes });
-        }
-    }
 }

@@ -1,0 +1,97 @@
+<UserControl x:Class="Maswadda.App.Elements.HookPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:elements="clr-namespace:Maswadda.App.Elements"
+             xmlns:controls="clr-namespace:Maswadda.App.Controls"
+             Focusable="False"
+             Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}">
+    <Grid>
+        <Button x:Name="Face" Click="OnFaceClick" Cursor="Hand" FocusVisualStyle="{x:Null}" AutomationProperties.Name="{Binding Text}">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Box" Background="{DynamicResource SurfaceSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="10,6">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="▾" Foreground="{DynamicResource TextMutedBrush}" Margin="8,0,0,0"/>
+                            <TextBlock x:Name="Words" Text="{Binding Text}" ToolTip="{Binding Text}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsChosen}" Value="True">
+                            <Setter TargetName="Words" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+        <Popup x:Name="List" PlacementTarget="{Binding ElementName=Face}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
+               IsOpen="{Binding IsOpen, Mode=TwoWay}" Opened="OnOpened">
+            <!-- A template, so that the list is only built when it is opened. -->
+            <ContentControl Content="{Binding}" Focusable="False" Width="{Binding ActualWidth, ElementName=Face}" MinWidth="300">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate>
+                        <Border Margin="0,4,0,0" Padding="6" CornerRadius="10" BorderThickness="1"
+                                Background="{DynamicResource SurfaceElevatedBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" PreviewKeyDown="OnKey">
+                            <StackPanel>
+                                <TextBox Loaded="OnSearchLoaded" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernSearchBoxStyle}"
+                                         AutomationProperties.Name="Search" Margin="0,0,0,4"/>
+                                <ListBox Loaded="OnChoicesLoaded" ItemsSource="{Binding Rows}" MaxHeight="320" Background="Transparent" BorderThickness="0" Focusable="False"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                         PreviewMouseLeftButtonUp="OnClick">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="IsEnabled" Value="{Binding CanChoose}"/>
+                                            <Setter Property="Focusable" Value="False"/>
+                                            <Setter Property="ToolTip" Value="{Binding ToolTip}"/>
+                                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding Text}"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="Row" Background="Transparent" CornerRadius="6" Padding="8,4">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="Mark" DockPanel.Dock="Right" Text="✓" Foreground="{DynamicResource AccentBrush}" Margin="8,0,0,0" Visibility="Collapsed"/>
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                                <TextBlock x:Name="Words" Text="{Binding Text}" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                                            </DockPanel>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsChosen}" Value="True">
+                                                                <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsEnabled" Value="False">
+                                                                <Setter TargetName="Words" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                                                                <Setter TargetName="Words" Property="FontSize" Value="11"/>
+                                                                <Setter TargetName="Words" Property="FontWeight" Value="SemiBold"/>
+                                                                <Setter TargetName="Row" Property="Padding" Value="8,8,8,2"/>
+                                                            </DataTrigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                                <controls:Skeleton IsLoading="{Binding IsLoading}" Count="3" Margin="8,2" AutomationProperties.Name="Reading the cards of this pad"/>
+                                <TextBlock Text="Nothing found" Foreground="{DynamicResource TextMutedBrush}" Margin="8,6" Visibility="{Binding IsNothingFound, Converter={StaticResource BoolToVisibility}}"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+        </Popup>
+    </Grid>
+</UserControl>
