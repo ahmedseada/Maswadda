@@ -111,10 +111,16 @@ Test a deployed app on IIS or nginx inside the card: no desktop, no extra window
   each time and never saved. An expired certificate or one for the wrong name can be tried on purpose.
 - **Secrets:** warns when the folder holds settings with passwords or keys. An app that finds its real database there would use it.
 
-The first step, once the owner says start, is a small trial: do IIS Express, its ASP.NET Core module and nginx start in an AppContainer; can the PC
-open their address, because Windows closes such boxes also for connections from the same PC; are the user's files and the internet
-really closed; starting time and memory; HTTPS; whether the developer certificate of .NET 10 covers names that end in
-`.dev.localhost`.
+**Trial, 27 December 2026** (Windows 11 Pro 26300, .NET 10.0.16, no administrator):
+
+- **nginx 1.30.9 works in the box**, also with HTTPS from a certificate file, several names, and an ASP.NET Core app behind it. The
+  user's files, other drives, the internet, the local network and other programs of this PC were closed. Stop took under half a
+  second and left nothing. The PC reaches it through a named pipe and a small forwarder in the box, because Windows closes loopback.
+- **IIS Express does not start in the box:** Windows refuses it the part of the system it listens with (http.sys). By the owner's
+  rule it is left out, so this card can't test `web.config` or the ASP.NET Core module.
+- An app in the box can't reach a database or an online service, not even a SQL Server on the same PC.
+- The developer certificate of .NET 10 covers names that end in `.dev.localhost`.
+- The card needs `userenv.dll` and `advapi32.dll`, which the rule test does not allow yet: this needs the owner's yes.
 
 ## Request Chain
 
