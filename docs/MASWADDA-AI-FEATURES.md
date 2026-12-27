@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **72 AI features**: 70 done and 2 partly done. **32 more** are worth building, and 14 were tried or removed.
+Maswadda has **72 AI features**: 70 done and 2 partly done. **33 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -16,13 +16,13 @@ Maswadda has **72 AI features**: 70 done and 2 partly done. **32 more** are wort
 | Search | 4 | 0 | 3 | 3 |
 | Voice and audio | 9 | 1 | 5 | 3 |
 | Images and documents | 4 | 0 | 4 | 0 |
-| Code | 13 | 0 | 0 | 10 |
+| Code | 13 | 0 | 1 | 10 |
 | Organizing | 10 | 0 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 6 | 0 | 3 | 4 |
 | Models and settings | 6 | 0 | 3 | 1 |
 | Connections | 3 | 1 | 3 | 1 |
-| **All** | 70 | 2 | 32 | 36 |
+| **All** | 70 | 2 | 33 | 36 |
 
 Of the 72 features, 36 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
@@ -45,7 +45,7 @@ Of the 72 features, 36 have a recorded run with a real model. For the other 36 t
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 18 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 19 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 4 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -61,6 +61,8 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 | 5 | **L6** Lecture to flashcards | Medium | S | Joins the transcript and the questions that exist already |
 
 **On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
+
+C19 is on hold as well: the owner put it on this list on 27 December 2026 and said not to start it yet.
 
 ## Feature tree
 
@@ -133,7 +135,8 @@ Maswadda AI
 │   ├── [x] C10 Translate code to another language  [Medium | done | ✅]
 │   ├── [x] C11 Diagram from code  [Medium | done | ✅]
 │   ├── [x] C12 Local coding helper  [Medium | done | ✅]
-│   └── [x] C14 Improve this code  [Medium | done | ✅]
+│   ├── [x] C14 Improve this code  [Medium | done | ✅]
+│   └── [ ] C19 Explain Error card  [Medium | work S | Useful | ⏸ on hold]
 ├── Organizing
 │   ├── [x] O1 Sort and tag cards  [Small | done | ✅]
 │   ├── [x] O4 Find near-duplicate cards  [Small | done | ✅]
@@ -261,6 +264,7 @@ Maswadda AI
 - [x] **C11 Diagram from code** ✅ A class or a flow becomes a Mermaid card. You see the drawing and can edit its text first.
 - [x] **C12 Local coding helper** ✅ In an Agentic Code card, a model on your PC does a coding job in a safe copy of a folder: it reads, searches and edits, and you see each step. It runs no commands; Maswadda runs the tests itself. You apply or discard the changes. Beside each model stands what it did in our small test. With real models the card itself works, but models of 7 to 8 billion parameters hardly ever solve a job: 1 of 7 tries with Qwen3-8B, none with Qwen2.5-Coder-7B.
 - [x] **C14 Improve this code** ✅ A code card gets a cleaner version, with doc comments if you want them; you see every change before you take it, and one undo brings the old code back.
+- [ ] **C19 Explain Error card** (Useful · Medium model · work S · ⏸ on hold) Paste an error or a stack trace into a small card and get the likely cause and what to try. The Checker (C2) already finds the cause of a stack trace; this gives it a card of its own.
 
 ### Organizing
 
@@ -515,6 +519,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 
 | ID | Where it would be | Idrak API | Model | Your GPU | Work | Available | Keep in mind |
 |---|---|---|---|---|---|---|---|
+| C19 | A new card in the toolbar | `ChatGenerator.StreamAsync` | Medium | Should fit, not measured | S | Now | Reuses the Checker (C2). The answer is a guess from the text of the error; in the test of C2 the 0.6B model missed most faults |
 
 ### Organizing
 
