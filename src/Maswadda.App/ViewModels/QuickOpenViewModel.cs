@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
-using System.Windows.Threading;
 using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels.Ai;
@@ -139,8 +138,8 @@ public sealed class QuickOpenViewModel : ObservableObject
     /// <summary>How long no key must come before a text that is being typed is searched.</summary>
     public static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(100);
 
-    // Drawing a row takes milliseconds, so the rows in view are filled one by one and a key that comes in between is not kept waiting.
-    private const int RowsInView = 12;
+    /// <summary>A search that takes longer says so; a shorter one would only make a word flash.</summary>
+    public static readonly TimeSpan SlowAfter = TimeSpan.FromMilliseconds(300);
 
     private const int MaxPads = 6;
     private const int MaxCards = 12;
@@ -161,6 +160,7 @@ public sealed class QuickOpenViewModel : ObservableObject
     private IReadOnlyList<SearchableCard> _otherCards = [];
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _busyCts;
 
     private bool _isOpen;
     private bool _isCommandMode;
@@ -171,6 +171,8 @@ public sealed class QuickOpenViewModel : ObservableObject
     private bool _isLoadingCards;
     private bool _isEmptyResult;
     private bool _isWaiting;
+    private bool _isSlow;
+    private bool _isComplete; // no more cards follow for the listed text
     private string? _shownQuery; // the text whose results are listed
     private string _query = string.Empty;
     private QuickOpenEntry? _selectedEntry;
@@ -198,6 +200,9 @@ public sealed class QuickOpenViewModel : ObservableObject
     }
 
     public event EventHandler? Opened;
+
+    /// <summary>The rows have changed; true when they are the results of another text, which are read from the top.</summary>
+    public event EventHandler<bool>? RowsChanged;
 
     public ObservableCollection<QuickOpenEntry> FilteredEntries { get; } = [];
     public ICommand CloseCommand { get; }
@@ -268,7 +273,7 @@ public sealed class QuickOpenViewModel : ObservableObject
         {
             if (SetProperty(ref _isSearching, value))
             {
-                OnPropertyChanged(nameof(StatusText));
+                OnBusyChanged(isOver: !value && !IsLoadingCards);
             }
         }
     }
@@ -281,12 +286,12 @@ public sealed class QuickOpenViewModel : ObservableObject
         {
             if (SetProperty(ref _isLoadingCards, value))
             {
-                OnPropertyChanged(nameof(StatusText));
+                OnBusyChanged(isOver: !value); // the search that follows is timed for itself
             }
         }
     }
 
-    public string StatusText => IsAddMode ? string.Empty : IsLoadingCards ? "Reading every pad…" : IsSearching ? "Searching…" : string.Empty;
+    public string StatusText => IsAddMode || !_isSlow ? string.Empty : IsLoadingCards ? "Reading every pad…" : IsSearching ? "Searching…" : string.Empty;
 
     /// <summary>Zero hits for a real query: the overlay shows <see cref="EmptyStateText"/> instead of a blank list.</summary>
     public bool IsEmptyResult
@@ -370,6 +375,8 @@ public sealed class QuickOpenViewModel : ObservableObject
         _otherCards = [];
         _whenShown.Clear();
         _shownQuery = null;
+        IsSearching = false;
+        IsLoadingCards = false;
         IsCommandMode = commandMode;
         _query = commandMode ? ">" : initialQuery;
         OnPropertyChanged(nameof(Query));
@@ -558,6 +565,7 @@ public sealed class QuickOpenViewModel : ObservableObject
         CancellationToken ct = cts.Token;
         _searchCts = cts;
         _isWaiting = wait;
+        bool isComplete = _isComplete && _shownQuery == Query; // the same text again, now with the cards of the other pads
         PendingSearch = RunAsync();
 
         async Task RunAsync()
@@ -567,7 +575,7 @@ public sealed class QuickOpenViewModel : ObservableObject
                 if (TermOf(raw).Length == 0)
                 {
                     IsSearching = false;
-                    await ShowAsync(IsAddMode ? AllElementEntries() : raw.Length > 0 ? CommandEntries(string.Empty, 120) : BrowseEntries(), ct);
+                    Show(IsAddMode ? AllElementEntries() : raw.Length > 0 ? CommandEntries(string.Empty, 120) : BrowseEntries());
                     RunChosen(ct);
                     return;
                 }
@@ -593,6 +601,12 @@ public sealed class QuickOpenViewModel : ObservableObject
                 try
                 {
                     shown = await await Task.WhenAny(early.Hits, cards);
+
+                    // Rows that would go and come back, or an empty list that fills a moment later: the old rows stay a little longer.
+                    if (!cards.IsCompleted && (isComplete || first.Count + shown.Count + rest.Count == 0))
+                    {
+                        await Task.WhenAny(cards, Task.Delay(SlowAfter, _clock, ct));
+                    }
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
@@ -601,13 +615,21 @@ public sealed class QuickOpenViewModel : ObservableObject
                 }
 
                 ct.ThrowIfCancellationRequested();
-                await ShowAsync([.. first, .. shown.Select(h => CardEntry(h, CardsGroup)), .. rest], ct, mayGrow: !cards.IsCompleted);
+                bool mayGrow = !cards.IsCompletedSuccessfully;
+                ShowWith(mayGrow ? shown : await cards);
                 RunChosen(ct);
 
-                IReadOnlyList<CardSearchHit> all = await cards;
-                ct.ThrowIfCancellationRequested();
-                await AddCardsAsync(all.Skip(shown.Count), first.Count + shown.Count, ct);
+                if (mayGrow)
+                {
+                    IReadOnlyList<CardSearchHit> all = await cards;
+                    ct.ThrowIfCancellationRequested();
+                    mayGrow = false;
+                    ShowWith(all);
+                }
+
                 IsSearching = false;
+
+                void ShowWith(IReadOnlyList<CardSearchHit> hits) => Show([.. first, .. hits.Select(h => CardEntry(h, CardsGroup)), .. rest], mayGrow);
             }
             catch (Exception) when (ct.IsCancellationRequested)
             {
@@ -820,7 +842,8 @@ public sealed class QuickOpenViewModel : ObservableObject
             "Enter",
             () => EnterAskMode(request))
         {
-            Group = "Ask Maswadda"
+            Group = "Ask Maswadda",
+            Target = nameof(EnterAskMode) // one row, whatever its text
         };
     }
 
@@ -830,37 +853,20 @@ public sealed class QuickOpenViewModel : ObservableObject
             : new QuickOpenEntry(QuickOpenKind.Command, "ASK", $"Ask my pads: “\u2068{term}\u2069”", "An answer from your cards, with the cards it came from", null,
                 () => ask(term))
             {
-                Group = "Ask my pads"
+                Group = "Ask my pads",
+                Target = nameof(QuickOpenCatalog.AskPads)
             };
 
-    // Adds cards found later under the ones already listed, without moving the user's selection.
-    private async Task AddCardsAsync(IEnumerable<CardSearchHit> hits, int at, CancellationToken ct)
-    {
-        int added = 0;
-        foreach (CardSearchHit hit in hits)
-        {
-            bool isFirst = at == 0 || FilteredEntries[at - 1].Group != CardsGroup;
-            FilteredEntries.Insert(at++, CardEntry(hit, CardsGroup) with { Heading = isFirst ? CardsGroup : null });
-            SelectedEntry ??= FilteredEntries[0];
-            await LetKeysInAsync(added++, ct);
-        }
-
-        IsEmptyResult = FilteredEntries.Count == 0;
-    }
-
     /// <summary>
-    /// Puts <paramref name="entries"/> in the list. Rows are changed in place and only where they differ, so the screen keeps its
-    /// rows and there is no empty moment; until all of them are there the list counts as behind the text.
+    /// Puts <paramref name="entries"/> in the list, all in one go: a frame drawn in between would show half of them. Rows are
+    /// changed in place and only where they differ, so the screen keeps its rows and drawing the change is quick.
     /// </summary>
     /// <param name="mayGrow">The search goes on, so an empty list does not mean yet that nothing matches.</param>
-    private async Task ShowAsync(IReadOnlyList<QuickOpenEntry> entries, CancellationToken ct, bool mayGrow = false)
+    private void Show(IReadOnlyList<QuickOpenEntry> entries, bool mayGrow = false)
     {
-        // More cards for the same text: a row the user moved to stays selected.
-        QuickOpenEntry? moved = _shownQuery == Query && SelectedEntry is { } selected && !ReferenceEquals(selected, FilteredEntries.FirstOrDefault())
-            ? entries.FirstOrDefault(selected.IsSameAs)
-            : null;
-        _shownQuery = null;
-        IsEmptyResult &= entries.Count == 0;
+        // More cards for the same text: the selected row stays selected.
+        bool isSameText = _shownQuery == Query;
+        QuickOpenEntry? kept = isSameText && SelectedEntry is { } selected ? entries.FirstOrDefault(selected.IsSameAs) : null;
         while (FilteredEntries.Count > entries.Count)
         {
             FilteredEntries.RemoveAt(FilteredEntries.Count - 1);
@@ -877,27 +883,42 @@ public sealed class QuickOpenViewModel : ObservableObject
             {
                 FilteredEntries[i] = entry;
             }
-
-            if (moved is null)
-            {
-                SelectedEntry = FilteredEntries[0];
-            }
-
-            await LetKeysInAsync(i, ct);
         }
 
         _shownQuery = Query;
-        SelectedEntry = FilteredEntries.FirstOrDefault(e => moved?.IsSameAs(e) ?? true);
+        _isComplete = !mayGrow;
+        SelectedEntry = FilteredEntries.FirstOrDefault(e => kept?.IsSameAs(e) ?? true);
         IsEmptyResult = entries.Count == 0 && !mayGrow && SearchTerm.Length > 0;
         OnPropertyChanged(nameof(EmptyStateText));
+        RowsChanged?.Invoke(this, !isSameText);
     }
 
-    private static async Task LetKeysInAsync(int row, CancellationToken ct)
+    /// <summary>Starts or stops the wait after which a search is slow enough to say so.</summary>
+    private void OnBusyChanged(bool isOver)
     {
-        if (row < RowsInView && SynchronizationContext.Current is DispatcherSynchronizationContext)
+        if (isOver)
         {
-            await Dispatcher.Yield(DispatcherPriority.Background);
-            ct.ThrowIfCancellationRequested();
+            _busyCts?.Cancel();
+            _busyCts = null;
+            _isSlow = false;
+        }
+
+        if (_busyCts is null && (IsSearching || IsLoadingCards))
+        {
+            _busyCts = new CancellationTokenSource();
+            _ = SaySoLaterAsync(_busyCts.Token);
+        }
+
+        OnPropertyChanged(nameof(StatusText));
+
+        async Task SaySoLaterAsync(CancellationToken ct)
+        {
+            await Task.Delay(SlowAfter, _clock, ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+            if (!ct.IsCancellationRequested)
+            {
+                _isSlow = true;
+                OnPropertyChanged(nameof(StatusText));
+            }
         }
     }
 

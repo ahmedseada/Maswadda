@@ -4,6 +4,7 @@
              xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
              xmlns:vm="clr-namespace:Maswadda.App.ViewModels"
              xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors"
+             xmlns:local="clr-namespace:Maswadda.App.Controls"
              xmlns:aictl="clr-namespace:Maswadda.App.Controls.Ai"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}"
              UseLayoutRounding="True"
@@ -38,7 +39,10 @@
                                 Padding="8,4"
                                 Margin="0,0,10,0"
                                 VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ModeBadge}"
+                            <!-- As wide as the longest name, so the text does not move when a prefix changes the mode -->
+                            <TextBlock MinWidth="96"
+                                       TextAlignment="Center"
+                                       Text="{Binding ModeBadge}"
                                        Foreground="{DynamicResource AccentBrush}"
                                        FontSize="10"
                                        FontWeight="Bold"/>
@@ -49,12 +53,6 @@
                                    Foreground="{DynamicResource TextMutedBrush}"
                                    FontSize="10"
                                    FontWeight="SemiBold"
-                                   VerticalAlignment="Center"
-                                   Margin="10,0,0,0"/>
-                        <TextBlock DockPanel.Dock="Right"
-                                   Text="{Binding StatusText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10.5"
                                    VerticalAlignment="Center"
                                    Margin="10,0,0,0"/>
 
@@ -98,147 +96,159 @@
                     <aictl:AskMaswaddaPanel DataContext="{Binding Ask}"/>
                 </Border>
 
-                <!-- Zero hits: say so and suggest what to try -->
-                <TextBlock Grid.Row="1"
-                           Text="{Binding EmptyStateText}"
-                           Visibility="{Binding IsEmptyResult, Converter={StaticResource BoolToVisibility}}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="12.5"
-                           TextWrapping="Wrap"
-                           LineHeight="19"
-                           Margin="22,18,22,20"/>
-
                 <!-- Results by group: Pads / Cards / Commands / Settings (Recent pads / Pinned pads / Recent cards when the query is
-                     empty). The list scrolls itself and its rows carry the group names, so only the rows in view are made. -->
-                <Border Grid.Row="1" MaxHeight="460"
-                        Visibility="{Binding IsAskMode, Converter={StaticResource InverseBoolToVisibility}}">
-                    <ListBox x:Name="ResultsListBox"
-                             ItemsSource="{Binding FilteredEntries}"
-                             AutomationProperties.Name="Quick Open results"
-                             SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             Padding="8,6"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             VirtualizingPanel.VirtualizationMode="Recycling"
-                             VirtualizingPanel.ScrollUnit="Pixel"
-                             SelectionChanged="OnSelectionChanged"
-                             PreviewMouseLeftButtonDown="OnResultMouseDown"
-                             PreviewMouseLeftButtonUp="OnResultMouseUp">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Padding" Value="0"/>
-                                <Setter Property="Margin" Value="0,1"/>
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Heading}"
-                                                           Visibility="{Binding Heading, Converter={StaticResource NullToVisibility}}"
-                                                           IsHitTestVisible="False"
-                                                           Foreground="{DynamicResource TextMutedBrush}"
-                                                           FontSize="10.5"
-                                                           FontWeight="Bold"
-                                                           Margin="10,8,0,4"/>
-                                                <Border x:Name="Bd"
-                                                        Margin="5,0,0,0"
-                                                        Background="{TemplateBinding Background}"
-                                                        CornerRadius="10"
-                                                        Padding="10,8"
-                                                        Cursor="Hand">
-                                                    <ContentPresenter/>
-                                                </Border>
-                                            </StackPanel>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
-                                                </Trigger>
-                                                <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:QuickOpenEntry}">
-                                <DockPanel LastChildFill="True">
-                                    <Path DockPanel.Dock="Left"
-                                          Data="{Binding IconKey, Converter={StaticResource ResourceKeyToGeometry}}"
-                                          Visibility="{Binding IconKey, Converter={StaticResource NullToVisibility}}"
-                                          Width="18" Height="18" Stretch="Uniform"
-                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
-                                          VerticalAlignment="Center" Margin="4,0,14,0"/>
-                                    <Border DockPanel.Dock="Left"
-                                            Visibility="{Binding IconKey, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"
-                                            Background="{DynamicResource SurfaceSubtleBrush}"
-                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="6"
-                                            Padding="7,2"
-                                            Margin="0,0,10,0"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Badge}"
-                                                   Foreground="{DynamicResource AccentBrush}"
-                                                   FontSize="9.5"
-                                                   FontWeight="Bold"/>
-                                    </Border>
+                     empty). The list scrolls itself and its rows carry the group names, so only the rows in view are made. Its place
+                     keeps its height with any number of rows, so nothing jumps while the user types. -->
+                <local:SteadyHeight Grid.Row="1" MaxHeight="460"
+                                    Visibility="{Binding IsAskMode, Converter={StaticResource InverseBoolToVisibility}}">
+                    <Grid>
+                        <ListBox x:Name="ResultsListBox"
+                                 ItemsSource="{Binding FilteredEntries}"
+                                 AutomationProperties.Name="Quick Open results"
+                                 SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="8,6"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 VirtualizingPanel.ScrollUnit="Pixel"
+                                 SelectionChanged="OnSelectionChanged"
+                                 PreviewMouseLeftButtonDown="OnResultMouseDown"
+                                 PreviewMouseLeftButtonUp="OnResultMouseUp">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Margin" Value="0,1"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Heading}"
+                                                               Visibility="{Binding Heading, Converter={StaticResource NullToVisibility}}"
+                                                               IsHitTestVisible="False"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               FontSize="10.5"
+                                                               FontWeight="Bold"
+                                                               Margin="10,8,0,4"/>
+                                                    <Border x:Name="Bd"
+                                                            Margin="5,0,0,0"
+                                                            Background="{TemplateBinding Background}"
+                                                            CornerRadius="10"
+                                                            Padding="10,8"
+                                                            Cursor="Hand">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:QuickOpenEntry}">
+                                    <DockPanel LastChildFill="True">
+                                        <Path DockPanel.Dock="Left"
+                                              Data="{Binding IconKey, Converter={StaticResource ResourceKeyToGeometry}}"
+                                              Visibility="{Binding IconKey, Converter={StaticResource NullToVisibility}}"
+                                              Width="18" Height="18" Stretch="Uniform"
+                                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
+                                              VerticalAlignment="Center" Margin="4,0,14,0"/>
+                                        <Border DockPanel.Dock="Left"
+                                                Visibility="{Binding IconKey, Converter={StaticResource NullToVisibility}, ConverterParameter=Invert}"
+                                                Background="{DynamicResource SurfaceSubtleBrush}"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="7,2"
+                                                Margin="0,0,10,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Badge}"
+                                                       Foreground="{DynamicResource AccentBrush}"
+                                                       FontSize="9.5"
+                                                       FontWeight="Bold"/>
+                                        </Border>
 
-                                    <Border DockPanel.Dock="Right"
-                                            Visibility="{Binding ShortcutHint, Converter={StaticResource NullToVisibility}}"
-                                            Background="{DynamicResource SurfaceSubtleBrush}"
-                                            CornerRadius="5"
-                                            Padding="6,2"
-                                            VerticalAlignment="Center"
-                                            Margin="8,0,0,0">
-                                        <TextBlock Text="{Binding ShortcutHint}"
+                                        <Border DockPanel.Dock="Right"
+                                                Visibility="{Binding ShortcutHint, Converter={StaticResource NullToVisibility}}"
+                                                Background="{DynamicResource SurfaceSubtleBrush}"
+                                                CornerRadius="5"
+                                                Padding="6,2"
+                                                VerticalAlignment="Center"
+                                                Margin="8,0,0,0">
+                                            <TextBlock Text="{Binding ShortcutHint}"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       FontSize="10.5"
+                                                       FontFamily="Consolas"/>
+                                        </Border>
+
+                                        <TextBlock DockPanel.Dock="Right"
+                                                   Text="{Binding Detail}"
+                                                   Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    FontSize="10.5"
-                                                   FontFamily="Consolas"/>
-                                    </Border>
+                                                   MaxWidth="140"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0,0,0"/>
 
-                                    <TextBlock DockPanel.Dock="Right"
-                                               Text="{Binding Detail}"
-                                               Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               FontSize="10.5"
-                                               MaxWidth="140"
-                                               TextTrimming="CharacterEllipsis"
-                                               VerticalAlignment="Center"
-                                               Margin="8,0,0,0"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <!-- Title with the match highlighted -->
+                                            <TextBlock Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis">
+                                                <Span emoji:EmojiText.Text="{Binding TitleParts.Before}"/><Span emoji:EmojiText.Text="{Binding TitleParts.Match}"
+                                                     Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource AccentSoftBrush}"/><Span emoji:EmojiText.Text="{Binding TitleParts.After}"/>
+                                            </TextBlock>
+                                            <TextBlock emoji:EmojiText.Text="{Binding Subtitle}"
+                                                       Visibility="{Binding ShowSubtitle, Converter={StaticResource BoolToVisibility}}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       FontSize="11"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <!-- Content snippet with the match highlighted -->
+                                            <TextBlock Visibility="{Binding HasSnippet, Converter={StaticResource BoolToVisibility}}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       FontSize="11"
+                                                       TextTrimming="CharacterEllipsis">
+                                                <Span emoji:EmojiText.Text="{Binding Snippet.Before}"/><Span emoji:EmojiText.Text="{Binding Snippet.Match}"
+                                                     Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Background="{DynamicResource AccentSoftBrush}"/><Span emoji:EmojiText.Text="{Binding Snippet.After}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
 
-                                    <StackPanel VerticalAlignment="Center">
-                                        <!-- Title with the match highlighted -->
-                                        <TextBlock Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   FontSize="13"
-                                                   FontWeight="SemiBold"
-                                                   TextTrimming="CharacterEllipsis">
-                                            <Span emoji:EmojiText.Text="{Binding TitleParts.Before}"/><Span emoji:EmojiText.Text="{Binding TitleParts.Match}"
-                                                 Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource AccentSoftBrush}"/><Span emoji:EmojiText.Text="{Binding TitleParts.After}"/>
-                                        </TextBlock>
-                                        <TextBlock emoji:EmojiText.Text="{Binding Subtitle}"
-                                                   Visibility="{Binding ShowSubtitle, Converter={StaticResource BoolToVisibility}}"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   FontSize="11"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                        <!-- Content snippet with the match highlighted -->
-                                        <TextBlock Visibility="{Binding HasSnippet, Converter={StaticResource BoolToVisibility}}"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   FontSize="11"
-                                                   TextTrimming="CharacterEllipsis">
-                                            <Span emoji:EmojiText.Text="{Binding Snippet.Before}"/><Span emoji:EmojiText.Text="{Binding Snippet.Match}"
-                                                 Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Background="{DynamicResource AccentSoftBrush}"/><Span emoji:EmojiText.Text="{Binding Snippet.After}"/>
-                                        </TextBlock>
-                                    </StackPanel>
-                                </DockPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Border>
+                        <!-- Zero hits: say so and suggest what to try -->
+                        <TextBlock Text="{Binding EmptyStateText}"
+                                   Visibility="{Binding IsEmptyResult, Converter={StaticResource BoolToVisibility}}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap"
+                                   LineHeight="19"
+                                   Margin="22,18,22,20"/>
+
+                        <!-- A slow search says so beside the first group's name, where it moves nothing -->
+                        <TextBlock Text="{Binding StatusText}"
+                                   Background="{DynamicResource SurfaceElevatedBrush}"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="10.5"
+                                   IsHitTestVisible="False"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Top"
+                                   Margin="0,15,24,0"/>
+                    </Grid>
+                </local:SteadyHeight>
             </Grid>
         </Border>
     </Grid>

@@ -1,7 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
+using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Search;
 
 namespace Maswadda.App.Controls;
 
@@ -15,6 +18,37 @@ public partial class QuickOpenOverlay : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        Loaded += OnFirstLoaded;
+    }
+
+    /// <summary>
+    /// The very first box and row take several times as long as later ones. They are made once while the window has nothing to
+    /// do, so the first opening shows all its rows at once as quickly as any other.
+    /// </summary>
+    private async void OnFirstLoaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= OnFirstLoaded;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        if (IsVisible)
+        {
+            return;
+        }
+
+        ((UIElement)Content).Measure(new Size(640, 600));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var entry = new QuickOpenEntry(QuickOpenKind.Element, "NOTE", "Title", "Text", "Ctrl+N", () => { })
+        {
+            Heading = "Cards",
+            Detail = "Pad",
+            Snippet = new TextHighlight("Some ", "text", " of a card")
+        };
+        new ListBoxItem
+        {
+            DataContext = entry,
+            Content = entry,
+            Style = ResultsListBox.ItemContainerStyle,
+            ContentTemplate = ResultsListBox.ItemTemplate
+        }.Measure(new Size(620, 100));
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -22,12 +56,14 @@ public partial class QuickOpenOverlay : UserControl
         if (_viewModel is not null)
         {
             _viewModel.Opened -= OnPaletteOpened;
+            _viewModel.RowsChanged -= OnRowsChanged;
         }
 
         _viewModel = e.NewValue as QuickOpenViewModel;
         if (_viewModel is not null)
         {
             _viewModel.Opened += OnPaletteOpened;
+            _viewModel.RowsChanged += OnRowsChanged;
         }
     }
 
@@ -38,6 +74,28 @@ public partial class QuickOpenOverlay : UserControl
             PaletteInputBox.Focus();
             PaletteInputBox.CaretIndex = PaletteInputBox.Text?.Length ?? 0;
         });
+    }
+
+    /// <summary>
+    /// New rows get their texts only after their first layout, so it is done here: in the layout of the next frame they would
+    /// show for one frame with the wrong height.
+    /// </summary>
+    private void OnRowsChanged(object? sender, bool isNewText)
+    {
+        ResultsListBox.UpdateLayout();
+        if (isNewText && ResultsListBox.Items.Count > 0)
+        {
+            ShowRow(ResultsListBox.Items[0]); // it may be the same row as before while the list is scrolled down
+        }
+    }
+
+    private void ShowRow(object row)
+    {
+        // Asking for a row that is in view already would cost another layout.
+        if (!ReferenceEquals(row, ResultsListBox.Items[0]) || FolderTreePanel.Find<ScrollViewer>(ResultsListBox)?.VerticalOffset > 0)
+        {
+            ResultsListBox.ScrollIntoView(row);
+        }
     }
 
     private void OnPaletteInputKeyDown(object sender, KeyEventArgs e)
@@ -89,7 +147,7 @@ public partial class QuickOpenOverlay : UserControl
     {
         if (ResultsListBox.SelectedItem is { } selected)
         {
-            ResultsListBox.ScrollIntoView(selected);
+            ShowRow(selected);
         }
     }
 
