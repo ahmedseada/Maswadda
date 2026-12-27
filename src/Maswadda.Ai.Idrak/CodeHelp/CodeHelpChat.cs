@@ -33,7 +33,8 @@ public abstract class CodeHelpChat : IDisposable
 }
 
 /// <summary>The user's own model, leased from Idrak's model host.</summary>
-internal sealed class LeasedCodeHelpChat(ModelLease<PretrainedModel> lease, IdrakAiContext ai, CancellationToken ct) : CodeHelpChat
+/// <param name="repeatStop">Idrak's <c>GenerationOptions.RepeatStop</c>; 0 leaves a loop to the length limit.</param>
+internal sealed class LeasedCodeHelpChat(ModelLease<PretrainedModel> lease, IdrakAiContext ai, CancellationToken ct, int repeatStop = 0) : CodeHelpChat
 {
     private const float Temperature = 0.15f; // as the Checker's code
 
@@ -50,7 +51,7 @@ internal sealed class LeasedCodeHelpChat(ModelLease<PretrainedModel> lease, Idra
     public override async Task<(string Text, string? DoneReason)> AskAsync(string system, string user, int maxTokens, IProgress<string>? preview, int prefillChunk = 0)
     {
         (string text, var stats, string? reason) = await IdrakChat
-            .GenerateAsync(lease.Model, system, user, maxTokens, Temperature, IdrakModelHost.ContextLength, ct, preview: preview, prefillChunk: prefillChunk)
+            .GenerateAsync(lease.Model, system, user, maxTokens, Temperature, IdrakModelHost.ContextLength, ct, repeatStop: repeatStop, preview: preview, prefillChunk: prefillChunk)
             .ConfigureAwait(false);
         if (stats is not null)
         {

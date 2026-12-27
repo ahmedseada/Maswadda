@@ -78,6 +78,7 @@ public abstract partial class CanvasItemViewModel
     {
         OnPropertyChanged(nameof(HasContent));
         OnPropertyChanged(nameof(ClearToolTip));
+        OnPropertyChanged(nameof(CanFill));
         NotifyFormatState();
         _ = LookAtFormatAsync();
     }

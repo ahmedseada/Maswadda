@@ -114,6 +114,11 @@ public partial class App : System.Windows.Application
             _serviceProvider.GetRequiredService<Proposals.ProposalHost>().Attach(window);
             _serviceProvider.GetRequiredService<Elements.CardHooksHost>().Attach(window, _serviceProvider.GetRequiredService<BoardViewModel>());
             _serviceProvider.GetRequiredService<CodeHelp.CodeHelpHost>().Attach(window);
+            if (exported is null)
+            {
+                _serviceProvider.GetRequiredService<FillCard.FillCardHost>().Attach(window, _serviceProvider.GetRequiredService<BoardViewModel>());
+            }
+
             _serviceProvider.GetRequiredService<Slides.SlidesHost>().Attach(window);
             _serviceProvider.GetRequiredService<Git.GitPanelHost>().Attach(window);
             _serviceProvider.GetRequiredService<Variables.VariablesHost>().Attach(window);
@@ -332,6 +337,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<Maswadda.Application.CodeHelp.FolderChangesReader>();
         services.AddSingleton<CodeHelp.WhatChanged>();
         services.AddSingleton<CodeHelp.CodeHelpHost>();
+        services.AddSingleton<FillCard.FillCardHost>();
         services.AddSingleton<Git.GitPanelHost>();
         services.AddSingleton<Variables.VariablesHost>();
         Launcher.Tools.LauncherToolsServiceCollectionExtensions.AddMaswaddaLauncherTools(services);

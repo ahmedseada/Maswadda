@@ -2,7 +2,10 @@ using Maswadda.App.Proposals;
 using Maswadda.App.Services;
 using Maswadda.App.Settings;
 using Maswadda.App.ViewModels;
+using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
+using System.Windows;
 
 namespace Maswadda.App.CodeHelp;
 
@@ -35,6 +38,18 @@ public sealed record CodeHelpRequest
     /// <summary>Draws the answer as a picture above its text, or null for no picture.</summary>
     public Func<string, CancellationToken, Task<MermaidRenderResult>>? DrawAsync { get; init; }
 
+    /// <summary>The picture must be drawn before the answer can be accepted.</summary>
+    public bool MustDraw { get; init; }
+
+    /// <summary>What the user writes or says before the model starts, or null for a feature that asks nothing.</summary>
+    public CodeHelpPrompt? Prompt { get; init; }
+
+    /// <summary>The installed models to choose from in the window, or null for the one from Settings.</summary>
+    public ChatModelChoiceViewModel? Models { get; init; }
+
+    /// <summary>The answer is shown and cannot be typed in.</summary>
+    public bool IsReadOnly { get; init; }
+
     /// <summary>The answer is a page to read, not code: an Arabic one runs from right to left.</summary>
     public bool IsPage { get; init; }
 
@@ -45,7 +60,36 @@ public sealed record CodeHelpRequest
     public Action<string>? Copy { get; init; }
 
     /// <summary>With nothing to choose the model starts at once.</summary>
-    public bool StartsAtOnce => Choice is null && Options.Count == 0;
+    public bool StartsAtOnce => Choice is null && Options.Count == 0 && Prompt is null;
+}
+
+/// <summary>The request in the user's own words.</summary>
+/// <param name="hint">Shown while the field is empty.</param>
+/// <param name="note">What the user should know before sending, or null.</param>
+public sealed class CodeHelpPrompt(string hint, string? note = null) : ObservableObject
+{
+    private string _text = string.Empty;
+
+    public string Hint { get; } = hint;
+
+    public string? Note { get; } = note;
+
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (SetProperty(ref _text, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+                OnPropertyChanged(nameof(Direction));
+            }
+        }
+    }
+
+    public bool IsEmpty => string.IsNullOrWhiteSpace(Text);
+
+    public FlowDirection Direction => ScriptDriftGuard.IsPrimarilyArabic(Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 }
 
 /// <summary>One list of the window.</summary>

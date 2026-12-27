@@ -440,6 +440,7 @@ public sealed class AppWindowsHost : IDisposable
                 TerminalCommands.OpenFolder.Execute(e.Parameter, full);
             }
         }));
+        (IsExported ? null : _app.GetService<FillCard.FillCardHost>())?.Attach(window, board);
         IDisposable? shared = (IsExported ? null : _app.GetService<SharingHost>())?.Follow(board, window.TypingArea);
         _windows.Add(window);
         window.Closed += (_, _) =>

@@ -57,6 +57,7 @@ public sealed partial class IdrakOnlyTests
     /// <summary>What each catalogued feature is run by.</summary>
     private static readonly Dictionary<AiFeatureId, Type> FeaturePorts = new()
     {
+        [AiFeatureId.FillCard] = typeof(Maswadda.Application.FillCard.IFillCardPort),
         [AiFeatureId.Summarize] = typeof(IAiTextAssistant),
         [AiFeatureId.Rewrite] = typeof(IAiTextAssistant),
         [AiFeatureId.AskMaswadda] = typeof(IAiTextAssistant),

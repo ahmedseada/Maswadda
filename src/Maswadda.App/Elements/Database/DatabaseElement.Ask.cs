@@ -56,6 +56,29 @@ public sealed partial class DatabaseElementViewModel
         private set => SetProperty(ref _askNote, value);
     }
 
+    /// <summary>For ✦ (W18): the same query as <see cref="AskCommand"/>, handed over instead of written into the box.</summary>
+    internal async Task<AiResult<AskDatabaseReply>> WriteQueryForAsync(string question, string? modelPath, IProgress<string> preview, CancellationToken ct)
+    {
+        DatabaseConnection connection = ElementCore.Data.Connection;
+        if (_asking is null || !connection.IsComplete || Job.IsRunning)
+        {
+            return AiResult<AskDatabaseReply>.Fail(_asking is null ? "The local AI layer (Idrak) is not installed."
+                : Job.IsRunning ? "Something is still running on this card. Cancel it first." : "Set up the connection of this card first.");
+        }
+
+        if (_tables.Count == 0)
+        {
+            await LoadTablesAsync();
+            if (_tables.Count == 0 || IsDisposed || connection != ElementCore.Data.Connection)
+            {
+                return AiResult<AskDatabaseReply>.Fail(HasNotice ? Notice : "No tables were found that this login may see.");
+            }
+        }
+
+        var request = new AskDatabaseRequest(question, connection.Kind, [.. _tables.Select(t => t.Table)], modelPath);
+        return await Task.Run(() => _asking.WriteQueryAsync(request, preview, ct), CancellationToken.None);
+    }
+
     private async Task AskAsync()
     {
         DatabaseConnection connection = ElementCore.Data.Connection;

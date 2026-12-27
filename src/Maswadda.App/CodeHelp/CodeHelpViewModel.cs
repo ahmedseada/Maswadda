@@ -4,6 +4,7 @@ using System.Windows.Media;
 using Maswadda.App.Proposals;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.App.ViewModels.Ai;
 using Maswadda.Application.CodeCheck;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
@@ -34,16 +35,21 @@ public sealed class CodeHelpViewModel : ObservableObject
     private ImageSource? _picture;
     private string? _pictureProblem;
     private int _drawing;
+    private bool _doesNotFit;
 
     public CodeHelpViewModel(CodeHelpRequest request, IUiDeliveryBus bus)
     {
         _request = request ?? throw new ArgumentNullException(nameof(request));
         _bus = bus ?? throw new ArgumentNullException(nameof(bus));
-        StartCommand = new AsyncRelayCommand(AskAsync, () => !IsBusy && !_isAccepting, ex => ProblemText = ex.Message, allowReentrancy: true);
+        StartCommand = new AsyncRelayCommand(AskAsync, () => !IsBusy && !_isAccepting && Prompt?.IsEmpty != true, ex => ProblemText = ex.Message, allowReentrancy: true);
         StopCommand = new RelayCommand(StopByUser);
         AcceptCommand = new AsyncRelayCommand(AcceptAsync, CanAccept, ex => ProblemText = ex.Message);
         CopyCommand = new RelayCommand(() => _request.Copy?.Invoke(Answer));
         CancelCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
+        if (Prompt is { } prompt)
+        {
+            prompt.PropertyChanged += (_, _) => NotifyCommands();
+        }
     }
 
     public event EventHandler? CloseRequested;
@@ -55,6 +61,10 @@ public sealed class CodeHelpViewModel : ObservableObject
     public CodeHelpChoice? Choice => _request.Choice;
     public IReadOnlyList<ProposalOption> Options => _request.Options;
     public bool StartsAtOnce => _request.StartsAtOnce;
+    public CodeHelpPrompt? Prompt => _request.Prompt;
+    public ChatModelChoiceViewModel? Models => _request.Models;
+    public bool IsReadOnly => _request.IsReadOnly;
+    public string CancelLabel => Prompt is null ? "Cancel" : "Close";
 
     public AsyncRelayCommand StartCommand { get; }
     public ICommand StopCommand { get; }
@@ -62,7 +72,7 @@ public sealed class CodeHelpViewModel : ObservableObject
     public ICommand CopyCommand { get; }
     public ICommand CancelCommand { get; }
 
-    public string StartLabel => HasAnswer || ProblemText is not null ? "Try again" : "Start";
+    public string StartLabel => HasAnswer || ProblemText is not null ? "Try again" : Prompt is null ? "Start" : "Send";
 
     /// <summary>The answer being written now, or null.</summary>
     public AnswerPreview? Preview
@@ -73,12 +83,16 @@ public sealed class CodeHelpViewModel : ObservableObject
             if (SetProperty(ref _preview, value))
             {
                 OnPropertyChanged(nameof(IsBusy));
+                OnPropertyChanged(nameof(IsIdle));
+                OnPropertyChanged(nameof(PreviewDirection));
                 NotifyCommands();
             }
         }
     }
 
     public bool IsBusy => _preview is not null;
+
+    public bool IsIdle => !IsBusy;
 
     public bool HasAnswer
     {
@@ -103,6 +117,9 @@ public sealed class CodeHelpViewModel : ObservableObject
     public FlowDirection AnswerDirection =>
         _request.IsPage && ScriptDriftGuard.IsPrimarilyArabic(Answer) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
+    /// <summary>While it is written nobody knows yet, so the request says it.</summary>
+    public FlowDirection PreviewDirection => _request.IsPage && Prompt is { } prompt ? prompt.Direction : FlowDirection.LeftToRight;
+
     public bool ShowsText => HasAnswer && _request.Original is null;
 
     public string? CopyLabel => HasAnswer ? _request.CopyLabel : null;
@@ -117,9 +134,12 @@ public sealed class CodeHelpViewModel : ObservableObject
         {
             if (SetProperty(ref _answer, value ?? string.Empty))
             {
+                _doesNotFit &= !HasAnswer; // an edited answer is looked at again when it is accepted
                 NotifyCommands();
                 if (HasAnswer && _request.DrawAsync is not null)
                 {
+                    Picture = _request.MustDraw ? null : Picture; // the old one says nothing about the new text
+                    NotifyCommands();
                     _ = DrawAsync(DrawDelay);
                 }
             }
@@ -184,6 +204,7 @@ public sealed class CodeHelpViewModel : ObservableObject
         Difference = [];
         Picture = null;
         PictureProblem = null;
+        _doesNotFit = false;
         _drawing++;
         var preview = new AnswerPreview(Title, _bus, _ => { });
         Preview = preview;
@@ -238,13 +259,15 @@ public sealed class CodeHelpViewModel : ObservableObject
         if (_request.Original is { } original)
         {
             Difference = TextDiff.Compute(original, answer.Text);
-            if (Difference.All(l => l.Kind == DiffLineKind.Context))
+            if (answer.Problem is null && Difference.All(l => l.Kind == DiffLineKind.Context))
             {
                 ProblemText = "The model changed nothing.";
                 return;
             }
         }
 
+        _doesNotFit = answer.Problem is not null;
+        ProblemText = answer.Problem is { } problem ? $"This does not fit the card. {problem}" : null;
         HasAnswer = true;
         NotifyCommands();
     }
@@ -296,11 +319,12 @@ public sealed class CodeHelpViewModel : ObservableObject
         if (drawing == _drawing)
         {
             Picture = picture;
-            PictureProblem = problem is null ? null : $"This text cannot be shown as a diagram yet. Edit it below, or try again. Reason: {problem}";
+            PictureProblem = problem is null ? null : $"This text cannot be shown as a diagram yet. {(_request.Original is null ? "Edit it below, or try again" : "Try again")}. Reason: {problem}";
+            NotifyCommands();
         }
     }
 
-    private bool CanAccept() => !IsBusy && !_isAccepting && HasAnswer && !string.IsNullOrWhiteSpace(Answer);
+    private bool CanAccept() => !IsBusy && !_isAccepting && HasAnswer && !_doesNotFit && !string.IsNullOrWhiteSpace(Answer) && !(_request.MustDraw && Picture is null);
 
     private async Task AcceptAsync()
     {

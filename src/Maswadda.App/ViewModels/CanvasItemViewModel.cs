@@ -1464,6 +1464,16 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
             toolTip: "Branch DAG conversation + collapsible Reasoning Trace (L2.02/L2.03)", requiresAi: true);
         actions.Add("ai.batchEnrich", "Extract Text from Selected (Background)", b.BatchEnrichSelectedCommand, ActionGroups.Ai, 920, requiresAi: true);
 
+        if (CanFill)
+        {
+            // Not RequiresAi: that would move it into the ✦ menu, away from the other work on the content.
+            actions.Add(new ActionDescriptor(FillActionId, "Fill with Idrak…", FillCommand)
+            {
+                Group = ActionGroups.Card, Order = 94, Placement = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette, IconKey = "IconSparkle",
+                ToolTip = "Type or say what this card should hold; you see it before it is taken (Idrak)"
+            });
+        }
+
         if (CanFormat)
         {
             actions.Add(new ActionDescriptor("card.format", "Format Content", FormatContentCommand)
