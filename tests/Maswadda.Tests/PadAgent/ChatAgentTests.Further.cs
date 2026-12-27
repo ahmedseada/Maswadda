@@ -93,15 +93,18 @@ public sealed partial class ChatAgentTests(ITestOutputHelper output)
         AppTheme before = _h.Main.SelectedTheme, after = before == AppTheme.Dracula ? AppTheme.Dark : AppTheme.Dracula;
         Task asked = AskAsync("All", async desk =>
         {
+            Assert.True(await MakeAsync(desk, p => Folded(p, "Plan", true)));
             Assert.True(await MakeAsync(desk, p => new AgentChange(AgentAction.RenamePad, p, p, []) { Name = "Plans" }));
             Assert.True(await MakeAsync(desk, p => new AgentChange(AgentAction.Theme, p, p, []) { Name = after.ToString().ToLowerInvariant() }));
             Assert.Equal("Plans", (await desk.ReadAsync(default)).Title);
             Assert.True(await MakeAsync(desk, p => new AgentChange(AgentAction.CreatePad, p, p, []) { Name = "Fresh" }));
-            Assert.False(await MakeAsync(desk, p => Folded(p, "Plan", true))); // it was meant for the other pad
+            Assert.False(await MakeAsync(desk, p => Folded(p, "Plan", false))); // it was meant for the other pad
         }, wait: false);
 
-        Assert.False((await QuestionAsync("Rename")).AlwaysAsk);
+        Assert.False((await QuestionAsync("Fold")).AlwaysAsk);
         Card.AcceptAllCommand.Execute(null);
+        Assert.True((await QuestionAsync("Rename")).AlwaysAsk); // Ctrl+Z does not take it back
+        card.AcceptCommand.Execute(null);
         AgentQuestion look = await QuestionAsync("Change the look");
         Assert.True(look.AlwaysAsk);
         Assert.Contains("Alt+T", look.Note, StringComparison.Ordinal);
@@ -117,9 +120,9 @@ public sealed partial class ChatAgentTests(ITestOutputHelper output)
         Assert.Equal(after, _h.Main.SelectedTheme);
         Assert.Equal("Plans", (await _h.ReloadAsync(_pad.Id)).Title);
         ChatTurnData turn = ChatElementCore.Load((await _h.Items.GetByIdAsync(_id))!.TextContent).Data.Turns[0];
-        Assert.Equal(("Done.", 4), (turn.Answer, turn.Steps.Count));
-        Assert.Contains("another pad", turn.Steps[3].Outcome, StringComparison.Ordinal);
-        Assert.All(turn.Steps.Take(3), s => Assert.NotNull(s.Back));
+        Assert.Equal(("Done.", 5), (turn.Answer, turn.Steps.Count));
+        Assert.Contains("another pad", turn.Steps[4].Outcome, StringComparison.Ordinal);
+        Assert.All(turn.Steps.Skip(1).Take(3), s => Assert.NotNull(s.Back));
     });
 
     [Fact]

@@ -181,7 +181,7 @@ public sealed partial class PadAgentTests
     public void OnlyChangesOfThePad_AreCoveredByAcceptAll()
     {
         AgentAction[] asked = [.. Enum.GetValues<AgentAction>().Where(a => new AgentChange(a, InApp, InApp, []).AlwaysAsk)];
-        Assert.Equal([AgentAction.Delete, AgentAction.CreatePad, AgentAction.OpenPad, AgentAction.Theme, AgentAction.Export], asked);
+        Assert.Equal([AgentAction.Delete, AgentAction.CreatePad, AgentAction.OpenPad, AgentAction.RenamePad, AgentAction.Theme, AgentAction.Export], asked);
     }
 
     private PadAgentReach Reach() => new(_writer, (_, _, _) => Task.FromResult<IReadOnlyList<HybridSearchHit>>([]));

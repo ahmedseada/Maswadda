@@ -2,7 +2,7 @@
 
 A small Qwen3 with a LoRA adapter that picks and calls Maswadda's functions, while the larger models keep the chat and the
 writing (feature R5). Idrak trains and runs every model. This folder holds data, plain compare rules and the commands.
-Nothing here is connected to the app.
+The app uses the trained model when the user picks it for the agent; this folder itself is not part of the app.
 
 **Status:** Qwen3-1.7B with the adapter gets 193 of 223 exam requests right, the 8B without one 170. Not run yet: the 40
 requests of the pad agent's own test, rewards, compressed weights, the CPU, and the model loaded beside the 8B.

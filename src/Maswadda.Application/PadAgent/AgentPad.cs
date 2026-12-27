@@ -107,8 +107,8 @@ public sealed record AgentChange(AgentAction Action, AgentPad Before, AgentPad A
     /// <summary>What the user should know before the yes.</summary>
     public string? Warning { get; init; }
 
-    /// <summary>"Accept all" does not cover it: it deletes, writes a file, leaves the pad or changes the app.</summary>
-    public bool AlwaysAsk => Action is AgentAction.Delete or AgentAction.CreatePad or AgentAction.OpenPad or AgentAction.Theme or AgentAction.Export;
+    /// <summary>"Accept all" does not cover it: it deletes, writes a file, leaves or renames the pad, or changes the app: Ctrl+Z takes none of the last ones back.</summary>
+    public bool AlwaysAsk => Action is AgentAction.Delete or AgentAction.CreatePad or AgentAction.OpenPad or AgentAction.RenamePad or AgentAction.Theme or AgentAction.Export;
 
     /// <summary>Ctrl+Z on the pad takes it back.</summary>
     public bool IsOnPad => Action is not (AgentAction.CreatePad or AgentAction.OpenPad or AgentAction.RenamePad or AgentAction.Theme or AgentAction.Export);

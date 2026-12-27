@@ -90,7 +90,7 @@
                     <Button Content="Skip" Command="{Binding (elements:ElementChrome.Owner).SkipCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,5,3"
                             ToolTip="Leave it as it is. You can also type no or لا"/>
                     <Button x:Name="All" Content="Accept all" Command="{Binding (elements:ElementChrome.Owner).AcceptAllCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,5,3"
-                            ToolTip="Make this change and the next ones of this request without asking. Always asked: to delete, to write a file, to open another pad and to change the look of the app."/>
+                            ToolTip="Make this change and the next ones of this request without asking. Always asked: to delete, to write a file, to open or rename a pad and to change the look of the app."/>
                     <Button Content="Stop" Command="{Binding (elements:ElementChrome.Owner).StopCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,0,3"
                             ToolTip="End this request. The changes you accepted stay."/>
                 </WrapPanel>

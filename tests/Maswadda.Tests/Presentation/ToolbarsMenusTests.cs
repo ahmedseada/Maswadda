@@ -437,7 +437,7 @@ public sealed class ToolbarsMenusTests
         quickOpen.Open(catalog);
 
         quickOpen.Query = "draft";
-        await WaitFor(() => meaning.Asked && quickOpen.FilteredEntries.Any(e => e.Title == "Report draft"));
+        await WaitFor(() => meaning.Asked && quickOpen.FilteredEntries.Any(e => e.Title == "Report draft") && quickOpen.FilteredEntries.All(e => e.Title != "Notes")); // before the search every card is listed
         Assert.DoesNotContain(quickOpen.FilteredEntries, e => e.Title == "Notes");
         QuickOpenEntry chosen = quickOpen.FilteredEntries[^1];
         quickOpen.SelectedEntry = chosen;
