@@ -82,3 +82,30 @@ Added 27 December 2026. Not started.
 
 Mark an area, record it, stop, and the GIF is on the pad. A red frame shows what is recorded; no sound, nothing is recorded before
 the click, and there is a limit on length and size. To check before building: how to write the GIF without a new library.
+
+## Sandbox
+
+Added 27 December 2026. Not started.
+
+Test a deployed app on IIS or nginx in a computer of its own that is thrown away afterwards.
+
+- **Use:** drop a published folder, choose IIS or nginx, press Start. The card shows the steps, then the address, a status dot and
+  the server's log. Buttons: Open, Test again (with a fresh copy), Stop. Load Test can use its address.
+- **Isolation:** Windows Sandbox, a part of Windows Pro with its own kernel. Closing it deletes everything inside. No server is
+  installed on the PC itself and no setting of it is changed.
+- **The app's folder** is shared read-only and copied inside, so the original can't change.
+- **Internet and network:** off by default. The sandbox's network also reaches the home or office network, so turning it on asks.
+  An app that needs a database outside then can't reach it; a test database goes inside too.
+- **Secrets:** warns when the folder holds settings with passwords or keys, before it is shared.
+- **Kinds of apps:** ASP.NET Core, Angular and other static sites first; Node and old .NET Framework later.
+
+Limits: Windows allows one sandbox at a time, so one card runs and the others wait. Windows Home does not have it.
+
+To check before building, with a small trial:
+
+- IIS inside the sandbox: can it be switched on without the internet, and how long does it take each time?
+- With the network off, can the PC still open the app's address? If not, the browser inside the sandbox shows it, or the network is
+  limited to this PC.
+- The hosting bundle of .NET and nginx for Windows: downloaded once, by the user's click, from Microsoft and nginx.org.
+- nginx for Windows is slower than on Linux: good for testing settings, not for measuring speed. nginx on Linux would need WSL or
+  containers, which isolate less or must be installed.
