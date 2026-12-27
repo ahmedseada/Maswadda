@@ -10,6 +10,65 @@ public sealed class DateWordsTests
 {
     private static readonly DateTime Now = new(2026, 12, 24, 10, 0, 0);
 
+    /// <summary>For a reminder and an appointment: "date time repeat", or null when it must be asked.</summary>
+    [Theory]
+    [InlineData("tomorrow at 5", "2026-12-25 17:00")]
+    [InlineData("غدًا الساعة 5", "2026-12-25 17:00")]
+    [InlineData("in 20 minutes", "2026-12-24 10:20")]
+    [InlineData("in an hour", "2026-12-24 11:00")]
+    [InlineData("in half an hour", "2026-12-24 10:30")]
+    [InlineData("بعد ساعتين", "2026-12-24 12:00")]
+    [InlineData("بعد ساعة ونصف", "2026-12-24 11:30")]
+    [InlineData("بعد ربع ساعة", "2026-12-24 10:15")]
+    [InlineData("بعد ٤٥ دقيقة", "2026-12-24 10:45")]
+    [InlineData("at 5", "2026-12-24 17:00")]
+    [InlineData("at 8", "2026-12-24 20:00")] // the next 8 on the clock
+    [InlineData("at 8 am", "2026-12-25 08:00")]
+    [InlineData("today at 8 am", "2026-12-24 08:00")] // over: the caller says so
+    [InlineData("08:00", "2026-12-25 08:00")]
+    [InlineData("2026-12-28 09:00", "2026-12-28 09:00")]
+    [InlineData("tomorrow 05:30", "2026-12-25 05:30")]
+    [InlineData("tomorrow 05:30 pm", "2026-12-25 17:30")]
+    [InlineData("tomorrow at noon", "2026-12-25 12:00")]
+    [InlineData("half past two on Friday", "2026-12-25 14:30")]
+    [InlineData("quarter to 9 tomorrow", "2026-12-25 08:45")]
+    [InlineData("يوم الجمعة الساعة الخامسة والنصف", "2026-12-25 17:30")]
+    [InlineData("بكرة الساعة 9 إلا ربع الصبح", "2026-12-25 08:45")]
+    [InlineData("بكرة الساعة تمانية ونص الصبح", "2026-12-25 08:30")]
+    [InlineData("الأحد الساعة الثانية عشرة ظهرا", "2026-12-27 12:00")]
+    [InlineData("the 5th at 10", "2027-01-05 10:00")]
+    [InlineData("5th of May", "2027-05-05")]
+    [InlineData("tomorrow", "2026-12-25")]
+    [InlineData("every day at 8", "2026-12-25 08:00 Daily")]
+    [InlineData("every morning at 7", "2026-12-25 07:00 Daily")]
+    [InlineData("كل يوم الساعة 9 مساء", "2026-12-24 21:00 Daily")]
+    [InlineData("every Monday at 9", "2026-12-28 09:00 Weekly")]
+    [InlineData("كل خميس الساعة 6", "2026-12-31 18:00 Weekly")]
+    [InlineData("كل يوم جمعة الساعة 11", "2026-12-25 11:00 Weekly")]
+    [InlineData("every weekday at 9", "2026-12-25 09:00 Weekdays")]
+    [InlineData("on the 1st of every month at 10", "2027-01-01 10:00 Monthly")]
+    [InlineData("يوم 5 من كل شهر الساعة 10", "2027-01-05 10:00 Monthly")]
+    [InlineData("tomorrow evening", null)] // no hour
+    [InlineData("8 tonight", null)]
+    [InlineData("before Friday", null)]
+    [InlineData("the second Tuesday of March", null)]
+    [InlineData("every other week on Monday", null)]
+    [InlineData("every 3 days", null)]
+    [InlineData("every week", null)]
+    [InlineData("tomorrow at 25", null)]
+    [InlineData("from 3 to 5 tomorrow", null)]
+    [InlineData("next week", null)]
+    [InlineData("قبل الجمعة", null)]
+    [InlineData("later", null)]
+    [InlineData(null, null)]
+    public void WhenToRemind_IsReadExactly_OrNotAtAll(string? words, string? expected)
+    {
+        ReadMoment? read = DateWords.ReadWhen(words, Now);
+
+        Assert.Equal(expected, read is { } r
+            ? r.Value.ToString(r.HasTime ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd", CultureInfo.InvariantCulture) + (r.Repeat == Maswadda.Application.Elements.ReminderRepeat.None ? "" : $" {r.Repeat}") : null);
+    }
+
     [Theory]
     [InlineData("today", "2026-12-24")]
     [InlineData("Tomorrow", "2026-12-25")]

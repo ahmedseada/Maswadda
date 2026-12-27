@@ -654,7 +654,11 @@ public sealed partial class MainViewModel
             return;
         }
 
-        BoardListItemViewModel pad = row.Pad;
+        await RenamePadAsync(row.Pad, trimmed);
+    }
+
+    private async Task RenamePadAsync(BoardListItemViewModel pad, string trimmed)
+    {
         pad.Title = trimmed;
         await EditAsync(() => _workspace.RenameBoardAsync(pad.Id, trimmed));
         if (Board.ActiveBoard?.Id == pad.Id)

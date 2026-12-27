@@ -10,11 +10,11 @@ namespace Maswadda.App.Elements;
 public sealed record ChatSourceRow(int Number, CanvasItemViewModel Card);
 
 /// <summary>A change under an answer of the agent; <paramref name="Outcome"/> says why it was not made.</summary>
-public sealed record ChatStepRow(string Text, string? Outcome)
+public sealed record ChatStepRow(string Text, string? Outcome, string? Back = null)
 {
     public bool IsMade => Outcome is null;
 
-    public string Line => IsMade ? $"✓ {Text}" : $"✕ {Text} ({Outcome})";
+    public string Line => IsMade ? Back is null ? $"✓ {Text}" : $"✓ {Text}. {Back}" : $"✕ {Text} ({Outcome})";
 }
 
 /// <summary>A question and its answer on a Chat card.</summary>
@@ -45,12 +45,13 @@ public sealed class ChatTurnViewModel : ChatTurnRow
     public bool IsByAgent => _data.ByAgent;
 
     /// <summary>What the agent did so far, and what the user did not want.</summary>
-    public IReadOnlyList<ChatStepRow> Steps => [.. (_agent is null ? _data.Steps : (IEnumerable<ChatStepData>)_agent.Steps).Select(s => new ChatStepRow(s.Text, s.Outcome))];
+    public IReadOnlyList<ChatStepRow> Steps => [.. (_agent is null ? _data.Steps : (IEnumerable<ChatStepData>)_agent.Steps).Select(s => new ChatStepRow(s.Text, s.Outcome, s.Back))];
 
     /// <summary>For a request to the agent: whether the pad was changed, whatever the answer says.</summary>
     public string? StepsLabel => !IsByAgent ? null
-        : _data.Steps.Count(s => s.Outcome is null) switch
+        : _data.Steps.Count(s => s is { Outcome: null, Back: null }) switch
         {
+            0 when _data.Steps.Any(s => s.Outcome is null) => null, // each says for itself how to put it back
             0 => "Nothing was changed on the pad.",
             1 => "1 change was made. Ctrl+Z on the pad takes it back.",
             int made => $"{made} changes were made. Ctrl+Z on the pad takes them back."
@@ -70,6 +71,11 @@ public sealed class ChatTurnViewModel : ChatTurnRow
     public IReadOnlyList<ChatSourceRow> Sources { get; private set; } = [];
 
     public string? SourcesLabel { get; private set; }
+
+    /// <summary>The cards the agent found on other pads.</summary>
+    public IReadOnlyList<ChatElsewhereData> Elsewhere => _data.Elsewhere;
+
+    public string? ElsewhereLabel => Elsewhere.Count == 0 ? null : "On other pads:";
 
     /// <summary>The cards that count as this answer's sources.</summary>
     internal IEnumerable<ChatSourceData> Used => _data.Sources.Any(s => s.Cited) ? _data.Sources.Where(s => s.Cited) : _data.Sources;

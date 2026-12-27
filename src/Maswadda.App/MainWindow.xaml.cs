@@ -69,14 +69,14 @@ public partial class MainWindow : Window, AppWindows.IFullWindow
         stagedWriter.Attach(this, viewModel.Board, revealTerminal);
         sendToClaudeCode.Attach(this, viewModel.Board, revealTerminal);
         _viewModel.ThemeChanged += OnThemeChanged;
-        _viewModel.ExportBoardImageRequested += OnExportBoardImageRequested;
+        _viewModel.SavePicture = SavePictureAsync;
         _viewModel.ExportStudySheetRequested += OnExportStudySheetRequested;
         InitializePadSidebar();
         InitializeVoiceInput(voice);
         Closed += (_, _) =>
         {
             _viewModel.ThemeChanged -= OnThemeChanged;
-            _viewModel.ExportBoardImageRequested -= OnExportBoardImageRequested;
+            _viewModel.SavePicture = null;
             _viewModel.ExportStudySheetRequested -= OnExportStudySheetRequested;
             _hwndSource?.RemoveHook(WndProc);
             ReleaseNativeIcons();
@@ -521,30 +521,25 @@ public partial class MainWindow : Window, AppWindows.IFullWindow
         }
     }
 
-    private async void OnExportBoardImageRequested(object? sender, EventArgs e)
+    private async Task<string?> SavePictureAsync()
     {
-        try
+        var dialog = new SaveFileDialog
         {
-            var dialog = new SaveFileDialog
-            {
-                Title = "Export Scratchpad as PNG Image",
-                Filter = "PNG Image (*.png)|*.png",
-                DefaultExt = ".png",
-                FileName = $"{_viewModel.Board.BoardTitle.Replace(' ', '_')}.png"
-            };
+            Title = "Export Scratchpad as PNG Image",
+            Filter = "PNG Image (*.png)|*.png",
+            DefaultExt = ".png",
+            FileName = $"{_viewModel.Board.BoardTitle.Replace(' ', '_')}.png"
+        };
 
-            if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FileName))
-            {
-                return;
-            }
-
-            await CanvasPngExporter.ExportBoardToPngAsync(CanvasControl, dialog.FileName, _viewModel.ExportIncludesBackground);
-            _viewModel.Notifications.Publish("Exported PNG", $"Saved scratchpad snapshot to \"{System.IO.Path.GetFileName(dialog.FileName)}\".", ToastSeverity.Success);
-        }
-        catch (Exception ex)
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FileName))
         {
-            _viewModel.Notifications.ReportCrash("Export Scratchpad PNG", ex);
+            return null;
         }
+
+        await CanvasPngExporter.ExportBoardToPngAsync(CanvasControl, dialog.FileName, _viewModel.ExportIncludesBackground);
+        string file = System.IO.Path.GetFileName(dialog.FileName);
+        _viewModel.Notifications.Publish("Exported PNG", $"Saved scratchpad snapshot to \"{file}\".", ToastSeverity.Success);
+        return file;
     }
 
     private async void OnExportStudySheetRequested(object? sender, StudySheetPaperStyle? paperStyle)

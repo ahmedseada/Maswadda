@@ -41,6 +41,7 @@ public sealed class ChatAnswer(ChatTurnData turn, IUiDeliveryBus bus, ChatAgentR
             {
                 ByAgent = true,
                 Steps = [.. agent.Steps],
+                Elsewhere = [.. agent.Elsewhere.Select(f => new ChatElsewhereData(f.Pad.Id, f.Card, f.Title, f.Pad.Title))],
                 Sources = [.. agent.Changed.Concat(Finished.Sources.Select(s => s.ItemId)).Distinct().Select((id, i) => new ChatSourceData(i + 1, id, agent.Changed.Contains(id)))]
             };
         }
@@ -121,6 +122,7 @@ public sealed class ChatCardAnswers(
             AiResult<PadAgentReply> result = agents is null
                 ? AiResult<PadAgentReply>.Fail("The agent is not available in this build.")
                 : await agents.RunAsync(request, desk, answer.Preview, answer.Stopped.Token).ConfigureAwait(false);
+            desk.Elsewhere = result.Value?.Elsewhere ?? [];
             return result.To(r => new ChatCardReply(r.Answer, r.Reasoning, r.Notice, [.. r.Read.Select((id, i) => new ChatCardSource(i + 1, id, false))]));
         });
         return answer;

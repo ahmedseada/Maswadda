@@ -5,8 +5,24 @@ using Idrak.Text.Retrieval;
 using Idrak.Text.Retrieval.Abstractions;
 using Maswadda.Application.PadAgent;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 
 namespace Maswadda.Ai.Idrak.PadAgent;
+
+/// <summary>What the tools need of the chat's own model.</summary>
+public interface IPadWriter
+{
+    /// <summary>The text the user asks for; Cut when the model had no room for its end.</summary>
+    /// <param name="cards">The cards the text is about, as the model gets them; may be empty.</param>
+    Task<AiResult<(string Text, bool Cut)>> WriteAsync(string request, string cards, CancellationToken ct);
+
+    /// <summary>A card's text translated, summarized or explained; <paramref name="arabic"/> is the language, or null for the one that fits.</summary>
+    Task<AiResult<string>> ReadCardAsync(AgentAction action, string text, bool? arabic, CancellationToken ct);
+}
+
+/// <summary>What the tools beyond the open pad's cards need.</summary>
+/// <param name="FindAnywhere">Finds passages on all pads, best first.</param>
+public sealed record PadAgentReach(IPadWriter Writer, Func<string, int, CancellationToken, Task<IReadOnlyList<HybridSearchHit>>> FindAnywhere);
 
 /// <summary>
 /// The tools of one request to the agent, on Idrak's <see cref="ToolRegistry"/>: every change goes through
@@ -17,8 +33,10 @@ namespace Maswadda.Ai.Idrak.PadAgent;
 /// <param name="fit">Cuts a text to a number of tokens.</param>
 /// <param name="room">The tokens that all mentioned cards, or all cards of one search, may fill.</param>
 /// <param name="stop">Cancelled to end the request when the user refused enough.</param>
-public sealed class PadAgentTools(
-    IPadAgentDesk desk, Func<string, int, CancellationToken, Task<IReadOnlyList<Guid>>> find, Func<string, int, string> fit, int room, CancellationTokenSource stop) : IRetriever
+/// <param name="reach">Null offers only the tools for the cards of the pad.</param>
+public sealed partial class PadAgentTools(
+    IPadAgentDesk desk, Func<string, int, CancellationToken, Task<IReadOnlyList<Guid>>> find, Func<string, int, string> fit, int room, CancellationTokenSource stop,
+    PadAgentReach? reach = null) : IRetriever
 {
     /// <summary>The text for the model.</summary>
     public const string System =
@@ -52,7 +70,7 @@ public sealed class PadAgentTools(
     public IReadOnlyCollection<Guid> Shown => _shown.Keys;
 
     /// <summary>How many changes were made.</summary>
-    public int Made { get; private set; }
+    public int Changed { get; private set; }
 
     /// <summary>Why the request was ended after a refusal; null when it was not.</summary>
     public string? EndedBecause { get; private set; }
@@ -64,11 +82,24 @@ public sealed class PadAgentTools(
                 c => _pad?.Find(Guid.Parse(c.DocumentId)) is { } card ? $"{card.Key}, {card.Type}" : c.DocumentId));
         foreach (Change change in Changes)
         {
-            tools.Add(Tool.Create(change.Name, change.Description, change.Parameters.DeepClone(), (_, ct) => InvokeAsync(ct)))
-                .RequireApproval(change.Name, (call, ct) => ApproveAsync(change, call.Arguments, ct));
+            Offer(change);
+        }
+
+        // In the order the trained model learned them.
+        foreach (Change change in reach is null ? [] : FurtherChanges)
+        {
+            Offer(change);
+            if (change.Name == "ai_card")
+            {
+                tools.Add(SearchPads());
+            }
         }
 
         return tools.Build();
+
+        void Offer(Change change) =>
+            tools.Add(Tool.Create(change.Name, change.Description, change.Parameters.DeepClone(), (_, ct) => InvokeAsync(ct)))
+                .RequireApproval(change.Name, (call, ct) => ApproveAsync(change, call.Arguments, ct));
     }
 
     /// <summary>The cards as the model gets them, within the room.</summary>
@@ -113,11 +144,17 @@ public sealed class PadAgentTools(
     private async ValueTask<bool> ApproveAsync(Change change, JsonObject arguments, CancellationToken ct)
     {
         _next = null;
+        string call = change.Name + arguments.ToJsonString();
+        if (_refused.Contains(call))
+        {
+            return await EndAsync("The model asked again for a change you had refused, so the request was ended.", ct).ConfigureAwait(false);
+        }
+
         AgentPad pad = _pad = await desk.ReadAsync(ct).ConfigureAwait(false);
-        AgentPad after;
+        AgentChange asked;
         try
         {
-            after = change.Make(this, pad, arguments);
+            asked = await change.Make(this, pad, arguments, ct).ConfigureAwait(false);
         }
         catch (ToolFailedException problem)
         {
@@ -125,19 +162,12 @@ public sealed class PadAgentTools(
             return true;
         }
 
-        if (after.Same(pad))
+        if (asked.IsNothing)
         {
             _next = _ => Task.FromResult("Nothing to change: it is already so.");
             return true;
         }
 
-        string call = change.Name + arguments.ToJsonString();
-        if (_refused.Contains(call))
-        {
-            return await EndAsync("The model asked again for a change you had refused, so the request was ended.", ct).ConfigureAwait(false);
-        }
-
-        var asked = new AgentChange(change.Action, pad, after, arguments["cards"] is { } named ? Cards(after, named) : []);
         if (!await desk.AskAsync(asked, ct).ConfigureAwait(false))
         {
             _refused.Add(call);
@@ -175,10 +205,18 @@ public sealed class PadAgentTools(
             throw new ToolFailedException(why);
         }
 
-        Made++;
+        Changed++;
         switch (change.Action)
         {
-            case AgentAction.Add:
+            case AgentAction.Write or AgentAction.Translate or AgentAction.Summarize or AgentAction.Explain:
+                // Another model wrote it: this one has not read it.
+                foreach (AgentCard written in change.Added.Concat(change.Changed.Select(c => c.After)))
+                {
+                    _shown[written.Id] = null;
+                }
+
+                return change.Added is [var text] ? $"Done. The user sees the text on the new card {text.Key}." : "Done. The user sees the result.";
+            case AgentAction.Add or AgentAction.Timer or AgentAction.Reminder or AgentAction.Event when change.Added.Count > 0:
                 AgentCard added = change.Added[0];
                 _shown[added.Id] = added.Text;
                 return $"Done. The id of the new card is {added.Key}.";
@@ -189,7 +227,17 @@ public sealed class PadAgentTools(
         }
     }
 
-    private sealed record Change(AgentAction Action, string Name, string Description, JsonObject Parameters, Func<PadAgentTools, AgentPad, JsonObject, AgentPad> Make);
+    private sealed record Change(string Name, string Description, JsonObject Parameters, Func<PadAgentTools, AgentPad, JsonObject, CancellationToken, Task<AgentChange>> Make)
+    {
+        /// <summary>A change that is only another state of the pad.</summary>
+        public Change(AgentAction action, string name, string description, JsonObject parameters, Func<PadAgentTools, AgentPad, JsonObject, AgentPad> make)
+            : this(name, description, parameters, (run, pad, a, _) => Task.FromResult(run.Made(action, pad, make(run, pad, a), a)))
+        {
+        }
+    }
+
+    private AgentChange Made(AgentAction action, AgentPad pad, AgentPad after, JsonObject arguments) =>
+        new(action, pad, after, arguments["cards"] is { } named ? Cards(after, named) : []);
 
     private static Change[] Changes { get; } =
     [

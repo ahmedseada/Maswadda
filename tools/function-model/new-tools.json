@@ -1,0 +1,239 @@
+[
+ {
+  "name": "write_text",
+  "description": "Hand a writing job to the writer: a mail, message, article, script, plan, invitation. Never write such a text yourself.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "request": {
+     "type": "string",
+     "description": "what to write, in the user's words"
+    },
+    "cards": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "ids of cards the text is about"
+    }
+   },
+   "required": [
+    "request"
+   ]
+  }
+ },
+ {
+  "name": "ai_card",
+  "description": "Translate, summarize or explain one card.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "card": {
+     "type": "string",
+     "description": "card id"
+    },
+    "action": {
+     "type": "string",
+     "enum": [
+      "translate",
+      "summarize",
+      "explain"
+     ]
+    },
+    "language": {
+     "type": "string",
+     "enum": [
+      "arabic",
+      "english"
+     ]
+    }
+   },
+   "required": [
+    "card",
+    "action"
+   ]
+  }
+ },
+ {
+  "name": "search_pads",
+  "description": "Search all pads of the user, not only this one.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "words to search"
+    }
+   },
+   "required": [
+    "query"
+   ]
+  }
+ },
+ {
+  "name": "create_pad",
+  "description": "Create a new pad.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "pad name"
+    }
+   },
+   "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "open_pad",
+  "description": "Open another pad.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "pad name"
+    }
+   },
+   "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "rename_pad",
+  "description": "Give this pad a new name.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "new name"
+    }
+   },
+   "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "add_timer",
+  "description": "Start a countdown.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "minutes": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "minutes"
+   ]
+  }
+ },
+ {
+  "name": "add_reminder",
+  "description": "Remind the user of something at a time.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "what to remember"
+    },
+    "when": {
+     "type": "string",
+     "description": "the date and time in the user's own words"
+    },
+    "repeat": {
+     "type": "string",
+     "enum": [
+      "daily",
+      "weekdays",
+      "weekly",
+      "monthly"
+     ]
+    }
+   },
+   "required": [
+    "text",
+    "when"
+   ]
+  }
+ },
+ {
+  "name": "add_event",
+  "description": "Put an appointment in the calendar.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "event title"
+    },
+    "when": {
+     "type": "string",
+     "description": "the date and time in the user's own words"
+    }
+   },
+   "required": [
+    "title",
+    "when"
+   ]
+  }
+ },
+ {
+  "name": "fold_cards",
+  "description": "Fold cards to their title, or unfold them.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "cards": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "card ids"
+    },
+    "folded": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "cards",
+    "folded"
+   ]
+  }
+ },
+ {
+  "name": "set_theme",
+  "description": "Change the look of the app.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "theme": {
+     "type": "string",
+     "enum": [
+      "light",
+      "dark",
+      "dracula"
+     ]
+    }
+   },
+   "required": [
+    "theme"
+   ]
+  }
+ },
+ {
+  "name": "export_pad",
+  "description": "Save a picture of this pad as a PNG file.",
+  "parameters": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  }
+ }
+]

@@ -1,0 +1,288 @@
+"""The exam. Written before any training example, and never changed after the first training run."""
+from dsl import *
+X = Requests(); q = X.ask
+
+X.on("Kitchen renovation",
+ ("note", "Budget", "Total 14,000 euro. Cabinets take 6,200, tiles 1,900. The rest is for the electrician."),
+ ("tasklist", "Before demolition", "[ ] Empty the drawers\n[ ] Turn off the water\n[x] Rent a skip\n[ ] Cover the hallway floor"),
+ ("bullets", "Tile options", "- White metro tiles\n- Green zellige\n- Grey terrazzo"),
+ ("note", "Electrician", "Marek, 0171 555 28. Needs three days. Wants the oven on its own circuit."),
+ ("note", "Old quote", "Offer from the first company, 19,500 euro. Too expensive."),
+ ("tasklist", "Appliances to order", "[ ] Induction hob\n[ ] Extractor hood\n[ ] Dishwasher"))
+q("color", "Paint the budget one green please", color("c1", "green"))
+q("color", "@Old quote should stand out in red", color("c5", "red"), at="c5")
+q("color", "Take the colour off the tile options", color("c3", "none"))
+q("delete", "We won't need that old quote any longer, bin it", delete("c5"))
+q("delete", "Throw @Electrician out", delete("c4"), at="c4")
+q("task", "The drawers are empty now", task("c2", "Empty the drawers"))
+q("task", "Tick off the dishwasher", task("c6", "Dishwasher"))
+q("task", "Turns out the skip isn't rented yet, reopen that one", task("c2", "Rent a skip", False))
+q("task", "@Before demolition the hallway floor is covered", task("c2", "Cover the hallway floor"), at="c2")
+q("edit", "Rename @Electrician to Marek the electrician", edit("c4", title="Marek the electrician"), at="c4")
+q("edit", "Add 'Blue Delft tiles' at the end of @Tile options", edit("c3", text="- White metro tiles\n- Green zellige\n- Grey terrazzo\n- Blue Delft tiles"), at="c3")
+q("edit", "Drop the terrazzo from @Tile options", edit("c3", text="- White metro tiles\n- Green zellige"), at="c3")
+q("edit", "In @Budget the tiles are 2,300 now, not 1,900", edit("c1", text="Total 14,000 euro. Cabinets take 6,200, tiles 2,300. The rest is for the electrician."), at="c1")
+q("add", "Put down a list of things to buy at the hardware store: grout, silicone, spacers", add("bullets", "grout", "silicone", "spacers"), alt=[add("tasklist", "grout", "silicone", "spacers")])
+q("add", "New note: the neighbours complained about noise after 6 pm", add("note", "neighbours", "noise", "6"))
+q("connect", "Draw a line from the budget to the old quote", connect("c1", "c5"))
+q("connect", "@Electrician and @Appliances to order belong together, link them", connect("c4", "c6"), at="c4 c6")
+q("move", "Push @Budget one step to the left", move("c1", "left"), at="c1")
+q("move", "Can the tile options go a bit lower?", move("c3", "down"))
+q("arrange", "Line up @Budget, @Tile options and @Old quote side by side", arrange("c1 c3 c5", "row"), at="c1 c3 c5")
+q("question", "How many days does the electrician need?", says=["three|3"])
+q("question", "What did the first company want for the job?", says=["19,500|19500"])
+q("fold", "Fold @Old quote", fold("c5"), at="c5")
+q("ai", "Give me a short summary of @Budget", ai("c1", "summarize"), at="c1")
+q("ai", "Put the electrician card into Arabic", ai("c4", "translate", "arabic"))
+q("write", "Write a polite mail to the first company telling them we chose someone else", write("mail|email", "polite|chose|someone else|company"))
+q("write", "Draft a message for the neighbours that says sorry for the noise", write("neighbours|neighbors", "noise|sorry"))
+q("timer", "Give me 20 minutes on the clock", timer(20))
+q("remind", "Don't let me forget to call Marek tomorrow at 9 am", remind("tomorrow at 9 am", "Marek"))
+q("event", "The tiles get delivered Thursday at 11, put it in the calendar", event("Thursday at 11", "tile"))
+q("vague", "Make it nicer")
+q("two", "Mark the induction hob as done and colour that card blue", task("c6", "Induction hob"), color("c6", "blue"))
+q("two", "Delete the old quote, then connect the budget with the tile options", delete("c5"), connect("c1", "c3"))
+q("two", "Call this pad New kitchen and switch to dark mode", rename("New kitchen"), theme("dark"))
+
+X.on("Podcast launch",
+ ("note", "Show idea", "Two friends talk about failed inventions. Each episode is 25 minutes long."),
+ ("bullets", "Guest wishlist", "- Dr. Amal Reyes\n- Tom from the clock museum\n- Priya Nair"),
+ ("tasklist", "Episode one", "[ ] Record the intro\n[x] Book the studio\n[ ] Edit the interview\n[ ] Write show notes"),
+ ("note", "Equipment", "Two dynamic microphones, one mixer. The second headphone is broken."),
+ ("bullets", "Name candidates", "- Back to the Drawing Board\n- Almost Genius\n- It Seemed Clever"),
+ ("note", "Sponsors", "The tea company offers 300 per episode. They want an answer by Friday."))
+q("task", "I finished editing the interview", task("c3", "Edit the interview"))
+q("task", "Check the show notes in @Episode one", task("c3", "Write show notes"), at="c3")
+q("task", "The studio booking fell through, so untick it", task("c3", "Book the studio", False))
+q("color", "make the sponsors card orange", color("c6", "orange"))
+q("color", "@Guest wishlist and @Name candidates in purple", color("c2 c5", "purple"), at="c2 c5")
+q("edit", "Remove Priya from the @Guest wishlist", edit("c2", text="- Dr. Amal Reyes\n- Tom from the clock museum"), at="c2")
+q("edit", "@Show idea: episodes are 40 minutes long, fix that", edit("c1", text="Two friends talk about failed inventions. Each episode is 40 minutes long."), at="c1")
+q("edit", "The equipment card should be called Gear", edit("c4", title="Gear"))
+q("add", "I need a checklist for launch day: upload the audio, post on social media, thank the guests", add("tasklist", "upload", "social", "thank"))
+q("add", "Jot down that the theme music costs 80 dollars", add("note", "music", "80"))
+q("delete", "Get rid of the name candidates", delete("c5"))
+q("connect", "Hook up the show idea with the guest wishlist", connect("c1", "c2"))
+q("connect", "Connect @Sponsors to @Episode one", connect("c6", "c3"), at="c3 c6")
+q("arrange", "Stack @Show idea, @Equipment and @Sponsors one under another", arrange("c1 c4 c6", "column"), at="c1 c4 c6")
+q("arrange", "@Show idea @Guest wishlist @Episode one @Equipment into a tidy grid", arrange("c1 c2 c3 c4", "grid"), at="c1 c2 c3 c4")
+q("move", "Shift @Equipment upwards", move("c4", "up"), at="c4")
+q("move", "@Sponsors and @Show idea to the right please", move("c1 c6", "right"), at="c1 c6")
+q("question", "Until when do the sponsors want an answer?", says=["friday"])
+q("question", "Which piece of our equipment doesn't work?", says=["headphone"])
+q("question", "What's the difference between a dynamic and a condenser microphone?")
+q("fold", "Collapse the guest wishlist, it takes too much space", fold("c2"))
+q("fold", "Open @Episode one up again, I folded it", fold("c3", False), at="c3")
+q("ai", "Explain @Equipment to me in simple words", ai("c4", "explain"), at="c4")
+q("ai", "sum up the show idea", ai("c1", "summarize"))
+q("write", "Come up with a one-minute intro script for the first episode", write("intro", "script|episode"))
+q("write", "Write three catchy tweets about @Show idea", write("tweet"), at="c1", alt=[write("tweet", cards="c1")])
+q("write", "Compose a reply to the tea company, we accept their offer", write("tea", "accept|offer|reply"))
+q("pad", "Start a new pad called Season two", pad("Season two"))
+q("pad", "I want a separate board for merchandise", pad(has("merch")))
+q("open", "Take me to the Travel ideas pad", open_("Travel ideas"))
+q("open", "Go to Invoices", open_("Invoices"))
+q("search", "Did I write anything about microphone stands on any of my pads?", search("microphone stand"))
+q("search", "Search everything I have for 'copyright'", search("copyright"))
+q("timer", "Start a countdown of an hour and a half", timer(90))
+q("remind", "Remind me every Monday at 10 am to upload an episode", remind("Monday at 10 am", "upload", repeat="weekly"))
+q("remind", "On Friday I have to answer the tea people, nudge me", remind("Friday", "tea|answer"))
+q("event", "Schedule the recording with Tom on 14 January at 3 pm", event("14 January at 3 pm", "Tom|record"))
+q("theme", "It's too bright, my eyes hurt", theme("dark"))
+q("theme", "Use the Dracula look", theme("dracula"))
+q("export", "Save this pad as a picture", export())
+q("vague", "Do the thing with the card")
+q("two", "Add 'Mina the inventor' to @Guest wishlist and make it pink", edit("c2", text="- Dr. Amal Reyes\n- Tom from the clock museum\n- Priya Nair\n- Mina the inventor"), color("c2", "pink"), at="c2")
+q("two", "Tick the intro and the show notes in episode one", task("c3", "Record the intro"), task("c3", "Write show notes"))
+q("two", "Make a note that says 'Cover art due' and link it to the show idea", add("note", "cover art"), call("connect_cards", **{"from": "new", "to": "c1"}))
+
+X.on("Biology 101",
+ ("note", "Cell membrane", "A double layer of phospholipids. It lets water through and keeps ions out."),
+ ("bullets", "Exam topics", "- Photosynthesis\n- Cell division\n- Genetics"),
+ ("tasklist", "Lab report", "[ ] Draw the diagram\n[ ] Write the method\n[ ] Hand in the draft"),
+ ("note", "Mitosis", "Prophase, metaphase, anaphase, telophase. One cell becomes two identical ones."),
+ ("note", "Professor Lindqvist", "Office hour on Wednesday at 14:00, room B12."),
+ ("code", "Growth plot", "import numpy as np\nt = np.arange(10)\nprint(2 ** t)"))
+q("color", "Everything about mitosis in yellow", color("c4", "yellow"))
+q("color", "Make @Exam topics gray", color("c2", "gray"), at="c2")
+q("task", "Method section is written", task("c3", "Write the method"))
+q("task", "I handed the draft in", task("c3", "Hand in the draft"))
+q("edit", "Put 'Evolution' first in @Exam topics", edit("c2", text="- Evolution\n- Photosynthesis\n- Cell division\n- Genetics"), at="c2")
+q("edit", "Lindqvist moved to room C3, update @Professor Lindqvist", edit("c5", text="Office hour on Wednesday at 14:00, room C3."), at="c5")
+q("edit", "Change the title of the growth plot to Bacteria growth", edit("c6", title="Bacteria growth"))
+q("add", "Write down: enzymes stop working above 60 degrees", add("note", "enzyme", "60"))
+q("add", "Can I get a bullet list with the four blood groups A, B, AB and 0", add("bullets", "AB"))
+q("delete", "@Growth plot can go", delete("c6"), at="c6")
+q("connect", "Tie mitosis to the exam topics", connect("c4", "c2"))
+q("arrange", "Put @Cell membrane, @Mitosis and @Growth plot in a column", arrange("c1 c4 c6", "column"), at="c1 c4 c6")
+q("move", "Move @Lab report down", move("c3", "down"), at="c3")
+q("question", "What room is the professor in?", says=["B12"])
+q("question", "Why are plants green?")
+q("question", "What comes after metaphase?", says=["anaphase"])
+q("fold", "@Cell membrane @Mitosis fold them both", fold("c1 c4"), at="c1 c4")
+q("ai", "I don't get @Cell membrane, explain it like I'm ten", ai("c1", "explain"), at="c1")
+q("ai", "Translate mitosis to Arabic", ai("c4", "translate", "arabic"))
+q("write", "Write an introduction for my lab report about yeast", write("introduction", "yeast|lab report"))
+q("write", "Turn @Exam topics into a one page study plan", write("study plan"), at="c2", alt=[write("study plan", cards="c2")])
+q("pad", "Open up a fresh pad for Chemistry", pad(has("chemistry")))
+q("open", "Switch over to my Chemistry pad", open_("Chemistry"))
+q("rename", "This pad should be named Biology finals", rename("Biology finals"))
+q("rename", "Change the pad's title to Bio notes", rename("Bio notes"))
+q("search", "Where did I put my notes on Mendel? Look through all pads", search("Mendel"))
+q("timer", "45 minute timer", timer(45))
+q("remind", "Remind me about the office hour on Wednesday at 1 pm", remind("Wednesday at 1 pm", "office hour"))
+q("event", "Exam is on 3 February at 10 am, add it to my calendar", event("3 February at 10 am", "exam"))
+q("theme", "Back to the light theme", theme("light"))
+q("export", "I'd like an image of the whole board to send to my study group", export())
+q("vague", "Hmm, not like that")
+q("two", "Tick the diagram and move @Lab report to the left", task("c3", "Draw the diagram"), move("c3", "left"), at="c3")
+q("two", "Set a timer for 30 minutes and remind me tomorrow at 8 am to revise genetics", timer(30), remind("tomorrow at 8 am", "genetics"))
+q("two", "Fold the growth plot and colour the professor's card blue", fold("c6"), color("c5", "blue"))
+
+X.on("Sprint 14",
+ ("tasklist", "Release checklist", "[x] Freeze the branch\n[ ] Run the migration\n[ ] Update the changelog\n[ ] Tell support"),
+ ("note", "Login bug", "Users with an apostrophe in their name cannot sign in. Reported by Helen on Monday."),
+ ("code", "Retry helper", "for (int i = 0; i < 3; i++)\n{\n    await Task.Delay(500);\n}"),
+ ("note", "Decision", "We stay on PostgreSQL. Reason: the team knows it, and moving would cost six weeks."),
+ ("bullets", "Risks", "- Slow test server\n- Holiday week\n- Only one reviewer"),
+ ("note", "Retro", "Good: fewer meetings. Bad: too many hotfixes."))
+q("color", "Flag the login bug in red", color("c2", "red"))
+q("color", "Remove the colour from @Retro", color("c6", "none"), at="c6")
+q("task", "Changelog's updated", task("c1", "Update the changelog"))
+q("task", "migration has run successfully", task("c1", "Run the migration"))
+q("edit", "In @Retry helper wait 1000 instead of 500", edit("c3", text="for (int i = 0; i < 3; i++)\n{\n    await Task.Delay(1000);\n}"), at="c3")
+q("edit", "Take the holiday week out of @Risks", edit("c5", text="- Slow test server\n- Only one reviewer"), at="c5")
+q("edit", "Add a task 'Tag the build' to the bottom of @Release checklist", edit("c1", text="[x] Freeze the branch\n[ ] Run the migration\n[ ] Update the changelog\n[ ] Tell support\n[ ] Tag the build"), at="c1")
+q("add", "Add a to-do list for the demo with 'prepare slides' and 'test the projector'", add("tasklist", "slides", "projector"))
+q("add", "Create a code card with print('hello')", add("code", "print", "hello"))
+q("delete", "The retro isn't needed", delete("c6"))
+q("connect", "Link the login bug with the release checklist", connect("c2", "c1"))
+q("arrange", "@Login bug, @Decision, @Retro next to each other in one line", arrange("c2 c4 c6", "row"), at="c2 c4 c6")
+q("move", "Nudge the risks to the right", move("c5", "right"))
+q("question", "Who reported the login bug?", says=["helen"])
+q("question", "Why did we stay with PostgreSQL?", says=["six weeks|knows"])
+q("ai", "Break @Retry helper down for me, what does it do", ai("c3", "explain"), at="c3")
+q("write", "Write release notes for customers from @Release checklist", write("release notes"), at="c1", alt=[write("release notes", cards="c1")])
+q("write", "Help me phrase a status update to my boss about the delay", write("status", "boss|delay"))
+q("open", "Show me the pad Sprint 13", open_("Sprint 13"))
+q("rename", "Rename the board: Sprint 15", rename("Sprint 15"))
+q("search", "Which of my pads talks about load balancing?", search("load balanc"))
+q("timer", "Pomodoro, 25 min", timer(25))
+q("remind", "Every day at 9 am remind me of the stand-up", remind("9 am", "stand"  , repeat="daily"))
+q("event", "Book the retro meeting for Tuesday at 4 pm", event("Tuesday at 4 pm", "retro"))
+q("export", "Export the pad as PNG", export())
+q("theme", "Night mode on", theme("dark"))
+q("vague", "Can you sort this out?")
+q("two", "Delete @Retro and @Risks", delete("c6"), delete("c5"), at="c5 c6")
+q("two", "Tell support is done, and give the decision card a green colour", task("c1", "Tell support"), color("c4", "green"))
+q("two", "Create a pad called Hotfixes and export this one as an image", pad("Hotfixes"), export())
+q("two", "Connect the decision with the risks and with the retro", connect("c4", "c5"), connect("c4", "c6"))
+
+X.on("رحلة الأقصر",
+ ("note", "الفندق", "فندق النيل الأزرق، ثلاث ليال، 2400 جنيه. الإفطار مشمول."),
+ ("tasklist", "قبل السفر", "[ ] حجز القطار\n[ ] شحن الكاميرا\n[x] شراء واقي الشمس"),
+ ("bullets", "أماكن الزيارة", "- معبد الكرنك\n- وادي الملوك\n- متحف التحنيط"),
+ ("note", "المرشد السياحي", "الأستاذ رمزي، يتكلم الإنجليزية والألمانية. أجره 500 جنيه في اليوم."),
+ ("note", "ملاحظات قديمة", "كنا نفكر في أسوان أولا ثم غيرنا رأينا."))
+q("color", "لوّن بطاقة الفندق بالأصفر", color("c1", "yellow"))
+q("color", "أريد @أماكن الزيارة باللون البرتقالي", color("c3", "orange"), at="c3")
+q("delete", "تخلّص من الملاحظات القديمة", delete("c5"))
+q("task", "حجزت القطار", task("c2", "حجز القطار"))
+q("task", "الكاميرا مشحونة الآن", task("c2", "شحن الكاميرا"))
+q("task", "لم أشتر واقي الشمس بعد، أعد فتح المهمة", task("c2", "شراء واقي الشمس", False))
+q("edit", "أضف 'معبد الأقصر' في آخر @أماكن الزيارة", edit("c3", text="- معبد الكرنك\n- وادي الملوك\n- متحف التحنيط\n- معبد الأقصر"), at="c3")
+q("edit", "غيّر عنوان @المرشد السياحي إلى الأستاذ رمزي", edit("c4", title="الأستاذ رمزي"), at="c4")
+q("edit", "احذف متحف التحنيط من @أماكن الزيارة", edit("c3", text="- معبد الكرنك\n- وادي الملوك"), at="c3")
+q("add", "اكتب ملاحظة أن رحلة البالون تكلف 900 جنيه", add("note", "بالون", "900"))
+q("add", "أنشئ قائمة مهام للحقيبة: ملابس قطنية، قبعة، شاحن", add("tasklist", "قبعه|قبعة", "شاحن"))
+q("connect", "اربط الفندق بالمرشد السياحي", connect("c1", "c4"))
+q("move", "حرّك @الفندق إلى اليسار", move("c1", "left"), at="c1")
+q("arrange", "رتّب @الفندق و@قبل السفر و@أماكن الزيارة في صف واحد", arrange("c1 c2 c3", "row"), at="c1 c2 c3")
+q("question", "كم أجر المرشد في اليوم؟", says=["500|٥٠٠"])
+q("question", "ما عاصمة اليابان؟", says=["طوكيو"])
+q("ai", "ترجم @الفندق إلى الإنجليزية", ai("c1", "translate", "english"), at="c1")
+q("ai", "لخّص لي بطاقة المرشد السياحي", ai("c4", "summarize"))
+q("write", "اكتب رسالة إلى الفندق أطلب فيها غرفة تطل على النيل", write("فندق", "غرفه|غرفة|نيل"))
+q("write", "صُغ منشورا قصيرا عن رحلتنا إلى الأقصر", write("منشور"))
+q("pad", "أنشئ لوحة جديدة باسم رحلة أسوان", pad("رحلة أسوان"))
+q("open", "افتح لوحة المصاريف", open_("المصاريف"))
+q("rename", "سمِّ هذه اللوحة شتاء الأقصر", rename("شتاء الأقصر"))
+q("search", "ابحث في كل لوحاتي عن جواز السفر", search("جواز"))
+q("timer", "ابدأ مؤقتا لمدة ربع ساعة", timer(15))
+q("remind", "ذكّرني غدا الساعة 7 مساء بالاتصال بالفندق", remind("غدا الساعة 7 مساء", "فندق"))
+q("event", "ضع في التقويم موعد القطار يوم الخميس الساعة 8 صباحا", event("الخميس الساعة 8 صباحا", "قطار"))
+q("theme", "حوّل التطبيق إلى الوضع الداكن", theme("dark"))
+q("export", "احفظ اللوحة صورة", export())
+q("vague", "حسّنها قليلا")
+q("two", "احذف الملاحظات القديمة ولوّن الفندق بالأخضر", delete("c5"), color("c1", "green"))
+q("two", "أنهيت شحن الكاميرا، وذكّرني يوم الأحد الساعة 9 صباحا بحجز المرشد", task("c2", "شحن الكاميرا"), remind("الأحد الساعة 9 صباحا", "مرشد"))
+
+X.on("بيت العيلة",
+ ("tasklist", "طلبات السوق", "[ ] فراخ\n[ ] رز\n[x] بصل\n[ ] زيت"),
+ ("note", "فاتورة الكهربا", "الشهر ده 640 جنيه، ولازم تتدفع قبل يوم 20."),
+ ("note", "دكتور الأسنان", "عيادة د. هالة، الدور التالت. الكشف 300."),
+ ("bullets", "أكلات الأسبوع", "- ملوخية\n- كشري\n- سمك مشوي"),
+ ("note", "عيد ميلاد سلمى", "هنعملها حفلة صغيرة في البيت ونعزم خمس صحاب."))
+q("task", "جبت الرز خلاص", task("c1", "رز"))
+q("task", "علّم على الزيت انه اتجاب", task("c1", "زيت"))
+q("task", "طلع البصل مجاش، شيل العلامة من عليه", task("c1", "بصل", False))
+q("color", "خلّي كارت الكهربا أحمر", color("c2", "red"))
+q("color", "عايز @عيد ميلاد سلمى لونه بمبي", color("c5", "pink"), at="c5")
+q("delete", "امسح كارت دكتور الأسنان", delete("c3"))
+q("edit", "زوّد 'محشي' في آخر @أكلات الأسبوع", edit("c4", text="- ملوخية\n- كشري\n- سمك مشوي\n- محشي"), at="c4")
+q("edit", "شيل الكشري من @أكلات الأسبوع", edit("c4", text="- ملوخية\n- سمك مشوي"), at="c4")
+q("edit", "الفاتورة طلعت 710 مش 640، ظبّطها في @فاتورة الكهربا", edit("c2", text="الشهر ده 710 جنيه، ولازم تتدفع قبل يوم 20."), at="c2")
+q("add", "اعمللي ليستة بهدايا سلمى: عروسة، ألوان، قصة", add("bullets", "عروس", "الوان|ألوان", "قص"), alt=[add("tasklist", "عروس", "الوان|ألوان", "قص")])
+q("add", "سجّل عندك ان السباك جاي بكرة", add("note", "سباك"))
+q("connect", "وصّل طلبات السوق بأكلات الأسبوع", connect("c1", "c4"))
+q("move", "نزّل @طلبات السوق تحت شوية", move("c1", "down"), at="c1")
+q("arrange", "حط @فاتورة الكهربا و@دكتور الأسنان و@عيد ميلاد سلمى تحت بعض", arrange("c2 c3 c5", "column"), at="c2 c3 c5")
+q("question", "الكشف عند الدكتورة بكام؟", says=["300|٣٠٠"])
+q("question", "هو البيض بيقعد قد ايه في التلاجة؟")
+q("fold", "اقفل كارت أكلات الأسبوع واطويه", fold("c4"))
+q("ai", "ترجملي @عيد ميلاد سلمى انجليزي", ai("c5", "translate", "english"), at="c5")
+q("ai", "اشرحلي @فاتورة الكهربا ببساطة", ai("c2", "explain"), at="c2")
+q("write", "اكتبلي دعوة لصحاب سلمى على عيد ميلادها", write("دعوه|دعوة"))
+q("write", "عايز رسالة شكر حلوة للدكتورة هالة", write("شكر"))
+q("pad", "افتحلي لوحة جديدة اسمها مصاريف المدارس", pad("مصاريف المدارس"))
+q("open", "وديني على لوحة الشغل", open_("الشغل"))
+q("rename", "غيّر اسم اللوحة دي لـ بيتنا", rename("بيتنا"))
+q("search", "دوّر في كل اللوحات على رقم السباك", search("سباك"))
+q("timer", "شغّل تايمر عشر دقايق", timer(10))
+q("remind", "فكّرني بكرة الساعة 5 العصر أدفع الكهربا", remind("بكرة الساعة 5 العصر", "كهربا"))
+q("event", "عندنا معاد مع د. هالة يوم الاثنين الساعة 6 مساء، حطه في التقويم", event("الاثنين الساعة 6 مساء", "هاله|هالة|اسنان|أسنان"))
+q("theme", "رجّع الشكل الفاتح", theme("light"))
+q("export", "طلّعلي اللوحة دي صورة", export())
+q("two", "علّم على الفراخ انها جت ولوّن الكارت أخضر", task("c1", "فراخ"), color("c1", "green"))
+q("two", "امسح فاتورة الكهربا وشغّل الوضع الغامق", delete("c2"), theme("dark"))
+
+X.on("Garden club",
+ ("bullets", "Members", "- Olga\n- Mr. Hassan\n- The twins"),
+ ("note", "Seed swap", "First Saturday in March, in the school hall. Bring labelled bags."),
+ ("tasklist", "Greenhouse", "[ ] Fix the broken pane\n[ ] Order compost\n[x] Clean the pots"),
+ ("note", "حديقة الأعشاب", "نعناع وريحان وزعتر، تُسقى كل يومين."))
+q("color", "The herbs card in green, please", color("c4", "green"))
+q("task", "Compost is ordered", task("c3", "Order compost"))
+q("edit", "Olga left the club, take her off @Members", edit("c1", text="- Mr. Hassan\n- The twins"), at="c1")
+q("question", "Where does the seed swap take place?", says=["school hall|hall"])
+q("ai", "Translate @حديقة الأعشاب into English", ai("c4", "translate", "english"), at="c4")
+q("write", "I need a flyer text for the seed swap", write("flyer", "seed"))
+q("search", "Look for slugs in all my pads", search("slug"))
+q("remind", "Water the herbs, remind me every day at 6 pm", remind("6 pm", "herb|water", repeat="daily"))
+q("timer", "Countdown: two hours", timer(120))
+q("question", "Thanks, that's all for today!")
+q("move", "@Greenhouse goes up", move("c3", "up"), at="c3")
+q("open", "I want to see the pad named Tool shed", open_("Tool shed"))
+q("two", "Fold all of @Members and @Seed swap, then open the pad Orchard", fold("c1 c2"), open_("Orchard"), at="c1 c2")
+q("connect", "ارسم خطا بين @Seed swap و@حديقة الأعشاب", connect("c2", "c4"), at="c2 c4")
+q("question", "كم مرة نسقي الأعشاب؟", says=["يومين|يوم"])
+if __name__ == "__main__":
+    X.save("exam.jsonl")
+    # Corrected on 26 December 2026, before any adapter was scored: these two take a colour away, so the card must have one.
+    # The model is never shown a colour, so what it is asked is the same as before.
+    import json
+    rows = [json.loads(line) for line in open("exam.jsonl", encoding="utf-8")]
+    for number, card in ((3, "c3"), (115, "c6")):
+        rows[number - 1]["cards"] = [dict(c, color="red") if c["id"] == card else c for c in rows[number - 1]["cards"]]
+    with open("exam.jsonl", "w", encoding="utf-8", newline="\n") as f:
+        for row in rows: f.write(json.dumps(row, ensure_ascii=False) + "\n")

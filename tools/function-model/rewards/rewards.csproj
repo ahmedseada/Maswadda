@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The plug-in of "idrak reinforce" for the function model. It is not part of the app. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Maswadda.FunctionModel.Rewards</AssemblyName>
+    <RootNamespace>Maswadda.FunctionModel</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The idrak command brings Idrak itself. -->
+    <PackageReference Include="Idrak.Text" Version="[0.4.1-local.4a45d65e]" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

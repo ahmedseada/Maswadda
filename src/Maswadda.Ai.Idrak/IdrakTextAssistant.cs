@@ -91,7 +91,11 @@ public sealed partial class IdrakTextAssistant :
         SummarizeAsync(texts, preview: null, ct);
 
     /// <inheritdoc />
-    public Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, IProgress<string>? preview, CancellationToken ct = default)
+    public Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, IProgress<string>? preview, CancellationToken ct = default) =>
+        SummarizeAsync(texts, modelPath: null, preview, ct);
+
+    /// <summary>The same summary; <paramref name="modelPath"/> is an installed model to use instead of the one from Settings.</summary>
+    internal Task<AiResult<string>> SummarizeAsync(IReadOnlyList<string> texts, string? modelPath, IProgress<string>? preview, CancellationToken ct)
     {
         string combined = string.Join(Environment.NewLine + Environment.NewLine, (texts ?? []).Where(t => !string.IsNullOrWhiteSpace(t)));
         if (string.IsNullOrWhiteSpace(combined))
@@ -107,9 +111,10 @@ public sealed partial class IdrakTextAssistant :
                 maxTokens: 512,
                 temperature: 0.25f,
                 referenceText: combined,
-                preview: preview).ConfigureAwait(false);
+                preview: preview,
+                modelPath: modelPath).ConfigureAwait(false);
             return NonEmpty(reply, "The model returned an empty summary.");
-        }, ct);
+        }, ct, hasOwnModel: modelPath is not null);
     }
 
     /// <inheritdoc />
@@ -245,7 +250,12 @@ public sealed partial class IdrakTextAssistant :
         TranslateAsync(text, targetLanguage, preview: null, ct);
 
     /// <inheritdoc />
-    public Task<AiResult<string>> TranslateAsync(string text, TranslationTargetLanguage targetLanguage, IProgress<string>? preview, CancellationToken ct = default)
+    public Task<AiResult<string>> TranslateAsync(string text, TranslationTargetLanguage targetLanguage, IProgress<string>? preview, CancellationToken ct = default) =>
+        TranslateAsync(text, targetLanguage, modelPath: null, maxTokens: 768, preview, ct);
+
+    /// <summary>The same translation, of up to <paramref name="maxTokens"/> tokens; <paramref name="modelPath"/> is an installed model to use instead of the one from Settings.</summary>
+    internal Task<AiResult<string>> TranslateAsync(
+        string text, TranslationTargetLanguage targetLanguage, string? modelPath, int maxTokens, IProgress<string>? preview, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -264,9 +274,10 @@ public sealed partial class IdrakTextAssistant :
             string system = toArabic
                 ? "You are a precise bilingual translator. Translate the user's text into clear, natural Modern Standard Arabic. Return ONLY the Arabic translation with no commentary."
                 : "You are a precise bilingual translator. Translate the user's text into clear, natural English. Return ONLY the English translation with no commentary.";
-            string reply = await run.ChatAsync(system, text, maxTokens: 768, temperature: 0.2f, expectedScript: toArabic ? "Arabic" : "Latin", preview: preview).ConfigureAwait(false);
+            string reply = await run.ChatAsync(
+                system, text, maxTokens, temperature: 0.2f, expectedScript: toArabic ? "Arabic" : "Latin", preview: preview, modelPath: modelPath).ConfigureAwait(false);
             return NonEmpty(reply, "The translation came back empty.");
-        }, ct);
+        }, ct, hasOwnModel: modelPath is not null);
     }
 
     /// <inheritdoc />

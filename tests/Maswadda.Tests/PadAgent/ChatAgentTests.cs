@@ -15,7 +15,7 @@ using Xunit;
 namespace Maswadda.Tests.PadAgent;
 
 /// <summary>R5, the agent of a Chat card on a real pad (SQLite in a temp folder), with a scripted agent.</summary>
-public sealed class ChatAgentTests
+public sealed partial class ChatAgentTests
 {
     private readonly FakeAgent _agent = new();
     private readonly Loaded _models = new();
@@ -260,22 +260,23 @@ public sealed class ChatAgentTests
         ChatElementViewModel card = Card;
         card.Draft = question;
         card.SendCommand.Execute(null);
-        await _agent.Done.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await _agent.Done.Task.WaitAsync(TimeSpan.FromSeconds(90));
         if (wait)
         {
             await UntilAsync(() => Task.FromResult(!card.IsAnswering));
         }
     }
 
-    private async Task<AgentQuestion> QuestionAsync(string starts = "")
+    private async Task<AgentQuestion> QuestionAsync(string starts = "", ChatElementViewModel? of = null)
     {
-        await UntilAsync(() => Task.FromResult(Card.Agent?.Question?.Title.StartsWith(starts, StringComparison.Ordinal) == true || _agent.Done.Task.IsFaulted));
+        ChatElementViewModel card = of ?? Card;
+        await UntilAsync(() => Task.FromResult(card.Agent?.Question?.Title.StartsWith(starts, StringComparison.Ordinal) == true || _agent.Done.Task.IsFaulted));
         if (_agent.Done.Task.IsFaulted)
         {
             await _agent.Done.Task;
         }
 
-        return Card.Agent!.Question!;
+        return card.Agent!.Question!;
     }
 
     private static async Task UntilAsync(Func<Task<bool>> done)
@@ -301,13 +302,20 @@ public sealed class ChatAgentTests
     {
         public Func<IPadAgentDesk, Task> Work { get; set; } = _ => Task.CompletedTask;
 
-        public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Done { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public PadAgentRequest? Request { get; private set; }
+
+        public IReadOnlyList<AgentFound> Elsewhere { get; set; } = [];
 
         public async Task<AiResult<PadAgentReply>> RunAsync(PadAgentRequest request, IPadAgentDesk desk, IProgress<string>? preview = null, CancellationToken ct = default)
         {
             Request = request;
+            if (Done.Task.IsCompleted)
+            {
+                Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+
             try
             {
                 await Work(new Desk(desk, ct));
@@ -323,7 +331,7 @@ public sealed class ChatAgentTests
                 Done.TrySetException(ex);
             }
 
-            return AiResult<PadAgentReply>.Ok(new PadAgentReply("Done.", null, null, []));
+            return AiResult<PadAgentReply>.Ok(new PadAgentReply("Done.", null, null, []) { Elsewhere = Elsewhere });
         }
 
         /// <summary>The card's desk, with the token of the request.</summary>

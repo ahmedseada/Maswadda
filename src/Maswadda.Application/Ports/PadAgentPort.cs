@@ -9,6 +9,7 @@ namespace Maswadda.Application.Ports;
 /// <param name="History">The conversation so far, oldest first.</param>
 /// <param name="Think">Lets a reasoning model reason before it answers.</param>
 /// <param name="ModelPath">The installed model this card uses, or null for the one from Settings.</param>
+/// <param name="WriterPath">The installed model of the chat, which writes, translates, summarizes and explains; null for the one from Settings.</param>
 public sealed record PadAgentRequest(
     Guid BoardId,
     IReadOnlyList<Guid> Mentioned,
@@ -16,10 +17,18 @@ public sealed record PadAgentRequest(
     IReadOnlyList<ConversationTurnInput> History,
     string Question,
     bool Think,
-    string? ModelPath = null);
+    string? ModelPath = null,
+    string? WriterPath = null);
 
 /// <summary>What the agent said at the end. <paramref name="Read"/> are the cards the model was given.</summary>
-public sealed record PadAgentReply(string Answer, string? Reasoning, string? Notice, IReadOnlyList<Guid> Read);
+public sealed record PadAgentReply(string Answer, string? Reasoning, string? Notice, IReadOnlyList<Guid> Read)
+{
+    /// <summary>What a search found on other pads.</summary>
+    public IReadOnlyList<AgentFound> Elsewhere { get; init; } = [];
+}
+
+/// <summary>A card on another pad.</summary>
+public sealed record AgentFound(AgentPadName Pad, Guid Card, string Title);
 
 /// <summary>The app's side of a request: the pad, the user's yes or no, and the change itself. Called from any thread.</summary>
 public interface IPadAgentDesk

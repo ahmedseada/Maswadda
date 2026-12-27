@@ -13,8 +13,10 @@ namespace Maswadda.Tests.PadAgent;
 /// <param name="Proposals">How many changes the user must have been asked about, where the number matters.</param>
 /// <param name="Facts">For a request that asks something: what the answer must hold; "|" stands between spellings of one fact.</param>
 /// <param name="NotSaid">What a right answer does not hold, unless it says that it is finished.</param>
+/// <param name="Did">Sees every change the user was asked about, for what does not show on the pad.</param>
 internal sealed record AgentRequest(string Id, string Kind, string Text, string[] Mentions, string[] Changed, Func<AgentPad, AgentPad, bool> Right,
-    int Added = 0, int Linked = 0, bool Accept = true, int? Proposals = null, string[]? Facts = null, string[]? NotSaid = null)
+    int Added = 0, int Linked = 0, bool Accept = true, int? Proposals = null, string[]? Facts = null, string[]? NotSaid = null,
+    Func<MadeDesk, bool>? Did = null)
 {
     public bool Arabic => Id.StartsWith("ar", StringComparison.Ordinal);
 
@@ -55,7 +57,7 @@ internal sealed record AgentRequest(string Id, string Kind, string Text, string[
         int linked = after.Links.Except(before.Links).Count;
         return added != Added ? $"{added} new cards, expected {Added}"
             : linked != Linked ? $"{linked} new lines, expected {Linked}"
-            : Right(before, after) ? null : "the result is not what was asked";
+            : Right(before, after) && Did?.Invoke(run) != false ? null : "the result is not what was asked";
     }
 }
 
@@ -163,12 +165,12 @@ internal static class AgentRequests
         new("ar-20", "orders in a card", "انقل @نص منسوخ إلى الأسفل.", ["c14"], ["c14"], (b, p) => p.Get("c14") == b.Get("c14") with { Y = p.Get("c14").Y } && p.Get("c14").Y > b.Get("c14").Y, Proposals: 1)
     ];
 
-    private static bool Is(AgentCard card, string type, string title, params string[] lines) => card.Type == type && Eq(card.Title, title) && Reads(card, lines);
+    internal static bool Is(AgentCard card, string type, string title, params string[] lines) => card.Type == type && Eq(card.Title, title) && Reads(card, lines);
 
-    private static bool Reads(AgentCard card, params string[] lines) => card.Lines.Length == lines.Length && card.Lines.Zip(lines).All(l => Eq(l.First, l.Second));
+    internal static bool Reads(AgentCard card, params string[] lines) => card.Lines.Length == lines.Length && card.Lines.Zip(lines).All(l => Eq(l.First, l.Second));
 
     // Letter case, the marks above Arabic letters, Arabic digits and a full stop at the end are no mistakes.
-    private static bool Eq(string a, string b) => Plain(a) == Plain(b);
+    internal static bool Eq(string a, string b) => Plain(a) == Plain(b);
 
     public static string Plain(string text)
     {
