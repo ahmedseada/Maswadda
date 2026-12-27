@@ -101,7 +101,14 @@ Test a deployed app on IIS or nginx in a computer of its own that is thrown away
   this PC by themselves, and the card passes the request on to the sandbox with that name, so rules by host name in IIS and nginx
   are tested too. No DNS server and no administrator rights. Several names can go to one sandbox (`api.` and `www.`).
 - **The real name**, such as `shop.example.com`, works in the browser inside the sandbox, whose own hosts file is changed. The hosts
-  file of the PC is left alone. HTTPS uses a test certificate that only the sandbox trusts.
+  file of the PC is left alone.
+- **HTTPS (SSL):** one switch. The card makes a test certificate for the app's names and sets it up in IIS or nginx. The sandbox
+  trusts it, so its browser shows no warning, also for the real name. HTTP can be sent on to HTTPS. The card shows the names and
+  the end date. The certificate and its key are deleted with the sandbox.
+  - In the browser of the PC a test certificate gives a warning. Maswadda never makes the PC trust one by itself. To check: the
+    developer certificate of .NET 10 may already cover names that end in `.dev.localhost`, without a warning.
+  - An own certificate (`.pfx`) can be used to test the real one. Its password is typed each time and never saved.
+  - To test failures: an expired certificate, or one for the wrong name.
 - **Kinds of apps:** ASP.NET Core, Angular and other static sites first; Node and old .NET Framework later.
 
 Limits: Windows allows one sandbox at a time, so one card runs and the others wait. Windows Home does not have it.
