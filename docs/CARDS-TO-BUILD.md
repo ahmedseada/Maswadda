@@ -91,16 +91,17 @@ Test a deployed app on IIS or nginx inside the card: no desktop, no extra window
 
 - **Use:** drop a published folder, choose IIS or nginx, press Start. The card shows a name, a status dot and one button; the
   server's log opens on a click. "Test again" starts with a fresh copy. Load Test can use the address.
-- **nginx:** a tiny Linux of its own in WSL, made for the card and deleted on Stop, with the drives of the PC switched off.
-- **Which Linux:** CentOS Stream in its smallest form first, close to servers with Red Hat, Rocky or Alma. Alpine as a much smaller
-  choice, but .NET apps must be published for it (`linux-musl-x64`). The old CentOS 7 and 8 get no more updates and are not offered.
-  The kernel is the one of WSL, so SELinux and the firewall of a real server are not tested.
-- **IIS:** IIS Express with settings of its own for each run. It reads the same `web.config` as IIS. Nothing is changed in Windows.
+- **Windows first:** the owner's real server is Windows. Both servers run on this Windows, without a virtual machine: IIS Express,
+  which reads the same `web.config` as IIS, and nginx for Windows.
+- **Isolation:** each run starts in a Windows AppContainer, the closed box that Store apps run in. Inside it the server and the app
+  see only their own copy: not the user's files, no internet, no other computer. A job object limits memory and ends every process
+  on Stop. The card offers this only if the trial shows that it works; it never says "isolated" when it is not.
+- **Second way,** if IIS Express does not run in that box: a Windows user of its own with few rights. It needs the administrator
+  once, and such a user can often still read other drives, so it is weaker.
+- **Linux, later and optional:** nginx on a throwaway CentOS Stream or Alpine in WSL, for people whose server is Linux.
 - **Always:** the app runs from a copy, with its own temporary folder, settings and port, only reachable from this PC, with a limit
   on memory; everything it started ends with it. Several cards can run side by side.
-- **Not complete:** IIS Express runs as the user on the same Windows, so an app there could still read the user's files and use the
-  network. It is for one's own apps, not for unknown ones, and the card says so. nginx in WSL is separated better, but all Linux
-  systems in WSL share one small virtual machine and its network. Complete isolation needs a virtual machine or containers.
+- **Not a virtual machine:** the app shares the Windows kernel, so this is for one's own apps, not for harmful ones.
 - **Name:** `myshop.localhost` in the browser of the PC, passed on with that name, so rules by host name are tested. No DNS server
   and no administrator rights. The PC's hosts file is left alone, so a real name such as `shop.example.com` is sent by the card's own
   test request, not typed in the browser.
@@ -109,6 +110,7 @@ Test a deployed app on IIS or nginx inside the card: no desktop, no extra window
   each time and never saved. An expired certificate or one for the wrong name can be tried on purpose.
 - **Secrets:** warns when the folder holds settings with passwords or keys. An app that finds its real database there would use it.
 
-To check before building, with a small trial: starting time and memory; a tiny Linux with nginx and .NET (downloaded once, by the
-user's click); whether the network of an app can be closed without administrator rights; ASP.NET Core in IIS Express; HTTPS ports of
-IIS Express; whether the developer certificate of .NET 10 covers names that end in `.dev.localhost`.
+To check before building, with a small trial: do IIS Express, its ASP.NET Core module and nginx start in an AppContainer; can the PC
+open their address, because Windows closes such boxes also for connections from the same PC; are the user's files and the internet
+really closed; starting time and memory; HTTPS; whether the developer certificate of .NET 10 covers names that end in
+`.dev.localhost`.
