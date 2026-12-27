@@ -824,14 +824,19 @@ public partial class SpatialCanvasControl : UserControl
         _dragCaptureElement?.ReleaseMouseCapture();
         _dragCaptureElement = null;
 
-        List<CanvasItemViewModel> moved = _dragTargets.Select(t => t.Item).ToList();
+        List<(CanvasItemViewModel Item, double StartX, double StartY)> dragged = [.. _dragTargets];
+        List<CanvasItemViewModel> moved = dragged.Select(t => t.Item).ToList();
         _dragTargets.Clear();
 
         if (_dragMovedBeyondThreshold && moved.Count > 0)
         {
             try
             {
-                await _board.SaveMovedItemsAsync(moved);
+                Point at = ScreenToWorld(e.GetPosition(this));
+                if (!await _board.TryDropOnCardAsync(dragged, at.X, at.Y))
+                {
+                    await _board.SaveMovedItemsAsync(moved);
+                }
             }
             catch
             {

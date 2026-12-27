@@ -115,5 +115,8 @@ public enum CanvasItemType
     Ssh = 78,
 
     /// <summary>One Microsoft Teams chat of the user, read and answered. It stores which chat, never a message or a sign-in.</summary>
-    TeamsChat = 79
+    TeamsChat = 79,
+
+    /// <summary>Several requests in a row, sent by a click. It stores the requests and which parts of an answer go on, never a kept value, a token or an answer.</summary>
+    RequestChain = 80
 }

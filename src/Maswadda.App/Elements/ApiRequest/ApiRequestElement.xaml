@@ -178,7 +178,7 @@
                             <TextBox Text="{Binding TimeoutSeconds}" Width="56" HorizontalAlignment="Left" Style="{StaticResource ApiFieldStyle}" AutomationProperties.Name="Time limit in seconds"/>
                         </DockPanel>
                         <CheckBox IsChecked="{Binding AcceptLocalCertificate}" Command="{Binding SaveCommand}" Content="Accept an invalid certificate for localhost" ToolTip="Only for servers on this computer" Margin="0,0,0,6"/>
-                        <CheckBox IsChecked="{Binding KeepAnswer}" Command="{Binding SaveCommand}" Content="Keep the last answer (encrypted)" ToolTip="From the next request on. Without this, an answer goes away when the pad closes."/>
+                        <CheckBox IsChecked="{Binding KeepAnswer}" Command="{Binding SaveCommand}" Content="Keep the last answer (encrypted)" Visibility="{Binding IsCard, Converter={StaticResource BoolToVisibility}}" ToolTip="From the next request on. Without this, an answer goes away when the pad closes."/>
                         <WrapPanel Margin="0,6,0,0">
                             <Button Content="Paste cURL" Command="{Binding PasteCurlCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Fills the card from a cURL command on the clipboard. Nothing is sent or run."/>
                             <Button Content="Copy as cURL" Command="{Binding CopyCurlCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="With words like YOUR_TOKEN in place of the secrets"/>

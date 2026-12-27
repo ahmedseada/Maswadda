@@ -96,6 +96,7 @@ public static class AutomationHost
             sp.GetRequiredService<BoardViewModel>(), sp.GetRequiredService<IUiDeliveryBus>(), sp.GetRequiredService<INotificationCenter>(),
             () => sp.GetService<AppWindows.AppWindowsHost>()?.Windows.Select(w => w.ViewModel.Board) ?? []));
         services.AddSingleton<ICardRunner, ApiRequestRunner>();
+        services.AddSingleton<ICardRunner>(sp => sp.GetRequiredService<RequestChainRunner>());
         services.AddSingleton<ICardRunner, EnvironmentRunner>();
         services.AddSingleton<ICardRunner, CommandRunner>();
         services.AddSingleton<ICardRunner, McpToolRunner>();

@@ -87,7 +87,7 @@ public sealed class AppExporterTests : IAsyncLifetime
         ExportPlan plan = await exporter.PlanAsync(AppTarget.Pad(_pad.Id));
         Assert.Null(plan.Problem);
         Assert.Equal(10, plan.Pad.Cards.Count);
-        Assert.Equal(20, plan.Pad.LeftOut.Count); // 18 types and 2 files
+        Assert.Equal(21, plan.Pad.LeftOut.Count); // 19 types and 2 files
         Assert.Contains(plan.Pad.LeftOut, n => n is { Card: "Keys", Why: "its file holds keys or passwords" });
         Assert.Equal(new[] { "Code", "planted-other-pad", "Sprint", "Talk", "Weather" }.Order(), plan.Pad.WithLess.Select(n => n.Card).Order());
         Assert.Equal("Door", Assert.Single(plan.Pad.SecretVariables));

@@ -142,6 +142,7 @@ public static class DependencyInjection
         // API Request cards: one HTTP setup, and their private values apart from the cards.
         services.AddSingleton<Application.ApiRequests.IApiRequestPort, Web.HttpApiRequestPort>();
         services.AddSingleton<Application.ApiRequests.IApiSecretStore, Security.ApiSecretFileStore>();
+        services.AddSingleton<Application.Automation.RequestChainRunner>();
 
         // Environment cards: services that go on without Maswadda, started only by a click.
         services.AddSingleton<Application.Launcher.ILauncherRepository, Launcher.SqliteLauncherRepository>();

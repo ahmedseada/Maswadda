@@ -153,6 +153,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.Terminal => "(terminal — private)",
             CanvasItemType.Ssh => "(ssh — private)",
             CanvasItemType.TeamsChat => "(teams chat — private)",
+            CanvasItemType.RequestChain => "(request chain — private)",
             CanvasItemType.Event => EventElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.Hook => HookElementCore.Load(card.TextContent).ToPlainText(),
             CanvasItemType.AgenticCode => "(job of a coding agent — private)",

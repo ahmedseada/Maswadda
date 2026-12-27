@@ -36,6 +36,7 @@ public static class ExportRules
         [CanvasItemType.Database] = "it needs your database",
         [CanvasItemType.Ssh] = "it is the way to your server",
         [CanvasItemType.TeamsChat] = "it is a private conversation",
+        [CanvasItemType.RequestChain] = "it signs in to your servers",
         [CanvasItemType.ClipboardShelf] = "it holds what you copied",
         [CanvasItemType.FolderShortcut] = "it opens a folder of this PC",
         [CanvasItemType.AppShortcut] = "it opens an app of this PC",

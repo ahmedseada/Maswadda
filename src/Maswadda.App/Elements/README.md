@@ -396,6 +396,18 @@ nothing is asked until `Retry-After`. A message is sent once; without an answer 
 the user sends it again. The card stores `ChatId` and `Name`; drafts and messages on their way are in `TeamsOutboxes`, in memory.
 `TeamsText` turns HTML into text and links: never show a message as HTML or load a picture of it.
 
+## Request Chain
+
+Steps are API Request cards (by ID, read when it runs) or requests of its own. `RequestChainRunner` (Application) does the work
+without a window: `PlanAsync` reads and checks everything at one moment, `NewRun(plan).RunAsync` sends it through `IApiRequestPort`.
+- **Allowed once:** `ChainPlan.Mark` covers the card, methods, addresses, headers, bodies, order, table and what is kept. A run refuses
+  a plan that is not allowed, a hook needs exactly that mark, and only the user's click calls `AllowAsync`. "This PC" is localhost and
+  loopback addresses only. A server that comes from an answer is asked about just before the request; without `ChainOptions.Ask` it fails.
+- **Kept values** live in `ChainMemory`, never in the card, a log or a file. Show an answer only through `ChainAnswers.Lines` and a request
+  through `ChainStepResult.Sent`: both are masked. A kept value is put in once, so a `{{name}}` inside an answer stays text.
+- The form of a step is the API Request form with `IsInChain`; its secrets are in the same store under the chain's card (`StepSecrets`).
+- A card that takes dropped cards implements `ITakesCards`.
+
 ## Event and Hook
 
 - Both only store what they do. The switch, the permission and the short history are in `AutomationSwitches` (ui-state), tied to
@@ -403,7 +415,7 @@ the user sends it again. The card stores `ChatId` and `Name`; drafts and message
 - `AutomationEngine` (Application) watches only what a switched-on card asks for, works through its own inbox and never on the
   thread of the window. `HookChain` carries which hooks led to a change, so none starts itself again.
 - To let a hook run another kind of card, register an `ICardRunner`: one per card type, `DescribeAsync` and `RunAsync`.
-  API Request, Environment, Command and MCP Tool have one.
+  API Request, Request Chain, Environment, Command and MCP Tool have one.
 - Repository events (a build failed, my review is requested, a new issue) are polled by `RepositoryEvents` through
   `IRepositoryPort`: every 5 minutes while the card is on, one request for all cards that watch the same thing, one at a time
   per server. It keeps `Retry-After`, asks less often after errors, and never asks the same thing twice in a minute.
