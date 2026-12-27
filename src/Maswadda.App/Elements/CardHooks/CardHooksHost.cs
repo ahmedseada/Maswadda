@@ -8,7 +8,7 @@ namespace Maswadda.App.Elements;
 /// <summary>"When…" in the menu of every card and of every task: a hook on the card itself, without an Event and a Hook card.</summary>
 public sealed class CardHooksHost : ICardActionProvider, IListRowActionProvider
 {
-    private const string Hint = "Let something happen when this card changes, is due, or an agent finishes";
+    private const string Hint = "Choose what happens and what it does then: this card, others, the time, files, Git, agents";
 
     /// <summary>Shows the editor; tests replace it.</summary>
     public Action<CardHookViewModel> Show { get; set; } = _ => { };
@@ -28,7 +28,11 @@ public sealed class CardHooksHost : ICardActionProvider, IListRowActionProvider
         ArgumentNullException.ThrowIfNull(actions);
         if (Entry(element, null, "card.when") is { } entry)
         {
-            actions.Add(entry with { Group = "When", Placement = ActionPlacement.ContextMenu });
+            actions.Add(entry with { Group = "When", Placement = entry.HasChildren ? ActionPlacement.ContextMenu : ActionPlacement.MenuAndPalette });
+            if (entry.HasChildren)
+            {
+                actions.Add(New(element, null, "card.when.new", "When…") with { Group = "When", Placement = ActionPlacement.CommandPalette }); // the palette opens no submenu
+            }
         }
     }
 
@@ -48,7 +52,7 @@ public sealed class CardHooksHost : ICardActionProvider, IListRowActionProvider
 
     private ActionDescriptor? Entry(CanvasItemViewModel card, string? row, string id)
     {
-        if (!card.CanHaveHooks || CardHookViewModel.Suggest(card, row) is null)
+        if (!card.CanHaveHooks || CardHookViewModel.New(card, row) is null)
         {
             return null;
         }
@@ -62,7 +66,7 @@ public sealed class CardHooksHost : ICardActionProvider, IListRowActionProvider
     private IReadOnlyList<ActionDescriptor> Entries(CanvasItemViewModel card, IReadOnlyList<CardHook> hooks, string? row)
     {
         bool isOne = hooks.Count == 1;
-        List<ActionDescriptor> entries = [.. isOne ? Of(hooks[0]) : hooks.Select(h => new ActionDescriptor($"when.{h.Id:N}", Short(h)) { Children = Of(h) })];
+        List<ActionDescriptor> entries = [.. isOne ? Of(hooks[0]) : hooks.Select(h => new ActionDescriptor($"when.{h.Id:N}", Short(card, h)) { Children = Of(h) })];
         if (card.Hooks.Count < CardHook.MaxOnCard)
         {
             entries.Add(New(card, row, "when.another", "Another…") with { Group = "New" });
@@ -75,7 +79,7 @@ public sealed class CardHooksHost : ICardActionProvider, IListRowActionProvider
             bool isOn = card.StateOf(hook)?.IsOn == true;
             return
             [
-                Do(card, $"when.{hook.Id:N}.on", isOne ? Short(hook) : "On", () => card.SwitchHookAsync(hook, !isOn)) with { IsChecked = isOn, ToolTip = isOn ? "On. Click to switch it off" : "Off. Click to switch it on" },
+                Do(card, $"when.{hook.Id:N}.on", isOne ? Short(card, hook) : "On", () => card.SwitchHookAsync(hook, !isOn)) with { IsChecked = isOn, IsEnabled = isOn || hook.Missing is null, ToolTip = isOn ? "On. Click to switch it off" : "Off. Click to switch it on" },
                 Do(card, $"when.{hook.Id:N}.closed", "Works While the Pad Is Closed", () => card.SaveHookAsync((hook with { Do = hook.Do with { WorksWhileClosed = !hook.Do.WorksWhileClosed } }).Ready()))
                     with { IsChecked = hook.Do.WorksWhileClosed, ToolTip = "On: it works as long as Maswadda runs. Off: only while the pad is open in a tab." },
                 Do(card, $"when.{hook.Id:N}.edit", "Edit…", () => Open(card, hook)),
@@ -84,10 +88,10 @@ public sealed class CardHooksHost : ICardActionProvider, IListRowActionProvider
         }
     }
 
-    private static string Short(CardHook hook) => hook.Row is { } row ? $"{hook.Sentence} (“{(row.Length > 30 ? row[..29] + "…" : row)}”)" : hook.Sentence;
+    private static string Short(CanvasItemViewModel card, CardHook hook) => hook.Row is { } row ? $"{card.SentenceOf(hook)} (“{(row.Length > 30 ? row[..29] + "…" : row)}”)" : card.SentenceOf(hook);
 
     private ActionDescriptor New(CanvasItemViewModel card, string? row, string id, string label) =>
-        Do(card, id, label, () => Open(card, CardHookViewModel.Suggest(card, row)!)) with { ToolTip = Hint, IsEnabled = card.Hooks.Count < CardHook.MaxOnCard };
+        Do(card, id, label, () => Open(card, CardHookViewModel.New(card, row)!)) with { ToolTip = Hint, IsEnabled = card.Hooks.Count < CardHook.MaxOnCard };
 
     private Task Open(CanvasItemViewModel card, CardHook hook)
     {

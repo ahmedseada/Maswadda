@@ -5,7 +5,7 @@
         xmlns:automation="clr-namespace:Maswadda.Application.Automation;assembly=Maswadda.Application"
         Style="{StaticResource ThemedWindowStyle}"
         Title="When…"
-        Width="440"
+        Width="460"
         SizeToContent="Height"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -75,12 +75,33 @@
     <StackPanel Margin="18,14,18,16">
         <!-- The name of the card or task keeps its own direction. -->
         <TextBlock x:Name="OnText" Text="{Binding On}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
-        <DockPanel>
-            <Button DockPanel.Dock="Right" Style="{DynamicResource AutomationSwitchStyle}"/>
-            <StackPanel>
-                <ItemsControl ItemsSource="{Binding When}" Style="{StaticResource SentenceRowStyle}"/>
-                <ItemsControl ItemsSource="{Binding Then}" Style="{StaticResource SentenceRowStyle}" Margin="0,2,0,0"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="When" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,12,0"/>
+            <StackPanel Grid.Column="1">
+                <elements:HookPicker x:Name="EventPicker" DataContext="{Binding EventPicker}"/>
+                <elements:HookPicker x:Name="EventCardPicker" DataContext="{Binding EventCardPicker}" Margin="0,4,0,0"/>
+                <ItemsControl ItemsSource="{Binding WhenParts}" Style="{StaticResource SentenceRowStyle}" Margin="11,4,0,0"/>
             </StackPanel>
+            <TextBlock Grid.Row="1" Text="Then" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,13,12,0"/>
+            <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,6,0,0">
+                <elements:HookPicker x:Name="ActionPicker" DataContext="{Binding ActionPicker}"/>
+                <elements:HookPicker x:Name="TargetPicker" DataContext="{Binding TargetPicker}" Margin="0,4,0,0"/>
+                <ItemsControl ItemsSource="{Binding ThenParts}" Style="{StaticResource SentenceRowStyle}" Margin="11,4,0,0"/>
+            </StackPanel>
+            <ItemsControl Grid.Row="2" Grid.Column="1" ItemsSource="{Binding CheckParts}" Style="{StaticResource SentenceRowStyle}" Margin="11,0,0,0"/>
+        </Grid>
+        <DockPanel Margin="0,12,0,0" Visibility="{Binding IsChosen, Converter={StaticResource BoolToVisibility}}">
+            <Button DockPanel.Dock="Right" Style="{DynamicResource AutomationSwitchStyle}"/>
+            <TextBlock x:Name="SentenceText" Text="{Binding Sentence}" TextWrapping="Wrap"/>
         </DockPanel>
         <StackPanel Visibility="{Binding IsAsking, Converter={StaticResource BoolToVisibility}}" Margin="0,12,0,0">
             <TextBlock Text="{Binding Question.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>

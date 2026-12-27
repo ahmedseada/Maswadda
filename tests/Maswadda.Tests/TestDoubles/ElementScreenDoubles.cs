@@ -125,8 +125,11 @@ public sealed class ElementBoardHarness : IAsyncDisposable
             lateServices.Inner = appServices(board, provider);
         }
 
-        return new ElementBoardHarness(root, provider, board, workspace, itemRepo);
+        return new ElementBoardHarness(root, provider, board, workspace, itemRepo) { Settings = settings };
     }
+
+    /// <summary>The settings of the pad; AI is off until a test switches it on.</summary>
+    public required ISettingsService Settings { get; init; }
 
     /// <summary>Saves the items on a new pad and loads it into the board.</summary>
     public async Task<Board> OpenPadAsync(params Func<Guid, CanvasItem>[] items)

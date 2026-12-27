@@ -1,3 +1,4 @@
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -52,19 +53,69 @@ public sealed partial class AutomationEngine
     private async Task<HookLinks> TargetAsync(HookAt hook, CancellationToken ct)
     {
         HookAction action = hook.Data.Action;
-        return hook.OnCard is not null && CardHook.IsOnItself(action, _runners.ContainsKey(hook.Card.ItemType))
-            ? new HookLinks(0, HookActions.Fits(action, hook.Card, _runners) ? hook.Card : null, Guid.Empty)
-            : await LinksAsync(hook.Card.BoardId, hook.Card.Id, action, ct, hook.Id).ConfigureAwait(false);
+        CanvasItem? target = null;
+        switch (hook.OnCard?.ActOn)
+        {
+            case HookPlace.Picked:
+                target = hook.OnCard.ActOnCard is { } id ? await _parts.Items.GetByIdAsync(id, ct).ConfigureAwait(false) : null;
+                break;
+            case HookPlace.Own or HookPlace.WholeCard when HookElementCore.NeedsTarget(action) && action != HookAction.Move
+                && (action != HookAction.Run || _runners.ContainsKey(hook.Card.ItemType)):
+                target = hook.Card;
+                break;
+            default:
+                return await LinksAsync(hook.Card.BoardId, hook.Card.Id, action, ct, hook.Id).ConfigureAwait(false);
+        }
+
+        return new HookLinks(0, target?.BoardId == hook.Card.BoardId && HookActions.Fits(action, target, _runners) ? target : null, Guid.Empty);
     }
 
-    private void Arm(List<Armed> armed, HookAt at, bool isOpen)
+    /// <summary>The cards of a pad, for the user to choose one: read in the background, a pad can hold thousands.</summary>
+    public async Task<IReadOnlyList<CanvasItem>> CardsAsync(Guid padId, Func<CanvasItem, bool> fits, CancellationToken ct = default)
     {
-        EventElementData data = at.OnCard!.When;
-        if (data.Kind != EventKind.None && CanNotice(data.Kind) && (isOpen || at.Data.WorksWhileClosed))
-        {
-            armed.Add(new Armed(at.Id, at.Card.BoardId, data, KeyOf(data), [at.Id]) { OnCard = at.Card.Id, Row = at.OnCard.Row });
-        }
+        ArgumentNullException.ThrowIfNull(fits);
+        return [.. (await _parts.Items.GetByBoardIdAsync(padId, ct).ConfigureAwait(false)).Where(fits).OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase)];
     }
+
+    private async Task ArmAsync(List<Armed> armed, HookAt at, bool isOpen)
+    {
+        CardHook hook = at.OnCard!;
+        EventElementData data = hook.When;
+        if (data.Kind == EventKind.None || !CanNotice(data.Kind) || (!isOpen && !at.Data.WorksWhileClosed) || (EventElementCore.IsRepository(data.Kind) && data.Repository.Length == 0))
+        {
+            return;
+        }
+
+        if (EventElementCore.IsProject(data.Kind) && data.Folder.Length == 0)
+        {
+            data = data with { Folder = await ProjectOfAsync(at.Card.BoardId).ConfigureAwait(false) };
+        }
+
+        armed.Add(new Armed(at.Id, at.Card.BoardId, data, KeyOf(data), [at.Id])
+        {
+            OnCard = at.Card.Id,
+            About = hook.About switch { HookPlace.Own or HookPlace.WholeCard => at.Card.Id, HookPlace.Picked => hook.AboutCard ?? Guid.Empty, _ => null },
+            Row = hook.About == HookPlace.Own ? hook.Row : null,
+            LeavesOutPrivate = hook.UsesModel
+        });
+    }
+
+    /// <summary>The words of the end can come from a private card, such as Agentic Code.</summary>
+    private async Task<bool> IsForPrivateAsync(AgentRun run)
+    {
+        foreach (AgentWork work in run.For)
+        {
+            if (await _parts.Items.GetByIdAsync(work.CardId, _closing.Token).ConfigureAwait(false) is not { } card || PrivateCards.Has(card.ItemType))
+            {
+                return true; // a card that is gone cannot be told
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<string> ProjectOfAsync(Guid padId) =>
+        (await _parts.Pads.GetByIdAsync(padId, _closing.Token).ConfigureAwait(false))?.ProjectFolder ?? string.Empty;
 
     /// <summary>Hands over the ends of agent runs; the one who reports an end waits for nothing.</summary>
     private sealed class AgentEndings : IDisposable
@@ -81,8 +132,9 @@ public sealed partial class AutomationEngine
         public void Dispose() => _runs.Ended -= _ended;
     }
 
-    private Task AgentEndedAsync(AgentRunEnd end)
+    private async Task AgentEndedAsync(AgentRunEnd end)
     {
+        bool? isPrivate = null;
         foreach (Armed armed in Matching(a => a.Data.Kind == EventKind.AgentFinished && a.PadId == end.Run.PadId && IsAbout(a)))
         {
             bool counts = armed.Data.AgentEnd switch
@@ -91,7 +143,11 @@ public sealed partial class AutomationEngine
                 AgentEnds.NotWell => end.Result is AgentResult.Failed or AgentResult.Stopped,
                 _ => true
             };
-            if (counts)
+            if (counts && armed.LeavesOutPrivate && (isPrivate ??= await IsForPrivateAsync(end.Run).ConfigureAwait(false)))
+            {
+                Note(armed.CardId, HappenedKind.Skipped, CardHookOffers.PrivateReason);
+            }
+            else if (counts)
             {
                 Deliver(armed, end.Title, end.Why ?? string.Empty, [], end);
             }
@@ -101,8 +157,6 @@ public sealed partial class AutomationEngine
             }
         }
 
-        return Task.CompletedTask;
-
-        bool IsAbout(Armed armed) => armed.OnCard is not { } card || (end.Run.WorkOn(card) is { } work && (armed.Row is null || work.Tasks.Any(t => t.Text == armed.Row)));
+        bool IsAbout(Armed armed) => armed.About is not { } card || (end.Run.WorkOn(card) is { } work && (armed.Row is null || work.Tasks.Any(t => t.Text == armed.Row)));
     }
 }

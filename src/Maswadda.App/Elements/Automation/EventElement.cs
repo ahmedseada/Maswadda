@@ -43,8 +43,7 @@ public sealed class EventElementViewModel(ElementDefinition definition, CanvasIt
     /// <summary>How long the card stays lit after an event.</summary>
     private static readonly TimeSpan LitFor = TimeSpan.FromSeconds(8);
 
-    private static readonly int[] MinuteChoices = [1, 5, 10, 15, 30, 60, 120, 240, 720, 1440];
-
+    private EventChoices? _choices;
     private bool _isLit;
     private int _litRound;
 
@@ -64,8 +63,13 @@ public sealed class EventElementViewModel(ElementDefinition definition, CanvasIt
     public bool IsLooking => IsOn && State.IsLooking;
 
     /// <summary>Asks git where a folder came from; tests replace it.</summary>
-    public Func<string, Task<GitResult<string>>> ReadOrigin { get; set; } =
-        folder => new GitRepository(new ProcessSandboxedCommandRunner(GitPanelAllowlist.Create())).ReadOriginAsync(folder);
+    public Func<string, Task<GitResult<string>>> ReadOrigin
+    {
+        get => Choices.ReadOrigin;
+        set => Choices.ReadOrigin = value;
+    }
+
+    private EventChoices Choices => _choices ??= new EventChoices(this, "event", () => ElementCore.Data, change => ChooseAsync(core => core.Set(change(core.Data))), OnError);
 
     protected override bool SaysWhen => base.SaysWhen || State.LookedAt is not null;
 
@@ -83,42 +87,8 @@ public sealed class EventElementViewModel(ElementDefinition definition, CanvasIt
         }
     }
 
-    protected override IReadOnlyList<SentencePart> CreateSentence()
-    {
-        EventElementData data = ElementCore.Data;
-        List<SentencePart> parts = [new("When"), new(EventElementCore.Words(data.Kind, ElementCore.Repository?.Words), Kinds())];
-        if (EventElementCore.IsFiles(data.Kind))
-        {
-            parts.Add(new(data.Kind == EventKind.FileNew ? "to" : "in"));
-            parts.Add(new(ElementCore.Detail, Folders("Choose a Folder…")));
-            parts.Add(new(data.Filter.Length == 0 ? "any name" : data.Filter, Filters()));
-        }
-        else if (EventElementCore.IsProject(data.Kind))
-        {
-            parts.Add(new("in"));
-            parts.Add(new(ElementCore.Detail, Folders("Another Repository…")));
-        }
-        else if (EventElementCore.IsRepository(data.Kind))
-        {
-            parts.Add(new("in"));
-            parts.Add(new(ElementCore.Detail, Repositories()));
-        }
-        else if (data.Kind == EventKind.Every)
-        {
-            parts.Add(new(ElementCore.Detail, Minutes()));
-        }
-        else if (data.Kind == EventKind.AtTime)
-        {
-            parts.Add(new(ElementCore.Detail, Times()));
-        }
-        else if (data.Kind == EventKind.AgentFinished)
-        {
-            parts.Add(new(ElementCore.Detail, [.. Enum.GetValues<AgentEnds>().Select(e =>
-                Choice($"end.{e}", HookElementCore.Capital(EventElementCore.Words(e)), () => ChooseAsync(core => core.Set(core.Data with { AgentEnd = e })), data.AgentEnd == e))]));
-        }
-
-        return parts;
-    }
+    protected override IReadOnlyList<SentencePart> CreateSentence() =>
+        [new("When"), new(EventElementCore.Words(ElementCore.Data.Kind, ElementCore.Repository?.Words), Kinds()), .. Choices.Parts()];
 
     protected override void OnStateChanged(AutomationState before)
     {
@@ -166,174 +136,21 @@ public sealed class EventElementViewModel(ElementDefinition definition, CanvasIt
 
         ActionDescriptor Group(string label, params EventKind[] kinds) => new($"event.group.{kinds[0]}".ToLowerInvariant(), label)
         {
-            Children = [.. kinds.Select(k => Choice($"kind.{k}", HookElementCore.Capital(MenuWords(k)), () => ChooseKindAsync(k), ElementCore.Data.Kind == k, ToolTipOf(k), Engine?.CanNotice(k) != false))]
+            Children = [.. kinds.Select(k => Choice($"kind.{k}", HookElementCore.Capital(EventChoices.MenuWords(k)), () => ChooseKindAsync(k), ElementCore.Data.Kind == k, EventChoices.ToolTipOf(k), Engine?.CanNotice(k) != false))]
         };
     }
 
-    private static string MenuWords(EventKind kind) => kind switch
-    {
-        EventKind.AtTime => "at a time of day",
-        EventKind.Every => "every few minutes or hours",
-        _ => EventElementCore.Words(kind)
-    };
-
-    private static string? ToolTipOf(EventKind kind) => kind switch
-    {
-        EventKind.FileNew or EventKind.FileChanged => "Only names are read, and only when the file is fully written. Subfolders are not watched.",
-        EventKind.BuildFailed or EventKind.ReviewRequested => "On GitHub, GitLab or Azure DevOps. It looks every 5 minutes while the card is on",
-        EventKind.NewIssue => "On GitHub or GitLab, or a work item on Azure DevOps. It looks every 5 minutes while the card is on",
-        EventKind.AgentFinished => $"The runs that Maswadda starts from this pad. {StagedWriting.TerminalAgentEnds.Note}",
-        EventKind.TimerEnds or EventKind.ReminderDue => "The Timer and Reminder cards of this pad",
-        EventKind.TrainingStarted or EventKind.TrainingFinished => "Only a training that runs inside Maswadda; none of its features trains a model yet",
-        EventKind.McpConnected => "A program such as Claude Code connects to Maswadda's MCP server",
-        _ => null
-    };
-
     private async Task ChooseKindAsync(EventKind kind)
     {
-        bool isFirst = !IsChosen;
-        string folder = ElementCore.Data.Folder;
-        if (EventElementCore.IsFiles(kind) != EventElementCore.IsFiles(ElementCore.Data.Kind) || EventElementCore.IsProject(kind) != EventElementCore.IsProject(ElementCore.Data.Kind))
-        {
-            folder = string.Empty; // a folder of documents is no repository, and the other way round
-        }
-
-        if (EventElementCore.IsFiles(kind) && folder.Length == 0)
-        {
-            folder = PickFolder() ?? string.Empty;
-        }
+        bool isFirst = !IsChosen, isRepository = EventElementCore.IsRepository(kind);
+        EventElementData next = Choices.Chosen(kind);
 
         // Only the user's own click on the switch starts asking a service: not a new card, and not a card that was on for something else.
-        bool isRepository = EventElementCore.IsRepository(kind);
-        string repository = isRepository ? ElementCore.Data.Repository : string.Empty;
-        if (isRepository && repository.Length == 0 && OnPad() is [var only])
-        {
-            repository = only.WebAddress;
-        }
-
         if (isRepository && !EventElementCore.IsRepository(ElementCore.Data.Kind) && IsOn)
         {
             Engine?.SwitchOff(Id);
         }
 
-        await ChooseAsync(core => core.Set(core.Data with { Kind = kind, Folder = folder, Repository = repository }), switchOn: isFirst && !isRepository);
+        await ChooseAsync(core => core.Set(next), switchOn: isFirst && !isRepository);
     }
-
-    /// <summary>The repositories of the Repository cards on this pad.</summary>
-    private IReadOnlyList<RepositoryAddress> OnPad() =>
-        [.. ((Host as BoardViewModel)?.Items ?? []).OfType<RepositoryElementViewModel>().Select(c => c.Repository).OfType<RepositoryAddress>().Distinct()];
-
-    private IReadOnlyList<ActionDescriptor> Repositories() =>
-    [
-        new ActionDescriptor("event.repository.pad", "From a Repository Card")
-        {
-            // Read when the menu opens: the card may be newer than this sentence.
-            LazyChildren = () => OnPad() is { Count: > 0 } some
-                ? [.. some.Select(r => Choice($"repository.{r.WebAddress}", r.Label, () => RepositoryAsync(r), r == ElementCore.Repository, r.ServiceName))]
-                : [Choice("repository.none", "No Repository Card on This Pad", () => Task.CompletedTask, isEnabled: false)]
-        },
-        Choice("repository.project", "Of This Pad's Project", UseProjectAsync, toolTip: "The place on the web that the project folder of this pad came from"),
-        Choice("repository.address", "Address…", async () =>
-        {
-            if (!IsGuest && Host is not null && await Host.PromptAsync("Repository", "Its address on GitHub, GitLab or Azure DevOps", ElementCore.Data.Repository) is { Length: > 0 } typed)
-            {
-                await UseAddressAsync(typed);
-            }
-        }, toolTip: ElementCore.Repository?.WebAddress)
-    ];
-
-    private Task RepositoryAsync(RepositoryAddress repository) => ChooseAsync(core => core.Set(core.Data with { Repository = repository.WebAddress }));
-
-    private async Task UseProjectAsync()
-    {
-        if (IsGuest || Host is not BoardViewModel board)
-        {
-            return;
-        }
-
-        if (ProjectFolderOrder.PadFolder(board) is not { } folder)
-        {
-            Say("This pad has no project folder. Link one to the pad, or type the address.");
-            return;
-        }
-
-        GitResult<string> origin = await ReadOrigin(folder);
-        if (!IsDisposed)
-        {
-            await UseAddressAsync(origin.Value);
-        }
-    }
-
-    private async Task UseAddressAsync(string? address)
-    {
-        string? own = GetAppService<ISettingsService>() is { } settings ? GitLabServers.OwnServerOf(settings.Current) : null;
-        if (RepositoryAddress.Parse(address, own) is { } repository)
-        {
-            await RepositoryAsync(repository);
-            return;
-        }
-
-        Say("This is not a repository on GitHub, GitLab or Azure DevOps. Example: https://github.com/owner/name. For your own GitLab server, type that server in Settings › Integrations first.");
-    }
-
-    private void Say(string text) => Notifications.Publish(Definition.DisplayName, text, ToastSeverity.Info, NotificationCategory.Feature);
-
-    private string? PickFolder() => Host?.CreateActionContext().Board.CreationServices?.PickFolder("Choose the folder to watch");
-
-    private IReadOnlyList<ActionDescriptor> Folders(string choose)
-    {
-        List<ActionDescriptor> choices = [];
-        if (EventElementCore.IsProject(ElementCore.Data.Kind))
-        {
-            choices.Add(Choice("folder.pad", "This Pad's Project", () => ChooseAsync(core => core.Set(core.Data with { Folder = string.Empty })), ElementCore.Data.Folder.Length == 0));
-        }
-
-        choices.Add(Choice("folder.pick", choose, () => PickFolder() is { Length: > 0 } folder ? ChooseAsync(core => core.Set(core.Data with { Folder = folder })) : Task.CompletedTask,
-            toolTip: ElementCore.Data.Folder.Length == 0 ? null : ElementCore.Data.Folder));
-        return choices;
-    }
-
-    private IReadOnlyList<ActionDescriptor> Filters() =>
-    [
-        Choice("filter.all", "Any Name", () => FilterAsync(string.Empty), ElementCore.Data.Filter.Length == 0),
-        Choice("filter.pdf", "PDF", () => FilterAsync("*.pdf"), ElementCore.Data.Filter == "*.pdf"),
-        Choice("filter.pictures", "Pictures", () => FilterAsync("*.png; *.jpg; *.jpeg; *.webp"), ElementCore.Data.Filter.StartsWith("*.png", StringComparison.Ordinal)),
-        Choice("filter.own", "Own Pattern…", async () =>
-        {
-            if (Host is not null && await Host.PromptAsync("File names", "Which names count? For example *.pdf; report*", ElementCore.Data.Filter) is { } filter)
-            {
-                await FilterAsync(filter);
-            }
-        })
-    ];
-
-    private Task FilterAsync(string filter) => ChooseAsync(core => core.Set(core.Data with { Filter = filter }));
-
-    private IReadOnlyList<ActionDescriptor> Minutes() =>
-    [
-        .. MinuteChoices.Select(m => Choice($"every.{m}", EventElementCore.Span(m), () => ChooseAsync(core => core.Set(core.Data with { Minutes = m })), ElementCore.Data.Minutes == m)),
-        Choice("every.own", "Other…", async () =>
-        {
-            if (Host is not null && await Host.PromptAsync("Every", "How many minutes?", ElementCore.Data.Minutes.ToString(CultureInfo.InvariantCulture)) is { } typed
-                && int.TryParse(typed, NumberStyles.Integer, CultureInfo.CurrentCulture, out int minutes))
-            {
-                await ChooseAsync(core => core.Set(core.Data with { Minutes = minutes }));
-            }
-        })
-    ];
-
-    private IReadOnlyList<ActionDescriptor> Times() =>
-    [
-        .. new[] { 7, 8, 9, 12, 15, 17, 20 }.Select(h => Choice($"at.{h}", $"{h:00}:00", () => AtAsync(new TimeOnly(h, 0)), ElementCore.Data.At == new TimeOnly(h, 0))),
-        Choice("at.own", "Other…", async () =>
-        {
-            if (Host is not null && await Host.PromptAsync("At", "Which time of day? For example 14:30", ElementCore.Detail) is { } typed
-                && (TimeOnly.TryParse(typed, CultureInfo.CurrentCulture, out TimeOnly at) || TimeOnly.TryParse(typed, CultureInfo.InvariantCulture, out at)))
-            {
-                await AtAsync(at);
-            }
-        })
-    ];
-
-    private Task AtAsync(TimeOnly at) => ChooseAsync(core => core.Set(core.Data with { At = at }));
 }
