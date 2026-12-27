@@ -101,6 +101,9 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
 
     protected AppSettings Settings => _settings.Current;
 
+    /// <summary>Where the user signs in.</summary>
+    protected virtual string CardName => "an Account card";
+
     /// <summary>Said when the server has no such way to sign in; null when every server has it.</summary>
     protected virtual string? NoDeviceFlow => null;
 
@@ -362,7 +365,7 @@ public abstract class RepositoryDeviceSignIn : IRepositorySignIn, IRepositoryTok
 
     private RepositorySite SiteOf(RepositorySession session) => new(Service, session.Server);
 
-    private string Again(RepositorySession session) => $"Your {SiteOf(session).Name} sign-in has ended. Sign in again on an Account card.";
+    private string Again(RepositorySession session) => $"Your {SiteOf(session).Name} sign-in has ended. Sign in again on {CardName}.";
 
     /// <returns>What went wrong, or nothing.</returns>
     private async Task<string> SignInAsync(RepositorySite site, string clientId, CancellationToken ct)

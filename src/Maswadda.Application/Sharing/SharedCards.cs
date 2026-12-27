@@ -85,6 +85,7 @@ public static partial class SharedCards
         [CanvasItemType.Account] = "Account",
         [CanvasItemType.Terminal] = "Terminal",
         [CanvasItemType.Ssh] = "SSH",
+        [CanvasItemType.TeamsChat] = "Teams Chat",
         [CanvasItemType.BoardPortal] = "Pad portal"
     }.ToFrozenDictionary();
 

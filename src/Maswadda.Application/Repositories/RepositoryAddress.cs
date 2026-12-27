@@ -8,7 +8,10 @@ public enum RepositoryService
     AzureDevOps = 1,
 
     /// <summary>gitlab.com, or the user's own GitLab server.</summary>
-    GitLab = 2
+    GitLab = 2,
+
+    /// <summary>The chats of Microsoft Teams, for the Teams Chat card. It has no repositories: only its sign-in and its calls go the same way.</summary>
+    MicrosoftTeams = 3
 }
 
 /// <summary>One server of a service. A sign-in or token belongs to one site and is sent to no other.</summary>
@@ -27,6 +30,7 @@ public readonly record struct RepositorySite(RepositoryService Service, string S
         {
             RepositoryService.GitHub => settings.GitHubTokenProtected,
             RepositoryService.GitLab => IsOwnServer ? settings.GitLabServerTokenProtected : settings.GitLabTokenProtected,
+            RepositoryService.MicrosoftTeams => null, // only a sign-in; no pasted token is ever sent there
             _ => settings.AzureDevOpsTokenProtected
         };
     }
@@ -36,6 +40,7 @@ public readonly record struct RepositorySite(RepositoryService Service, string S
     {
         RepositoryService.GitHub => "github.com",
         RepositoryService.GitLab => GitLabServers.Home,
+        RepositoryService.MicrosoftTeams => "graph.microsoft.com",
         _ => "dev.azure.com"
     });
 }
@@ -79,6 +84,7 @@ public sealed record RepositoryAddress(RepositoryService Service, string Owner, 
     {
         RepositoryService.GitHub => "GitHub",
         RepositoryService.GitLab => "GitLab",
+        RepositoryService.MicrosoftTeams => "Microsoft Teams",
         _ => "Azure DevOps"
     };
 

@@ -109,6 +109,14 @@ public static class DependencyInjection
         services.AddSingleton<Application.Repositories.IRepositorySignIn>(sp => sp.GetRequiredService<Repositories.AzureDevOpsSignIn>());
         services.AddSingleton<Repositories.IRepositoryTokenSource>(sp => sp.GetRequiredService<Repositories.AzureDevOpsSignIn>());
 
+        // Teams chats: a sign-in of its own, which only the Teams Chat card shows (so it is no IRepositorySignIn here).
+        services.AddSingleton(sp => new Teams.TeamsSignIn(
+            sp.GetRequiredService<Repositories.RepositorySignInStore>(), sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IDateTimeProvider>(),
+            sp.GetRequiredService<ILogger<Teams.TeamsSignIn>>()));
+        services.AddSingleton<Repositories.IRepositoryTokenSource>(sp => sp.GetRequiredService<Teams.TeamsSignIn>());
+        services.AddSingleton<Application.Teams.ITeamsPort>(sp => new Teams.TeamsChats(
+            sp.GetRequiredService<Repositories.RepositoryApi>(), sp.GetRequiredService<Teams.TeamsSignIn>(), sp.GetRequiredService<IDateTimeProvider>()));
+
         services.AddSingleton(sp => new Repositories.RepositoryApi(
             sp.GetRequiredService<Application.Repositories.IRepositoryTokenStore>(), sp.GetRequiredService<IDateTimeProvider>(), signIns: sp.GetServices<Repositories.IRepositoryTokenSource>(), settings: sp.GetRequiredService<ISettingsService>()));
         services.AddSingleton<Application.Repositories.IRepositoryPort, Repositories.GitHubRepository>();

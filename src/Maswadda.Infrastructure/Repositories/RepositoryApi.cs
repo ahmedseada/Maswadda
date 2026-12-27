@@ -34,7 +34,7 @@ internal sealed record RepositoryBody(HttpMethod Method, string Json, bool Chang
 /// </summary>
 internal sealed class RepositoryWeb(HttpMessageHandler? handler, ISettingsService? settings) : IDisposable
 {
-    private static readonly string[] Hosts = ["api.github.com", "github.com", "dev.azure.com", "login.microsoftonline.com", GitLabServers.Home];
+    private static readonly string[] Hosts = ["api.github.com", "github.com", "dev.azure.com", "login.microsoftonline.com", "graph.microsoft.com", GitLabServers.Home];
 
     private readonly HttpClient _client = new(handler ?? new SocketsHttpHandler
     {
@@ -67,7 +67,7 @@ internal sealed class RepositoryWeb(HttpMessageHandler? handler, ISettingsServic
 }
 
 /// <summary>
-/// The one place that talks to api.github.com, dev.azure.com, gitlab.com and the user's own GitLab server. It sends GET, one
+/// The one place that talks to api.github.com, dev.azure.com, gitlab.com, graph.microsoft.com (Teams chats) and the user's own GitLab server. It sends GET, one
 /// POST that only reads (the work item query of Azure DevOps), and changes for <see cref="IRepositoryControlPort"/> alone. A token goes to its own service's host and nowhere
 /// else, also when an answer redirects. The token of a browser sign-in goes before a pasted one.
 /// </summary>
@@ -275,7 +275,7 @@ public sealed partial class RepositoryApi : IDisposable
             return new RepositoryAnswer(json, false, null);
         }
 
-        string reason = Reason(json.At("message")) is { Length: > 0 } message ? message : Reason(json.At("error"));
+        string reason = Reason(json.At("message")) is { Length: > 0 } message ? message : Reason(site.Service == RepositoryService.MicrosoftTeams ? json.At("error", "message") : json.At("error"));
         string detail = json.Each("errors").Select(e => e.ValueKind == JsonValueKind.String ? e.Line() : e.Line("message")).FirstOrDefault(m => m.Length > 0) ?? string.Empty;
         string says = string.Join(" ", new[] { reason, detail }.Where(t => t.Length > 0));
         says = says.Length == 0 ? string.Empty : $" {name} says: “{(says.Length <= MaxReason ? says : says[..MaxReason] + "…")}”";
@@ -315,6 +315,7 @@ public sealed partial class RepositoryApi : IDisposable
     {
         RepositoryService.GitHub => "https://api.github.com/",
         RepositoryService.GitLab => $"https://{site.Server}/api/v4/",
+        RepositoryService.MicrosoftTeams => "https://graph.microsoft.com/v1.0/",
         _ => "https://dev.azure.com/"
     });
 
@@ -363,6 +364,8 @@ public sealed partial class RepositoryApi : IDisposable
             429 => RateLimit(name, response),
             403 when Header(response, "x-ratelimit-remaining") == "0" || response.Headers.RetryAfter is not null => RateLimit(name, response),
             401 or 203 or 301 or 302 or 307 => SignIn(site, hasToken, isSignIn),
+            403 when site.Service == RepositoryService.MicrosoftTeams => new RepositoryException(RepositoryProblem.NoAccess, $"No access. You may not be in this chat any more, or your organization does not let Maswadda use \"{right}\". Its administrator can allow it."),
+            404 when site.Service == RepositoryService.MicrosoftTeams => new RepositoryException(RepositoryProblem.NotFound, "Microsoft Teams did not find this chat for your account. It may belong to another account or organization."),
             403 when !hasToken => new RepositoryException(RepositoryProblem.NeedsToken, $"{name} does not show this without a token. Set one in Settings › Integrations."),
             403 when isGitLab => new RepositoryException(RepositoryProblem.NoAccess, $"No access. This needs the scope \"{right}\", and your account needs a role in the project that allows it. It may also be turned off for this project."),
             403 when isAzure && isSignIn => new RepositoryException(RepositoryProblem.NoAccess, $"No access. Your account needs a right like \"{right}\" in this project, and Maswadda's app needs the same permission at Microsoft."),
@@ -382,7 +385,9 @@ public sealed partial class RepositoryApi : IDisposable
     private static RepositoryException SignIn(RepositorySite site, bool hasToken, bool isSignIn)
     {
         string name = site.Name;
-        return isSignIn
+        return site.Service == RepositoryService.MicrosoftTeams
+            ? new RepositoryException(isSignIn ? RepositoryProblem.TokenRefused : RepositoryProblem.NeedsToken, isSignIn ? $"{name} did not accept your sign-in. Sign in again." : $"Sign in to {name} first.")
+            : isSignIn
             ? new RepositoryException(RepositoryProblem.TokenRefused, $"{name} did not accept your sign-in{(site.Service == RepositoryService.AzureDevOps ? ". Your account may not belong to this organization, or the organization may not allow it" : string.Empty)}. Sign in again on an Account card.")
             : hasToken
             ? new RepositoryException(RepositoryProblem.TokenRefused, $"{name} did not accept the token. It may be expired, removed{(site.Service == RepositoryService.AzureDevOps ? " or made for another organization" : string.Empty)}. Set a new one in Settings › Integrations.")

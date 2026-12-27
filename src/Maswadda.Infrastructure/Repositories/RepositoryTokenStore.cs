@@ -37,7 +37,7 @@ public sealed class RepositoryTokenStore(ISettingsService settings, ISecretProte
     public async Task<bool> SaveTokenAsync(RepositorySite site, string? token, CancellationToken ct = default)
     {
         string trimmed = token?.Trim() ?? string.Empty;
-        if (trimmed.Length > 0 && !IsToken(trimmed))
+        if (site.Service == RepositoryService.MicrosoftTeams || (trimmed.Length > 0 && !IsToken(trimmed)))
         {
             return false;
         }

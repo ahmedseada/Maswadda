@@ -387,6 +387,15 @@ read, only when the list is opened, and only its names.
   (GitLab) or milestones (GitHub). It stores only the address (`ProjectAddress`) and the filters. What it shares with the
   Repository card (calls, rows, the form, the switch and the question) is in `RepositoryCardViewModel`.
 
+## Teams Chat
+
+One chat through `ITeamsPort` (`TeamsChats`, Microsoft Graph v1.0) with `TeamsSignIn`, which shares the application ID with Azure DevOps
+but has its own token. It is not registered as an `IRepositorySignIn`: the Account card lists those. **No timer:** Microsoft lets an app
+look for changes in Teams only once a day, so messages are read when the user opens, comes back, writes or refreshes. After a 429
+nothing is asked until `Retry-After`. A message is sent once; without an answer it is `Unsure`, the card looks for it once, and only
+the user sends it again. The card stores `ChatId` and `Name`; drafts and messages on their way are in `TeamsOutboxes`, in memory.
+`TeamsText` turns HTML into text and links: never show a message as HTML or load a picture of it.
+
 ## Event and Hook
 
 - Both only store what they do. The switch, the permission and the short history are in `AutomationSwitches` (ui-state), tied to

@@ -299,6 +299,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IClipboardPort, WpfClipboardPort>();
         services.AddSingleton<IUiDeliveryBus, DispatcherUiDeliveryBus>();
         services.AddMaswaddaTerminal();
+        services.AddSingleton<Elements.TeamsOutboxes>();
         services.AddElementAppServices();
         services.AddMaswaddaGiphy();
         services.AddSingleton<GiphyPickerViewModel>();

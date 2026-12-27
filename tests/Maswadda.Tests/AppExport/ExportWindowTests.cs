@@ -108,7 +108,7 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
         AppWindowViewModel pad = host.Windows.Last().ViewModel;
         ElementDefinition[] offered = [.. pad.ElementsToolbarEntries.Cast<ElementDefinition>()];
         Assert.Contains(offered, e => e.Type == CanvasItemType.Text);
-        Assert.DoesNotContain(offered, e => e.Type is CanvasItemType.Secret or CanvasItemType.Command or CanvasItemType.Chat or CanvasItemType.Terminal or CanvasItemType.Ssh or CanvasItemType.FolderShortcut);
+        Assert.DoesNotContain(offered, e => e.Type is CanvasItemType.Secret or CanvasItemType.Command or CanvasItemType.Chat or CanvasItemType.Terminal or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.FolderShortcut);
 
         // What asks for the full window is closed again and said.
         rig.Full.IsOpen = false;

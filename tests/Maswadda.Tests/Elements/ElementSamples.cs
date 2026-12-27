@@ -106,6 +106,7 @@ public static class ElementSamples
         CanvasItemType.AgenticCode => """{"job":"Fix the login page"}""",
         CanvasItemType.Terminal => """{"shell":"Cmd"}""",
         CanvasItemType.Ssh => """{"host":"web.example.com","user":"deploy"}""",
+        CanvasItemType.TeamsChat => """{"chatId":"19:made-up@thread.v2","name":"Release team"}""",
         CanvasItemType.Calc => "price = 1200\nprice * 14%\ntotal",
         CanvasItemType.BulletList => "Buy a cable\n  USB-C, two metres\nCall the office\nاتصل بالمكتب",
         CanvasItemType.TaskList => "[x] Write the tests\n[ ] Review the change\n[ ] Update the notes",

@@ -13,7 +13,10 @@ One Microsoft Teams chat in a card: pick a chat, read it and go on chatting. A s
 - **Pick:** click the name at the top and search the one-to-one, group and meeting chats.
 - **Chat:** the latest messages, older ones on scrolling up, a box to reply; Enter sends as the signed-in user.
 - **Remembers:** the card saves which chat it shows, never the messages.
-- **New messages:** it asks Microsoft every few seconds while the card is visible, less often when not.
+- **New messages:** read when the pad opens, when the user comes back to the window or clicks into the message box, after sending,
+  and with the Refresh button. Not every few seconds, as first planned: Microsoft allows an app to look for changes in Teams by
+  itself [only once a day](https://learn.microsoft.com/en-us/graph/api/resources/teams-api-overview#polling-requirements) and may
+  block one that does more. Live messages need a server that Microsoft can reach.
 - **Private:** messages stay out of search, AI, shared pads and exports.
 - **First version:** text, links and emoji. Pictures and files are links that open Teams. No calls and no new chats.
 
@@ -22,7 +25,11 @@ Needs:
 - A work or school account. Microsoft does not offer these chat calls to personal accounts.
 - The Microsoft client ID of [SIGN-IN-REGISTRATION.md](SIGN-IN-REGISTRATION.md), with the Microsoft Graph delegated permissions
   `Chat.Read`, `ChatMessage.Send` and `User.Read`.
-- To check before building: whether Microsoft charges for these calls, their limits, and whether an administrator must agree.
+- No payment: Microsoft has [not charged for the Teams calls](https://learn.microsoft.com/en-us/graph/metered-api-list) since
+  25 August 2025.
+- No administrator by Microsoft's own rules for these permissions, but an organization can ask for its approval or block the
+  sign-in by code.
+- [Limits](https://learn.microsoft.com/en-us/graph/throttling-limits): one request a second for a chat, one message a second from a user.
 
 Tests use a pretend server only, never Microsoft's.
 

@@ -52,6 +52,7 @@ public static class OutsideText
         return result.ToString().Trim();
     }
 
-    private static bool IsHidden(char c) =>
+    /// <summary>A character that shows nothing, or forces a writing direction.</summary>
+    internal static bool IsHidden(char c) =>
         c is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\uFEFF' or '\u200B' || char.GetUnicodeCategory(c) == UnicodeCategory.OtherNotAssigned;
 }
