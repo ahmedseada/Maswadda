@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Maswadda.App.AppWindows;
 using Maswadda.App.AppWindows.Export;
+using Maswadda.App.Controls;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
@@ -9,6 +10,7 @@ using Maswadda.Domain.Enums;
 using Maswadda.Tests.AppWindows;
 using Maswadda.Tests.Elements;
 using Maswadda.Tests.TestDoubles;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -66,6 +68,77 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
         window.Close();
         await work;
         Assert.Equal([Path.Combine(place, "My Pad")], Directory.EnumerateFileSystemEntries(place));
+    });
+
+    /// <summary>A visible window waits for the drawing each time it changes its size.</summary>
+    [Fact]
+    public void TheDialog_OpensAtItsSize_AndWithASkeletonWhenTheReadingIsSlow() => Run(async rig =>
+    {
+        await rig.NewAsync(CanvasItemType.Secret, null, "Safe");
+        ExportPlan plan = await ActivatorUtilities.CreateInstance<AppExporter>(rig.AppServices).PlanAsync(AppTarget.Pad(rig.Pad.Id));
+
+        (ExportAsAppWindow window, ExportAsAppViewModel dialog, List<double> heights) = New(_ => Task.FromResult(plan));
+        await window.OpenAsync();
+        await Task.Delay(300);
+        Assert.True(window.IsVisible && dialog.IsReady);
+        Assert.Single(heights.Distinct());
+        double filled = window.ActualHeight;
+        Assert.Equal([true, false], Choices());
+        window.Close();
+
+        var reading = new TaskCompletionSource<ExportPlan>();
+        (window, dialog, heights) = New(_ => reading.Task);
+        await window.OpenAsync();
+        await Task.Delay(300);
+        Assert.True(window.IsVisible && dialog.IsLoading && Assert.Single(AppWindowRig.In<Skeleton>(window)).IsVisible);
+        Assert.Single(heights.Distinct());
+        TimeSpan filling = await UiPause.LongestAsync(async () =>
+        {
+            reading.SetResult(plan);
+            await AppWindowRig.UntilAsync(() => dialog.IsReady, "the plan");
+        });
+        output.WriteLine($"longest pause: filling after slow reading {filling.TotalMilliseconds:0} ms");
+        Assert.True(filling < UiPause.Allowed);
+        Assert.Equal(filled, window.ActualHeight, 1.0);
+        Assert.Equal([true, false], Choices());
+        window.Close();
+
+        // A closed dialog, whose buttons may still be there, does not change the choice of the next one.
+        for (int i = 0; i < 3; i++)
+        {
+            (window, dialog, _) = New(_ => Task.FromResult(plan));
+            await window.OpenAsync();
+            Assert.Equal([true, false], Choices());
+            dialog.IsComplete = i == 1;
+            Assert.Equal([i != 1, i == 1], Choices());
+            window.Close();
+        }
+
+        // Closed before it is shown: it does not come up.
+        foreach (int after in (int[])[0, 80])
+        {
+            (window, _, _) = New(async ct =>
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return plan;
+            });
+            Task opening = window.OpenAsync();
+            await Task.Delay(after);
+            window.Close();
+            await opening;
+            Assert.False(window.IsVisible);
+        }
+
+        bool?[] Choices() => [.. AppWindowRig.In<RadioButton>(window).Select(b => b.IsChecked)];
+
+        (ExportAsAppWindow, ExportAsAppViewModel, List<double>) New(Func<CancellationToken, Task<ExportPlan>> read)
+        {
+            var model = new ExportAsAppViewModel("Home", false, new ExportServices(read, (_, _, _, _) => Task.FromResult(string.Empty), rig.NewFolder("Place"), () => null, _ => { }, ex => Assert.Fail(ex.ToString())));
+            var made = new ExportAsAppWindow(model);
+            var seen = new List<double>();
+            made.SizeChanged += (_, e) => seen.Add(e.NewSize.Height);
+            return (made, model, seen);
+        }
     });
 
     [Fact]

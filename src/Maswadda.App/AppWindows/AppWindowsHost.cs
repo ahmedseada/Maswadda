@@ -198,14 +198,7 @@ public sealed class AppWindowsHost : IDisposable
         _exports[target] = window;
         window.Closed += (_, _) => _exports.Remove(target);
 
-        // In steps, so that the other windows go on in between.
-        await Dispatcher.Yield(DispatcherPriority.Background);
-        new WindowInteropHelper(window).EnsureHandle();
-        await Dispatcher.Yield(DispatcherPriority.Background);
-        if (_exports.ContainsKey(target))
-        {
-            window.Show();
-        }
+        await window.OpenAsync();
     }
 
     /// <summary>An exported app has no full window: what would be shown there is its own window.</summary>

@@ -208,7 +208,7 @@ public sealed class ExportAsAppViewModel : ObservableObject
 
     public ICommand ShowCommand { get; }
 
-    /// <summary>Fills the dialog, which is open already.</summary>
+    /// <summary>Fills the dialog, before it is shown when the reading is quick.</summary>
     public async Task LoadAsync()
     {
         try
