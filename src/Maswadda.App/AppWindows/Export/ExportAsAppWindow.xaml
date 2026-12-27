@@ -75,11 +75,12 @@
                         <TextBox Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" VerticalContentAlignment="Center" AutomationProperties.Name="Folder for the app"/>
                     </DockPanel>
 
-                    <RadioButton GroupName="Kind" IsChecked="{Binding IsSmall}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,0"
+                    <!-- No GroupName: before the window is shown, WPF puts such a group together with that of a closed dialog -->
+                    <RadioButton IsChecked="{Binding IsSmall}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,0"
                                  Visibility="{Binding OffersSmall, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock TextWrapping="Wrap"><Run Text="Small, "/><Run Text="{Binding SmallSize, Mode=OneWay}"/><Run Text=": needs the .NET 10 Desktop Runtime on that PC" Foreground="{DynamicResource TextSecondaryBrush}"/></TextBlock>
                     </RadioButton>
-                    <RadioButton GroupName="Kind" IsChecked="{Binding IsComplete}" IsEnabled="{Binding OffersComplete}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0">
+                    <RadioButton IsChecked="{Binding IsComplete}" IsEnabled="{Binding OffersComplete}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0">
                         <TextBlock TextWrapping="Wrap"><Run Text="Complete, "/><Run Text="{Binding CompleteSize, Mode=OneWay}"/><Run Text=": works on any PC with Windows 10 or 11" Foreground="{DynamicResource TextSecondaryBrush}"/></TextBlock>
                     </RadioButton>
                     <TextBlock Text="{Binding CompleteProblem}" Style="{StaticResource OptionalHint}" Margin="22,4,0,0"/>
