@@ -19,7 +19,7 @@ public static class PadEvents
     private static readonly HashSet<CanvasItemType> Private =
     [
         .. Enum.GetValues<CanvasItemType>().Where(PrivateCards.Has), CanvasItemType.Mail, CanvasItemType.Database, CanvasItemType.ApiRequest,
-        CanvasItemType.Environment, CanvasItemType.Contact, CanvasItemType.McpTool
+        CanvasItemType.Environment, CanvasItemType.Contact, CanvasItemType.McpTool, CanvasItemType.ExplainError
     ];
 
     /// <summary>The event of <paramref name="kind"/> in <paramref name="change"/>: its title and text, or null when it did not happen.</summary>

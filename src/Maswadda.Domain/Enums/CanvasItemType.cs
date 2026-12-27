@@ -109,5 +109,8 @@ public enum CanvasItemType
     Ruler = 74,
 
     /// <summary>Records an area of the screen as a GIF by a click. The card stores no recording: it is a temporary file until it is put on the pad.</summary>
-    ScreenGif = 76
+    ScreenGif = 76,
+
+    /// <summary>An error the user pasted, and what a model on this PC says about it: the likely cause and what to try.</summary>
+    ExplainError = 81
 }

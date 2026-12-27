@@ -10,6 +10,8 @@ namespace Maswadda.Application.CodeCheck;
 /// </summary>
 public sealed class CodeTaskChecker
 {
+    private const int SmallContext = 4096;
+
     private readonly ICodeCheckModelPort? _model;
 
     public CodeTaskChecker(ICodeCheckModelPort? model = null)
@@ -47,6 +49,27 @@ public sealed class CodeTaskChecker
         CodeModelReply value = reply.Value!;
         CheckerResult result = Interpret(packet, mode, value.Text, value.ModelName, tier);
         return AiResult<CheckerResult>.Ok(result with { ConfidenceNote = ConfidenceNote(prompt, result) });
+    }
+
+    /// <summary>
+    /// Explains an error from its text alone: the likely cause, then what to try. <paramref name="modelPath"/> is an installed
+    /// model, or null for the one from Settings. Without a model it fails with what is missing.
+    /// </summary>
+    public async Task<AiResult<CodeModelReply>> ExplainErrorAsync(string text, bool inArabic, string? modelPath = null, CancellationToken ct = default, IProgress<string>? preview = null)
+    {
+        const AiModelTier Tier = AiModelTier.Tiny;
+        AiModelReadiness readiness = CheckReadiness(Tier);
+        if (_model is null || (!readiness.CanRun && modelPath is null))
+        {
+            return AiResult<CodeModelReply>.Fail(string.Join(' ', new[] { Capitalize(readiness.Message), readiness.Fix }.Where(s => !string.IsNullOrEmpty(s))));
+        }
+
+        CheckerPrompt prompt = CheckerPromptBuilder.BuildErrorText(text, inArabic, readiness.CanRun ? readiness.ContextTokens : SmallContext);
+        AiResult<CodeModelReply> reply = await _model.GenerateAsync(
+            new CodeModelRequest(Tier, CodeModelPurpose.Analyze, prompt.SystemPrompt, prompt.UserPrompt, prompt.MaxTokens) { Preview = preview, ModelPath = modelPath },
+            ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        return reply.IsSuccess ? AiResult<CodeModelReply>.Ok(reply.Value! with { Text = CheckerOutputParser.Clean(reply.Value.Text) }) : reply;
     }
 
     /// <summary>Turns a model reply into a result. Everything in it comes from the reply.</summary>

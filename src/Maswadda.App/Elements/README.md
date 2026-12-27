@@ -406,6 +406,14 @@ as a temporary file until it is put on the pad), `ScreenRecorder` and `GifWriter
 `IScreenPicker` and `IScreenSource`; no test may read the real screen. The app sees scaled pixels, so code that needs real ones
 runs inside `RealPixels.Use()`, never across an `await`.
 
+## Explain Error
+
+- The Checker's service (`CodeTaskChecker.ExplainErrorAsync`, C2) does the work; the card stores the error, the answer, the
+  language and the model. The text can hold a password: never put it, or the message of an exception about it, into a log.
+- `PastedError.Command` takes the paste away from the box: a new error replaces the old one and is explained at once.
+- Files that the error names by their whole path on a drive with a letter become links. One is read only by a click, into a Code
+  card (`CodeFileCards`, shared with the Folder card), and the model never gets it. Network paths are not even looked for.
+
 ## Reactions
 
 Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu

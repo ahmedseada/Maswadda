@@ -79,6 +79,7 @@ public static partial class CardSpeechText
             CanvasItemType.Calc => Join(Label(ar ? "حاسبة" : "Calculation", card.Title), plain),
             CanvasItemType.ClipboardShelf => Label(ar ? "رف الحافظة" : "Clipboard shelf", card.Title),
             CanvasItemType.Command => Label(ar ? "أمر" : "Command", card.Title),
+            CanvasItemType.ExplainError => Join(Label(ar ? "خطأ" : "Error", card.Title), plain),
             CanvasItemType.Ruler => Join(Label(ar ? "مسطرة" : "Ruler", card.Title), plain),
             CanvasItemType.ScreenGif => Label(ar ? "تسجيل الشاشة" : "Screen to GIF", card.Title),
             CanvasItemType.Terminal => Label(ar ? "طرفية" : "Terminal", card.Title),

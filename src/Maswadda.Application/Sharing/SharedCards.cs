@@ -48,6 +48,7 @@ public static partial class SharedCards
         [CanvasItemType.ColorPalette] = "swatches id hex name contrastForegroundId contrastBackgroundId",
         [CanvasItemType.FlowShape] = "shape text",
         [CanvasItemType.DecisionMatrix] = "criteria options id name weight scores maxScore",
+        [CanvasItemType.ExplainError] = "errorText answer isStopped inArabic", // not the model: its path is of the owner's PC
         [CanvasItemType.Counter] = "mode value step resetValue target unit",
         [CanvasItemType.QrCode] = "content errorCorrection sizePx quietZone darkColor lightColor",
         [CanvasItemType.Contact] = "name role company phone email website notes",

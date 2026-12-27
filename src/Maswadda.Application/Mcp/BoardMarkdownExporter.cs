@@ -160,6 +160,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.ApiRequest => ApiRequestElementCore.Load(text).ToMarkdown(string.Empty).Trim(),
             CanvasItemType.Ruler => RulerElementCore.Load(text).ToPlainText(),
             CanvasItemType.ScreenGif => string.Empty,
+            CanvasItemType.ExplainError => ExplainErrorElementCore.Load(text).ToMarkdown(string.Empty).Trim(),
             CanvasItemType.Calc => MarkdownBlocks.Fence(text),
             CanvasItemType.McpTool => McpToolElementCore.Load(text).Request(), // its answer can be private
             CanvasItemType.Code when string.Equals(card.CodeLanguage, "markdown", StringComparison.OrdinalIgnoreCase) => text,

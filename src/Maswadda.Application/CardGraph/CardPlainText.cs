@@ -67,6 +67,8 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
                 return string.Empty;
             case CanvasItemType.Ruler:
                 return RulerElementCore.Load(content).ToPlainText();
+            case CanvasItemType.ExplainError:
+                return ExplainErrorElementCore.Load(content).ToPlainText();
             case CanvasItemType.Event:
                 return EventElementCore.Load(content).ToPlainText();
             case CanvasItemType.Hook:
