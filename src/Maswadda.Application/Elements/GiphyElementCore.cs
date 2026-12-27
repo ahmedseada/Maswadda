@@ -12,10 +12,11 @@ public sealed record GiphyElementData
 {
     public const string SourceGiphy = "giphy";
     public const string SourceCutout = "cutout";
+    public const string SourceScreen = "screen";
 
     public GiphyMediaKind Kind { get; init; }
 
-    /// <summary><see cref="SourceGiphy"/>, or <see cref="SourceCutout"/> for a sticker cut out of an image card.</summary>
+    /// <summary><see cref="SourceGiphy"/>, <see cref="SourceCutout"/> for a sticker cut out of an image card, or <see cref="SourceScreen"/> for a recording of the screen.</summary>
     public string Source { get; init; } = SourceGiphy;
 
     public string? GiphyId { get; init; }
@@ -47,6 +48,8 @@ public sealed record GiphyElementData
     public DateTimeOffset? InsertedAt { get; init; }
 
     public bool IsFromGiphy => string.Equals(Source, SourceGiphy, StringComparison.OrdinalIgnoreCase);
+
+    public bool IsFromScreen => string.Equals(Source, SourceScreen, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>UI-free core of the GIF / Sticker / Video sticker elements.</summary>
@@ -80,7 +83,7 @@ public sealed class GiphyElementCore : IElementCore
 
     public string Save() => ElementJson.Serialize(Data);
 
-    public string KindLabel => Data.IsFromGiphy ? GiphyMediaKinds.DisplayName(Data.Kind) : "Sticker";
+    public string KindLabel => Data.IsFromGiphy || Data.IsFromScreen ? GiphyMediaKinds.DisplayName(Data.Kind) : "Sticker";
 
     /// <summary>Attribution line shown on cards and in copies ("via GIPHY", or nothing for own stickers).</summary>
     public string? Attribution
@@ -122,7 +125,7 @@ public sealed class GiphyElementCore : IElementCore
 
         if (!Data.IsFromGiphy)
         {
-            sb.Append('*').Append(KindLabel).Append(" cut out of an image*");
+            sb.Append('*').Append(KindLabel).Append(Data.IsFromScreen ? " recorded from the screen*" : " cut out of an image*");
             return sb.ToString();
         }
 

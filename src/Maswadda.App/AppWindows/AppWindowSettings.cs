@@ -23,6 +23,9 @@ public sealed record AppWindowSettings
 
     public bool IsOnTop { get; init; }
 
+    /// <summary>1 is solid; less shows what is behind the window.</summary>
+    public double Opacity { get; init; } = 1;
+
     public bool ForgetsPlace { get; init; }
 
     public bool HasToolbar { get; init; }

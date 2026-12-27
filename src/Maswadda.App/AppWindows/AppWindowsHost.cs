@@ -73,7 +73,7 @@ public sealed class AppWindowsHost : IDisposable
             _follower = new AppWindowFollower(watch, _workspace, _items, app.GetRequiredService<IConnectionRepository>(), _bus, FollowedBoards, PadIsGoneAsync, _logger);
         }
 
-        _actions = new OpenAsAppActions(target => OpenAsync(target), ExportAsync, ex => Report("Open as App", ex));
+        _actions = new OpenAsAppActions(target => OpenAsync(target), ExportAsync, target => PinAsync(target), ex => Report("Open as App", ex));
         main.Board.CardActionProviders.Add(_actions);
         main.ExportPadAsApp = pad => _ = GuardAsync("Export as App", () => ExportAsync(AppTarget.Pad(pad)));
         main.OpenPadAsApp = pad => _ = OpenAsync(AppTarget.Pad(pad));
@@ -139,6 +139,23 @@ public sealed class AppWindowsHost : IDisposable
             await Task.WhenAny(opening);
             _opening.Remove(target);
         }
+    }
+
+    /// <summary>Opens the window of a card and keeps it over all windows. Its menu ends that; closing it leaves the card as it is.</summary>
+    public async Task<bool> PinAsync(AppTarget target)
+    {
+        if (_windows.All(w => w.ViewModel.Target != target) && await Task.Run(() => Settings.OfAsync(target)) is { IsOnTop: false } settings)
+        {
+            await Task.Run(() => Settings.SaveAsync(target, settings with { IsOnTop = true })); // so that it is on top from the start
+        }
+
+        if (!await OpenAsync(target))
+        {
+            return false;
+        }
+
+        await (_windows.FirstOrDefault(w => w.ViewModel.Target == target)?.ViewModel.PinAsync() ?? Task.CompletedTask);
+        return true;
     }
 
     /// <summary>Opens the dialog that makes a program of its own out of a card or pad.</summary>

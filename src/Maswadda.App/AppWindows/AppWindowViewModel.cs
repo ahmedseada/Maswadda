@@ -26,6 +26,8 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
         "card.fold", "card.connect", "card.frameless", "card.front", "card.back", "card.minimal", "card.duplicate"
     };
 
+    private const double LeastOpacity = 0.3;
+
     private readonly AppWindowServices _services;
     private readonly AppWindowsHost _host;
     private readonly INotificationCenter _notifications;
@@ -159,6 +161,9 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
 
     public bool IsOnTop => _settings.IsOnTop;
 
+    /// <summary>From <see cref="LeastOpacity"/>, so that a window can always be found, to 1 for a solid one.</summary>
+    public double Opacity => _settings.Opacity is >= LeastOpacity and < 1 ? _settings.Opacity : 1;
+
     public bool RemembersPlace => !_settings.ForgetsPlace;
 
     public AppWindowPlace? Place => RemembersPlace ? _settings.Place : null;
@@ -201,6 +206,7 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
         ]),
         SidebarAction.Separator,
         new SidebarAction("Always on Top", Do("Always on Top", () => ChangeAsync(s => s with { IsOnTop = !s.IsOnTop })), IsChecked: IsOnTop),
+        new SidebarAction("See-through", Children: [.. ((double[])[1, 0.85, 0.7, 0.5, LeastOpacity]).Select(SeeThrough)]),
         new SidebarAction("Remember Size and Place", Do("Remember Size and Place", () => ChangeAsync(s => s with { ForgetsPlace = !s.ForgetsPlace, Place = null })), IsChecked: RemembersPlace),
         .. IsPad
             ? (SidebarAction[])[new SidebarAction("Insert Toolbar", Do("Insert Toolbar", () => ChangeAsync(s => s with { HasToolbar = !s.HasToolbar })), IsChecked: HasToolbar)]
@@ -253,6 +259,8 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
 
     internal void ComeBack() => Notice = null;
 
+    internal Task PinAsync() => IsOnTop ? Task.CompletedTask : ChangeAsync(s => s with { IsOnTop = true });
+
     internal Task RememberPlaceAsync(AppWindowPlace place) => RemembersPlace ? ChangeAsync(s => s with { Place = place }) : Task.CompletedTask;
 
     /// <summary>Esc: closes what is open over the content, or ends the typing.</summary>
@@ -303,6 +311,10 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
             Board.SelectItem(card, additive: false);
         }
     }
+
+    private SidebarAction SeeThrough(double opacity) => new(
+        opacity == 1 ? "Off" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(1 - opacity) * 100:0} %"),
+        Do("See-through", () => ChangeAsync(s => s with { Opacity = opacity })), IsChecked: Opacity == opacity);
 
     private SidebarAction ExportAction() => IsCard && Card is { } card && ExportRules.WhyNot(card.ItemType) is { } why
         ? new SidebarAction($"Export as App: not for this card, {why}", IsEnabled: false)
@@ -403,6 +415,7 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
     {
         _settings = change(_settings);
         OnPropertyChanged(nameof(IsOnTop));
+        OnPropertyChanged(nameof(Opacity));
         OnPropertyChanged(nameof(HasToolbar));
         NotifyName();
         await _host.Settings.SaveAsync(Target, _settings);

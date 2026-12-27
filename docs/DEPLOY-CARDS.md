@@ -16,6 +16,8 @@ of its own, with its own taskbar button, name and icon.
 - **Starts.** A shortcut holds `--app card:<id>` or `--app pad:<id>` and nothing else. A Maswadda that runs already takes the
   wish over a named pipe that only the same Windows user reaches (`AppWindowPipe`); otherwise Maswadda starts with only that
   window. "Start with Windows" is a shortcut in the Startup folder. Nothing runs because a window opens.
+- **Pin on Top** in a card's menu opens the same window over all others; "Always on Top" and "See-through" in the window's menu
+  change it, and are remembered for the card. Closing the window leaves the card as it is.
 - **Not offered** on a pad that somebody else shares: a guest's window keeps its own limits.
 
 | File in `src/Maswadda.App/AppWindows` | What it does |

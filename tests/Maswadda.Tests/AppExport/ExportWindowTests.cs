@@ -101,7 +101,7 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
         AppWindowViewModel window = Assert.Single(host.Windows).ViewModel;
         await HiddenDesktop.SettleAsync();
         string[] menu = [.. window.Menu().Where(m => !m.IsSeparator).Select(m => m.Label)];
-        Assert.Equal(["Name…", "Icon", "Always on Top", "Remember Size and Place", "Close"], menu);
+        Assert.Equal(["Name…", "Icon", "Always on Top", "See-through", "Remember Size and Place", "Close"], menu);
         Assert.DoesNotContain(window.Card!.GetActions(window.Board.CreateActionContext()), a => a.Id is "card.delete" or "card.duplicate" || a.Id.StartsWith("deploy", StringComparison.Ordinal));
 
         Assert.True(await host.OpenAsync(AppTarget.Pad(rig.Pad.Id)));

@@ -51,7 +51,7 @@ public static partial class SharedCards
         [CanvasItemType.Counter] = "mode value step resetValue target unit",
         [CanvasItemType.QrCode] = "content errorCorrection sizePx quietZone darkColor lightColor",
         [CanvasItemType.Contact] = "name role company phone email website notes",
-        [CanvasItemType.Gif] = "kind title width height",
+        [CanvasItemType.Gif] = "kind source title width height",
         [CanvasItemType.Sticker] = "kind title width height"
     }.ToFrozenDictionary(p => p.Key, p => p.Value.Split(' ').ToFrozenSet(StringComparer.OrdinalIgnoreCase));
 
@@ -75,7 +75,9 @@ public static partial class SharedCards
         [CanvasItemType.AgenticCode] = "Agentic code",
         [CanvasItemType.Calendar] = "Calendar",
         [CanvasItemType.Agenda] = "Agenda",
-        [CanvasItemType.VideoSticker] = "Video sticker"
+        [CanvasItemType.VideoSticker] = "Video sticker",
+        [CanvasItemType.Ruler] = "Ruler",
+        [CanvasItemType.ScreenGif] = "Screen to GIF"
     }.ToFrozenDictionary();
 
     /// <summary>Cards of which not even the title goes: it can name a secret or another pad.</summary>

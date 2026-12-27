@@ -158,6 +158,8 @@ public static class BoardMarkdownExporter
             CanvasItemType.Project => Elements.ProjectElementCore.Load(text).ToPlainText(),
             CanvasItemType.Database => MarkdownBlocks.Fence(DatabaseElementCore.Load(card.TextContent).ToPlainText(), "sql"),
             CanvasItemType.ApiRequest => ApiRequestElementCore.Load(text).ToMarkdown(string.Empty).Trim(),
+            CanvasItemType.Ruler => RulerElementCore.Load(text).ToPlainText(),
+            CanvasItemType.ScreenGif => string.Empty,
             CanvasItemType.Calc => MarkdownBlocks.Fence(text),
             CanvasItemType.McpTool => McpToolElementCore.Load(text).Request(), // its answer can be private
             CanvasItemType.Code when string.Equals(card.CodeLanguage, "markdown", StringComparison.OrdinalIgnoreCase) => text,

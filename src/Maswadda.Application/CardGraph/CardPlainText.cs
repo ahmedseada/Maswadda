@@ -63,7 +63,10 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.Command:
             case CanvasItemType.AgenticCode:
             case CanvasItemType.Terminal:
+            case CanvasItemType.ScreenGif:
                 return string.Empty;
+            case CanvasItemType.Ruler:
+                return RulerElementCore.Load(content).ToPlainText();
             case CanvasItemType.Event:
                 return EventElementCore.Load(content).ToPlainText();
             case CanvasItemType.Hook:

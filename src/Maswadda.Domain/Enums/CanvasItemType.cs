@@ -103,5 +103,11 @@ public enum CanvasItemType
     Project = 70,
 
     /// <summary>The built-in terminal in a card. It stores only which shell and folder; a shell starts only by a click.</summary>
-    Terminal = 71
+    Terminal = 71,
+
+    /// <summary>The last distance the user measured on the screen, in real pixels.</summary>
+    Ruler = 74,
+
+    /// <summary>Records an area of the screen as a GIF by a click. The card stores no recording: it is a temporary file until it is put on the pad.</summary>
+    ScreenGif = 76
 }

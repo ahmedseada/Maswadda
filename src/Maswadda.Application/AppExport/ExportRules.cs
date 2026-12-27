@@ -36,7 +36,9 @@ public static class ExportRules
         [CanvasItemType.Database] = "it needs your database",
         [CanvasItemType.ClipboardShelf] = "it holds what you copied",
         [CanvasItemType.FolderShortcut] = "it opens a folder of this PC",
-        [CanvasItemType.AppShortcut] = "it opens an app of this PC"
+        [CanvasItemType.AppShortcut] = "it opens an app of this PC",
+        [CanvasItemType.Ruler] = "it measures the screen of this PC",
+        [CanvasItemType.ScreenGif] = "it records the screen of this PC"
     }.ToFrozenDictionary();
 
     public static bool Goes(CanvasItemType type) =>
