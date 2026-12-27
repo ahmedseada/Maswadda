@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
@@ -25,7 +26,7 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
     /// Accepts any certificate, so it can connect to this computer only. It is a client of its own because connections are
     /// reused: one that was accepted here must never serve a request that asks for a valid certificate.
     /// </summary>
-    private readonly HttpClient _localHttp = Create(onlyThisComputer: true);
+    private readonly HttpClient _localHttp = Create(onlyThisComputer: true, acceptsAnyCertificate: true);
 
     static HttpApiRequestPort()
     {
@@ -90,8 +91,10 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
         _localHttp.Dispose();
     }
 
-    private static HttpClient Create(bool onlyThisComputer)
+    internal static HttpClient Create(bool onlyThisComputer, bool acceptsAnyCertificate = false)
     {
+        // A certificate that nobody checked must never be trusted outside this computer.
+        ArgumentOutOfRangeException.ThrowIfEqual(acceptsAnyCertificate && !onlyThisComputer, true);
         var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
@@ -106,7 +109,10 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
         {
             handler.UseProxy = false;
             handler.ConnectCallback = ConnectToThisComputerAsync;
-            handler.SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true };
+            if (acceptsAnyCertificate)
+            {
+                handler.SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true };
+            }
         }
 
         return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
@@ -118,7 +124,10 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
-            await socket.ConnectAsync(context.DnsEndPoint, ct).ConfigureAwait(false);
+            // Windows does not know names like shop.localhost; they always mean this computer.
+            DnsEndPoint to = context.DnsEndPoint;
+            bool isLocalName = to.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || to.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
+            await socket.ConnectAsync(isLocalName ? new IPEndPoint(ListeningAddress(to.Port), to.Port) : to, ct).ConfigureAwait(false);
             if (socket.RemoteEndPoint is not IPEndPoint end || !IPAddress.IsLoopback(end.Address.IsIPv4MappedToIPv6 ? end.Address.MapToIPv4() : end.Address))
             {
                 throw new IOException("Not this computer.");
@@ -133,7 +142,25 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
         }
     }
 
-    private static HttpRequestMessage Message(ApiCall call, string method, Uri address, string? body, bool isSameServer)
+    /// <summary>
+    /// Where a server of this computer listens. Windows tries ::1 first and gives up on it only after two seconds, which every new
+    /// connection to a server on 127.0.0.1 alone would wait, and a load test would measure.
+    /// </summary>
+    private static IPAddress ListeningAddress(int port)
+    {
+        try
+        {
+            return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port && (l.Address.Equals(IPAddress.IPv6Any) || l.Address.Equals(IPAddress.IPv6Loopback)))
+                ? IPAddress.IPv6Loopback
+                : IPAddress.Loopback;
+        }
+        catch (NetworkInformationException)
+        {
+            return IPAddress.Loopback;
+        }
+    }
+
+    internal static HttpRequestMessage Message(ApiCall call, string method, Uri address, string? body, bool isSameServer)
     {
         var request = new HttpRequestMessage(new HttpMethod(method), address);
         if (body is not null)
@@ -162,7 +189,7 @@ public sealed class HttpApiRequestPort : IApiRequestPort, IDisposable
         return request;
     }
 
-    private static Uri? Redirect(HttpResponseMessage response, Uri address)
+    internal static Uri? Redirect(HttpResponseMessage response, Uri address)
     {
         if (response.StatusCode is not (HttpStatusCode.Moved or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
             || response.Headers.Location is not { } location)

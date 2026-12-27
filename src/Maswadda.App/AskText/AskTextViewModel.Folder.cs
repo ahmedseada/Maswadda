@@ -26,14 +26,5 @@ public sealed partial class AskTextViewModel
             : AiResult<AskedText>.Fail(read.Message ?? "The folder could not be read.");
     }
 
-    private void OpenFile(string path, int? line)
-    {
-        if (!ValidationEditorLauncher.IsVsCodeAvailable && FileTypeClassifier.RunsWhenOpened(path))
-        {
-            _ = _shell.RevealInExplorerAsync(path);
-            return;
-        }
-
-        _ = ValidationEditorLauncher.OpenAsync(path, line, preferVsCode: true, _shell, _notifications);
-    }
+    private void OpenFile(string path, int? line) => _ = ValidationEditorLauncher.OpenLineAsync(path, line, _shell, _notifications);
 }

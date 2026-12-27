@@ -50,25 +50,6 @@ One server in a card: click Connect and use it in a real terminal.
 
 Needs: nothing to register. A real server to try it with at the end; tests use a pretend one.
 
-## Load Test
-
-Added 27 December 2026.
-
-One card that measures a web address or a command, with a switch for three ways:
-
-- **Load:** a fixed number of requests, some at the same time. Shows how many failed, the typical and the slowest time.
-- **Stress:** more and more at the same time until it slows down or fails. Shows where that happens.
-- **Benchmark:** runs the same thing several times and compares it with the last saved run, or two things with each other.
-
-It starts only on a click, always has a limit and a Stop button, and first allows only addresses on this computer. Any other
-address asks each time, because such a test can take a server down. It can use the request of an API Request card.
-
-## TODO Finder
-
-Added 27 December 2026.
-
-Every `TODO`, `FIXME` and `HACK` of a folder with its file and line, in groups by file. A click opens the line; one can become a
-task. It leaves out `bin`, `obj`, `node_modules` and what `.gitignore` names, reads in the background, and changes no file.
 
 ## Test Server
 

@@ -5,6 +5,7 @@ using System.Windows.Input;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ports;
+using Maswadda.Application.Services;
 using Maswadda.Application.Validation;
 using Microsoft.Win32;
 
@@ -88,6 +89,12 @@ public static class ValidationEditorLauncher
         string absolute = new Uri(Path.GetFullPath(path)).AbsolutePath; // /C:/x/y%20z.cs
         return "vscode://file" + absolute + (line is > 0 ? $":{line}" : string.Empty);
     }
+
+    /// <summary>Opens a line found in the user's files. A file that Windows would run instead of showing is only pointed at in Explorer.</summary>
+    public static Task OpenLineAsync(string path, int? line, IShellLauncherPort? shell, INotificationCenter notifications) =>
+        shell is null ? Task.CompletedTask
+        : !IsVsCodeAvailable && FileTypeClassifier.RunsWhenOpened(path) ? shell.RevealInExplorerAsync(path)
+        : OpenAsync(path, line, preferVsCode: true, shell, notifications);
 
     public static async Task<bool> OpenAsync(string path, int? line, bool preferVsCode, IShellLauncherPort shell, INotificationCenter notifications)
     {

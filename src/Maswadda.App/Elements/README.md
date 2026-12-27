@@ -422,6 +422,15 @@ as a temporary file until it is put on the pad), `ScreenRecorder` and `GifWriter
 `IScreenPicker` and `IScreenSource`; no test may read the real screen. The app sees scaled pixels, so code that needs real ones
 runs inside `RealPixels.Use()`, never across an `await`.
 
+## TODO Finder and Load Test
+
+- **TODO Finder** keeps its folder and words, never what it found. `TodoScanner` (Application) lets git say what `.gitignore`
+  names, also in a folder without a repository, and reads only on a click or for a newly chosen folder.
+- **Load Test** keeps numbers only. `LoadPlan` holds all limits, `LoadRun` measures off the window's thread, and the card asks it
+  for its state four times a second. `LoadTargets` (Infrastructure) builds the request or command with the code and permissions of
+  the API Request and Command cards. Another computer is asked about each time; do not add a way to allow one for good.
+- `LoadComparison` calls two runs different only when a rank test (5 %) says so and the difference is at least 2 %.
+
 ## Reactions
 
 Every card can carry emoji reactions: the `card.react` action (quick picks 😂 👍 ❤️ 🔥 🎉 ✅ ❓ 👀, a "More…" submenu
