@@ -7,8 +7,11 @@ using Maswadda.App.Actions;
 using Maswadda.App.AskPads;
 using Maswadda.App.ViewModels;
 using Maswadda.App.ViewModels.Ai;
+using Maswadda.Application.Ai;
 using Maswadda.Application.Documents;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Models;
+using Maswadda.Application.PadAgent;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Domain.Entities;
@@ -61,6 +64,8 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     private readonly ISettingsService? _settings;
     private ChatElementCore? _chat;
     private BoardViewModel? _board;
+    private readonly ChatModelChoiceViewModel _chatModel;
+    private readonly ChatModelChoiceViewModel _agentModel;
     private bool _isAnswering;
     private IReadOnlyList<ChatCardChip> _cards = [];
     private ChatAgentRun? _agent;
@@ -72,8 +77,12 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     {
         _answers = GetAppService<ChatCardAnswers>();
         _settings = GetAppService<ISettingsService>();
-        ModelChoice = new ChatModelChoiceViewModel(GetAppService<ChatModelListing>());
-        ModelChoice.PropertyChanged += OnModelChosen;
+        var models = GetAppService<ChatModelListing>();
+        _chatModel = new ChatModelChoiceViewModel(models);
+        _agentModel = new ChatModelChoiceViewModel(models, remark: FunctionModelTrials.Of, remarkSource: FunctionModelTrials.Conditions, feature: AiFeatureId.PadAgent, nameSettings: NameAgentDefault);
+        (_agentModel.Options[0].Label, _agentModel.Options[0].Detail) = ("Same as chat", "The model of the pad agent in Settings → AI & Models, or the model of this chat when none is chosen there.");
+        _chatModel.PropertyChanged += OnModelChosen;
+        _agentModel.PropertyChanged += OnModelChosen;
         PropertyChanged += OnSelfChanged;
         SendCommand = new RelayCommand(Send, onError: OnError);
         StopCommand = new RelayCommand(() => _answers?.Stop(Id), onError: OnError);
@@ -85,7 +94,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         AcceptCommand = new RelayCommand(() => Agent?.Answer(true), onError: OnError);
         AcceptAllCommand = new RelayCommand(() => Agent?.Answer(true, all: true), onError: OnError);
         SkipCommand = new RelayCommand(() => Agent?.Answer(false), onError: OnError);
-        ToggleAgentCommand = new RelayCommand(() => ChangeMentions(c => c.SetUseAgent(!UseAgent)), () => !IsAnswering, OnError);
+        ToggleAgentCommand = new RelayCommand(ToggleAgent, () => !IsAnswering, OnError);
         TogglePadCommand = new RelayCommand(() => ChangeMentions(c => c.SetUsePad(!UsePad)), onError: OnError);
         Message = new ChatMessageBox(SendCommand, () => _board?.Items.Where(IsOffered) ?? [], c => Chat.Data.Mentions.Contains(c.Id), c => ChangeMentions(m => m.Mention(c.Id)));
         Message.PropertyChanged += OnMessageChanged;
@@ -137,7 +146,8 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     /// <summary>True when the oldest messages were left out to keep the card small.</summary>
     public bool IsCut => Chat.Data.Dropped;
 
-    public ChatModelChoiceViewModel ModelChoice { get; }
+    /// <summary>The model of what the next message is for: the agent has its own.</summary>
+    public ChatModelChoiceViewModel ModelChoice => UseAgent ? _agentModel : _chatModel;
 
     /// <summary>The message box, with its list of cards.</summary>
     public ChatMessageBox Message { get; }
@@ -194,7 +204,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     /// <summary>What the agent does and how well, with the measured scores (docs/MASWADDA-AI-FEATURES.md, R5).</summary>
     public static string AgentNote =>
         "The agent can change the cards of this pad. It shows you every change first, and Ctrl+Z on the pad takes back what you accepted. Everything stays on this computer.\n\n"
-        + "Look at each change before you accept it: models make mistakes, and small ones make more. In our test of 40 requests, Qwen3-8B did 32 to 33 right and Qwen3-1.7B 25 to 27.";
+        + "Look at each change before you accept it: models make mistakes, and small ones make more. In our test of 40 requests, Qwen3-8B did 32 to 34 right, Maswadda Functions 1.7B 29 and Qwen3-1.7B 25 to 27.";
 
     /// <summary>A guest of a shared pad has no agent.</summary>
     public bool CanUseAgent => _board is { IsGuestPad: false };
@@ -294,7 +304,8 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
                 Turns.Add(new ChatTurnViewModel(turn));
             }
 
-            ModelChoice.Keep(Chat.Data.ModelPath);
+            _chatModel.Keep(Chat.Data.ModelPath);
+            _agentModel.Keep(Chat.Data.AgentModelPath);
         }
         else if (Clears.Find(c => (c.Before == TextContent && c.After == _chat.Save()) || (c.After == TextContent && c.Before == _chat.Save())) is { } clear)
         {
@@ -466,7 +477,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
             Chat.History(),
             question,
             _settings?.Current.EnableThinkingReasoningCards ?? false,
-            Chat.Data.ModelPath);
+            AgentPath);
         ChatAgentRun agent = _answers!.NewAgent(_board!, Id, _numbers ??= new AgentNumbers());
         Agent = agent;
         Follow(question, asked => _answers.Start(Id, asked, request, agent));
@@ -637,6 +648,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(UsePad));
         OnPropertyChanged(nameof(CanUseAgent));
         OnPropertyChanged(nameof(UseAgent));
+        OnPropertyChanged(nameof(ModelChoice));
         OnPropertyChanged(nameof(Start));
         OnPropertyChanged(nameof(Placeholder));
         OnPropertyChanged(nameof(ShowsPadChoice));
@@ -666,12 +678,49 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     private void OnModelChosen(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ChatModelChoiceViewModel.SelectedPath) && ModelChoice.SelectedPath != Chat.Data.ModelPath)
+        if (e.PropertyName != nameof(ChatModelChoiceViewModel.SelectedPath) || sender is not ChatModelChoiceViewModel choice
+            || choice.SelectedPath == (choice == _agentModel ? Chat.Data.AgentModelPath : Chat.Data.ModelPath))
         {
-            Chat.SetModel(ModelChoice.SelectedPath);
-            Save();
+            return;
+        }
+
+        if (choice == _agentModel)
+        {
+            Chat.SetAgentModel(choice.SelectedPath);
+        }
+        else
+        {
+            Chat.SetModel(choice.SelectedPath);
+        }
+
+        Save();
+        if (choice.SelectedPath is not null || choice == _chatModel)
+        {
+            _ = choice.UnloadOthersAsync(GetAppService<IModelLeaseManagerPort>(), OnError);
+        }
+    }
+
+    // The switch may choose another model, so it frees the one before, as a choice in the list does.
+    private void ToggleAgent()
+    {
+        ChangeMentions(c => c.SetUseAgent(!UseAgent));
+        _ = ListModelsAsync(withFits: false);
+        if (HasAgentDefault || AgentPath != Chat.Data.ModelPath)
+        {
             _ = ModelChoice.UnloadOthersAsync(GetAppService<IModelLeaseManagerPort>(), OnError);
         }
+    }
+
+    /// <summary>The model a request to the agent names; null for the one from Settings.</summary>
+    private string? AgentPath => Chat.Data.AgentModelPath ?? (HasAgentDefault ? null : Chat.Data.ModelPath);
+
+    // Settings gives the pad agent a model of its own.
+    private bool HasAgentDefault => _settings is not null && ModelSlotBindings.TryGetPath(_settings.Current, ModelSlotBindings.PadAgent) is not null;
+
+    private string NameAgentDefault(string? settingsModel)
+    {
+        string? name = HasAgentDefault || Chat.Data.ModelPath is null ? settingsModel : _chatModel.Selected.Name ?? ModelNames.Of(Chat.Data.ModelPath);
+        return name is null ? "Same as chat (none can run)" : HasAgentDefault ? $"From Settings: {name}" : $"Same as chat: {name}";
     }
 
     private void OnMessageChanged(object? sender, PropertyChangedEventArgs e)

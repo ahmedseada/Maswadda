@@ -245,7 +245,7 @@ public sealed class IdrakModelLocator : IDisposable
 
     /// <summary>
     /// The model for <paramref name="slot"/>: the one the user chose while it is installed, whatever its size, else the first
-    /// in the list (smallest first); for <see cref="AiModelSlot.CodeHelp"/> the chat model comes before the first in the list. Whether and how it runs here is Idrak's decision when it loads.
+    /// in the list (smallest first); for a slot that follows the chats (<see cref="ModelRoles.FollowsChat"/>) the chat model comes before the first in the list. Whether and how it runs here is Idrak's decision when it loads.
     /// </summary>
     public SlotResolution Resolve(AiModelSlot slot)
     {
@@ -263,7 +263,7 @@ public sealed class IdrakModelLocator : IDisposable
     {
         string? bound = ModelSlotBindings.TryGetPath(_settingsService.Current, slot.ToString());
         return (bound is null ? null : candidates.FirstOrDefault(m => ModelSlotBindings.SamePath(m.Path, bound)))
-            ?? (slot == AiModelSlot.CodeHelp ? FindChatModel() : null)
+            ?? (ModelRoles.FollowsChat(slot) ? FindChatModel() : null)
             ?? candidates.FirstOrDefault();
     }
 
@@ -516,19 +516,10 @@ public sealed class IdrakModelLocator : IDisposable
         }
     }
 
-    // Hugging Face cache layout <owner>/<name>/<revision>: shown as owner/name; otherwise the folder name.
-    private static string DeriveName(string folder)
-    {
-        string leaf = Path.GetFileName(folder);
-        bool revision = leaf.Length is >= 7 and <= 40 && leaf.All(Uri.IsHexDigit);
-        DirectoryInfo? parent = Directory.GetParent(folder);
-        if (revision && parent?.Parent is { } owner)
-        {
-            return $"{owner.Name}/{parent.Name}";
-        }
+    // Hugging Face cache layout <owner>/<name>/<revision>: shown as owner/name; otherwise as ModelNames says.
+    private static string DeriveName(string folder) =>
+        ModelNames.IsRevision(Path.GetFileName(folder)) && Directory.GetParent(folder) is { Parent: { } owner } parent ? $"{owner.Name}/{parent.Name}" : ModelNames.Of(folder);
 
-        return leaf;
-    }
 
     private static long SafeLength(string file)
     {

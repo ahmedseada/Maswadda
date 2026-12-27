@@ -9,10 +9,13 @@ public static class ModelRoles
     public static bool Serves(IdrakModelRole role, AiModelSlot slot) =>
         slot == AiModelSlot.CodeHelp ? role is IdrakModelRole.Chat or IdrakModelRole.Coding : RoleFor(slot) == role;
 
+    /// <summary>Whether <paramref name="slot"/> uses the chat model until the user chooses one for it.</summary>
+    public static bool FollowsChat(AiModelSlot slot) => slot is AiModelSlot.CodeHelp or AiModelSlot.PadAgent;
+
     /// <summary>The one role a slot is served by; null for <see cref="AiModelSlot.CodeHelp"/>, which has two (<see cref="Serves"/>).</summary>
     public static IdrakModelRole? RoleFor(AiModelSlot slot) => slot switch
     {
-        AiModelSlot.Chat => IdrakModelRole.Chat,
+        AiModelSlot.Chat or AiModelSlot.PadAgent => IdrakModelRole.Chat,
         AiModelSlot.Coder => IdrakModelRole.Coding,
         AiModelSlot.Embedding => IdrakModelRole.Embedding,
         AiModelSlot.Speech => IdrakModelRole.SpeechWhisper,

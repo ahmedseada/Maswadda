@@ -94,7 +94,7 @@ public sealed class NoOpAiServices :
     public Task<AiResult<IReadOnlyList<string>>> ListLocalModelsAsync(CancellationToken ct = default) =>
         NotConfiguredAsync<IReadOnlyList<string>>();
 
-    public Task<AiResult<string>> FetchModelAsync(string modelIdOrRepo, CancellationToken ct = default) =>
+    public Task<AiResult<string>> FetchModelAsync(string modelIdOrRepo, CancellationToken ct = default, IProgress<ModelDownloadProgress>? progress = null) =>
         NotConfiguredAsync<string>();
 
     public Task<AiResult<string>> TranslateAsync(

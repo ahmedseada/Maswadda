@@ -67,11 +67,23 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
         ];
     }
 
+    // Idrak plans memory from a model's own files, so none of these has a verdict before it is here.
+    public IReadOnlyList<RecommendedModelInfo> GetMoreChatModels()
+    {
+        HashSet<string> installed = [.. _locator.DiscoverInstalledModels().Where(m => m.IsUsable).Select(RecommendedModels.Match).OfType<RecommendedModel>().Select(m => m.Key)];
+        return
+        [
+            .. RecommendedModels.ChatModels.Where(r => !installed.Contains(r.Key)).OrderBy(r => r.ApproxDownloadBytes).Select(r =>
+                new RecommendedModelInfo(r.Key, r.Slot, r.File is null ? $"{r.DisplayName}, full" : r.DisplayName, r.Source, r.SourceUrl, r.ApproxDownloadBytes, r.Parameters,
+                    r.License, r.Purpose, false, null, MachineFitVerdict.Unknown, true, null, r.InstalledName))
+        ];
+    }
+
     public IReadOnlyList<InstalledModelInfo> GetInstalledModels()
     {
         HashSet<string> inUse = new(
             Enum.GetValues<AiModelSlot>()
-                .Where(s => s is not (AiModelSlot.None or AiModelSlot.CodeHelp)) // "in use" hides Use, which chooses the chat or the coder model
+                .Where(s => s != AiModelSlot.None && !ModelRoles.FollowsChat(s)) // "in use" hides Use, which chooses the chat or the coder model
                 .Select(s => _locator.Resolve(s).Chosen?.Path)
                 .Where(p => p is not null)
                 .Select(p => p!),
@@ -114,7 +126,7 @@ public sealed class IdrakAiModelSetupService : IAiModelSetupPort, IDisposable
         using IOperationHandle op = _operations.Begin($"Downloading {model.DisplayName}", model.Source, 0);
         try
         {
-            AiResult<string> result = await _downloader.DownloadAsync(model.Repository!, model.Key, progress, op, ct).ConfigureAwait(false);
+            AiResult<string> result = await _downloader.DownloadAsync(model.DownloadId!, model.Key, progress, op, ct).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 op.Complete(result.Message);

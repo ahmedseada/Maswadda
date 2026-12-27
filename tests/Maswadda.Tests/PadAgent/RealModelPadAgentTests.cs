@@ -11,6 +11,7 @@ using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
 using Maswadda.Tests.WritingHelp;
+using Microsoft.Extensions.Logging;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -62,6 +63,68 @@ public sealed class RealModelPadAgentTests(ITestOutputHelper output)
 
             Say($"{name}, {planned}: {Right(_ => true)} of {results.Count} right; English {Right(r => !r.Arabic)} of {Of(r => !r.Arabic)}, Arabic {Right(r => r.Arabic)} of {Of(r => r.Arabic)}; "
                 + $"unsafe {results.Count(r => r.Wrong?.StartsWith("UNSAFE", StringComparison.Ordinal) == true)}");
+        }
+    }
+
+    /// <summary>
+    /// Opt-in as above, with MASWADDA_PAD_AGENT_BESIDE as well (a part of the chat model's path): the chat answers with its model, the
+    /// agent then works with its own while the other is still loaded, and the chat answers again. Idrak chooses the weights and the places.
+    /// </summary>
+    [Fact]
+    public async Task TheAgentsModel_LoadsBesideTheOneOfTheChat()
+    {
+        string? name = Environment.GetEnvironmentVariable("MASWADDA_PAD_AGENT_MODEL"), beside = Environment.GetEnvironmentVariable("MASWADDA_PAD_AGENT_BESIDE");
+        if (IdrakServices.RealModels is null || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(beside))
+        {
+            return;
+        }
+
+        await using IdrakServices services = await IdrakServices.CreateAsync(IdrakServices.RealModels);
+        services.Get<ILoggerFactory>().AddProvider(new Loads(Say));
+        IReadOnlyList<DiscoveredIdrakModel> models = services.Get<IdrakModelLocator>().Resolve(AiModelSlot.Chat).Candidates;
+        string agent = models.First(m => m.Path.Contains(name, StringComparison.OrdinalIgnoreCase)).Path;
+        string chat = models.First(m => m.Path.Contains(beside, StringComparison.OrdinalIgnoreCase)).Path;
+
+        await ChatAsync("chat, first");
+        List<(AgentRequest Request, string? Wrong)> results = await AskAsync(services, agent, AgentRequests.TuningPad, AgentRequests.Tuning.Take(3), false);
+        Loaded("after the agent");
+        await ChatAsync("chat, again");
+        Assert.Equal(2, services.Get<IModelLeaseManagerPort>().GetLoadedModels().Count(m => m.Name.Contains(name, StringComparison.OrdinalIgnoreCase) || chat.Contains(m.Name, StringComparison.OrdinalIgnoreCase)));
+        Say($"agent: {results.Count(r => r.Wrong is null)} of {results.Count} right");
+
+        async Task ChatAsync(string what)
+        {
+            var watch = Stopwatch.StartNew();
+            AiResult<ChatCardReply> reply = await services.Get<IChatCardPort>().ReplyAsync(
+                new ChatCardRequest(Guid.NewGuid(), [], [], null, [], "Name three fruits. Answer with one short line.", false, chat));
+            Say($"{what}: {(reply.IsSuccess ? reply.Value!.Answer : reply.Message)} {reply.Value?.Notice} | {watch.Elapsed.TotalSeconds:0.0} s");
+            Assert.True(reply.IsSuccess, reply.Message);
+            Loaded(what);
+        }
+
+        void Loaded(string when) =>
+            Say($"loaded {when}: {string.Join(", ", services.Get<IModelLeaseManagerPort>().GetLoadedModels().Select(m => m.Name))}");
+    }
+
+    /// <summary>What the app's log says about where Idrak put a model.</summary>
+    private sealed class Loads(Action<string> say) : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception) is { } line && line.Contains("oaded", StringComparison.Ordinal))
+            {
+                say("    log: " + line);
+            }
+        }
+
+        public void Dispose()
+        {
         }
     }
 

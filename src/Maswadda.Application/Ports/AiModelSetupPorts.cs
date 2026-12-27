@@ -78,6 +78,7 @@ public sealed record MachineProfileInfo(
     IReadOnlyList<DetectedComputeDevice>? Devices = null);
 
 /// <summary>A curated model Maswadda recommends for one slot.</summary>
+/// <param name="InstalledName">What the installed model is called in the lists.</param>
 public sealed record RecommendedModelInfo(
     string Key,
     AiModelSlot Slot,
@@ -92,7 +93,8 @@ public sealed record RecommendedModelInfo(
     string? InstalledPath,
     MachineFitVerdict Fit,
     bool CanDownload,
-    string? DownloadNote);
+    string? DownloadNote,
+    string? InstalledName = null);
 
 /// <summary>A model found on disk.</summary>
 public sealed record InstalledModelInfo(
@@ -123,6 +125,9 @@ public interface IAiModelSetupPort
     IReadOnlyList<AiFeatureReadiness> GetFeatureReadiness();
     IReadOnlyList<RecommendedModelInfo> GetRecommendedModels();
     IReadOnlyList<InstalledModelInfo> GetInstalledModels();
+
+    /// <summary>The chat models that can be downloaded and are not here yet, from tiny to very large. All of them know tools.</summary>
+    IReadOnlyList<RecommendedModelInfo> GetMoreChatModels() => [];
 
     /// <summary>Downloads one recommended model (only on the user's click).</summary>
     Task<AiResult<string>> DownloadAsync(string key, IProgress<ModelDownloadProgress>? progress = null, CancellationToken ct = default);

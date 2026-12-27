@@ -90,5 +90,5 @@ public interface IMcpToolHubPort
 public interface IIdrakModelCatalogPort
 {
     Task<AiResult<IReadOnlyList<string>>> ListLocalModelsAsync(CancellationToken ct = default);
-    Task<AiResult<string>> FetchModelAsync(string modelIdOrRepo, CancellationToken ct = default);
+    Task<AiResult<string>> FetchModelAsync(string modelIdOrRepo, CancellationToken ct = default, IProgress<ModelDownloadProgress>? progress = null);
 }

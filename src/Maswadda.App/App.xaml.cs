@@ -360,7 +360,10 @@ public partial class App : System.Windows.Application
 
         // Per-pad AI persona (L3.26) and Ask Maswadda, the natural-language mode of Quick Open (S-D2)
         services.AddSingleton<IBoardCommandSurface, BoardCommandSurface>();
-        services.AddSingleton<ChatModelListing>();
+        services.AddSingleton(sp => new ChatModelDownloads(
+            sp.GetRequiredService<IAiModelSetupPort>(), sp.GetRequiredService<IIdrakModelCatalogPort>(), sp.GetService<INotificationCenter>()));
+        services.AddSingleton(sp => new ChatModelListing(
+            sp.GetRequiredService<Maswadda.Application.Arena.IModelRunner>(), sp.GetService<IAiFeatureReadinessPort>(), downloads: sp.GetRequiredService<ChatModelDownloads>()));
         services.AddSingleton<AskMaswaddaViewModel>();
         services.AddSingleton<AiPersonaViewModel>();
         // Quick Open's card search: keyword matching plus E1's search by meaning when it can run (HybridCardSearchProvider).

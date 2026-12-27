@@ -407,13 +407,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     private static string DeviceSignature(AppSettings s) =>
         $"{s.PreferredIdrakDevice}|{s.TextModelDevice}|{s.VisionModelDevice}|{s.SpeechModelDevice}|{s.EmbeddingModelDevice}";
 
-    private static string DisplayName(string fullPath)
-    {
-        string trimmed = fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string leaf = Path.GetFileName(trimmed);
-        bool revision = leaf.Length is >= 7 and <= 40 && leaf.All(Uri.IsHexDigit);
-        return revision && Directory.GetParent(trimmed) is { } parent ? parent.Name : leaf;
-    }
+    private static string DisplayName(string fullPath) => ModelNames.Of(fullPath);
 
     public void Dispose()
     {

@@ -8,16 +8,19 @@ namespace Maswadda.App.ViewModels.Ai;
 /// The installed chat models as every choice of a model gets them. Each reading runs on a worker thread, and choices that ask
 /// while one runs share it: a pad with many chats reads once.
 /// </summary>
-public sealed class ChatModelListing(IModelRunner models, IAiFeatureReadinessPort? readiness = null, bool hasCoders = false)
+public sealed class ChatModelListing(IModelRunner models, IAiFeatureReadinessPort? readiness = null, bool hasCoders = false, ChatModelDownloads? downloads = null)
 {
     private readonly Lock _gate = new();
     private Task<AiResult<IReadOnlyList<ArenaModelInfo>>>? _names;
     private Task<AiResult<IReadOnlyList<ArenaModelInfo>>>? _fits;
-    private Task<string?>? _settings;
+    private readonly Dictionary<AiFeatureId, Task<string?>> _settings = [];
     private ChatModelListing? _withCoders;
 
     /// <summary>The same with the models made for code, for the features that write code.</summary>
     public ChatModelListing WithCoders => hasCoders ? this : _withCoders ??= new ChatModelListing(models, readiness, hasCoders: true);
+
+    /// <summary>More models to get; null where the choice is only among the installed ones.</summary>
+    public ChatModelDownloads? Downloads => downloads;
 
     /// <summary>What is installed, without a word on how it fits this machine.</summary>
     public Task<AiResult<IReadOnlyList<ArenaModelInfo>>> NamesAsync() => Share(ref _names, () => ReadAsync(kind => models.ListInstalledAsync(kind)));
@@ -28,9 +31,15 @@ public sealed class ChatModelListing(IModelRunner models, IAiFeatureReadinessPor
     /// <summary>True when <see cref="SettingsModelAsync"/> can tell.</summary>
     public bool KnowsSettings => readiness is not null;
 
-    /// <summary>The name of the chat model Settings uses now, or null when none can run.</summary>
-    public Task<string?> SettingsModelAsync() =>
-        Share(ref _settings, () => Task.FromResult(readiness?.Check(AiFeatureId.ChatCard) is { CanRun: true } ready ? ready.ModelName : null));
+    /// <summary>The name of the model Settings gives <paramref name="feature"/> now, or null when none can run.</summary>
+    public Task<string?> SettingsModelAsync(AiFeatureId feature)
+    {
+        lock (_gate)
+        {
+            Task<string?>? running = _settings.GetValueOrDefault(feature);
+            return _settings[feature] = Share(ref running, () => Task.FromResult(readiness?.Check(feature) is { CanRun: true } ready ? ready.ModelName : null));
+        }
+    }
 
     private async Task<AiResult<IReadOnlyList<ArenaModelInfo>>> ReadAsync(Func<ArenaTaskKind, Task<AiResult<IReadOnlyList<ArenaModelInfo>>>> read)
     {

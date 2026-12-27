@@ -63,7 +63,10 @@ public enum AiModelSlot
     SpeechSynthesis = 7,
 
     /// <summary>The features that write or explain code: any chat or coder model, the chat model until the user chooses.</summary>
-    CodeHelp = 8
+    CodeHelp = 8,
+
+    /// <summary>The pad agent: any chat model, the one of the chats until the user chooses.</summary>
+    PadAgent = 9
 }
 
 /// <summary>The settings switch a feature obeys besides <see cref="AppSettings.EnableAiFeatures"/>.</summary>
@@ -124,7 +127,7 @@ public static class AiFeatureCatalog
         new(AiFeatureId.AskPads, "Ask my pads", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers a question from the cards on all pads and names them."),
         new(AiFeatureId.PadChat, "Chat beside the pad", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Talks with you about the selected cards."),
         new(AiFeatureId.ChatCard, "Chat card", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Talks with you about the cards of its pad, and names the cards it used."),
-        new(AiFeatureId.PadAgent, "Pad agent", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Changes the cards of its pad when you ask in a Chat card with the agent on. It asks before every change."),
+        new(AiFeatureId.PadAgent, "Pad agent", AiModelSlot.PadAgent, AiFeatureToggle.None, true, null, "Changes the cards of its pad when you ask in a Chat card with the agent on. It asks before every change."),
         new(AiFeatureId.PdfText, "Text of a PDF", AiModelSlot.None, AiFeatureToggle.None, true, null, "Reads the text of a PDF card, page by page. Pages that are pictures also need the Image OCR model."),
         new(AiFeatureId.AskPdf, "Ask a PDF", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers a question about a PDF card, with the pages the answer comes from."),
         new(AiFeatureId.AskPage, "Ask a web page", AiModelSlot.Chat, AiFeatureToggle.None, true, null, "Answers a question about the page of a link card, from the page's text."),
@@ -177,7 +180,7 @@ public static class AiFeatureCatalog
     /// <summary>What a slot's model is called in messages ("tiny chat").</summary>
     public static string SlotPurpose(AiModelSlot slot) => slot switch
     {
-        AiModelSlot.Chat => "chat",
+        AiModelSlot.Chat or AiModelSlot.PadAgent => "chat",
         AiModelSlot.Coder => "fill-in-the-middle coder",
         AiModelSlot.CodeHelp => "chat or coder",
         AiModelSlot.Embedding => "text embedding",
