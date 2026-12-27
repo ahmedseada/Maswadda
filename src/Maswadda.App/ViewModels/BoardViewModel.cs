@@ -1101,7 +1101,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         if (enterEditMode)
         {
             vm.IsEditing = vm.CanEditText;
-            if (textContent == definition.InitialContent)
+            if (textContent == definition.InitialContent || (definition.LoadCore(textContent) is not null && !vm.HasContent)) // also empty in another mode
             {
                 vm.StartTyping();
             }

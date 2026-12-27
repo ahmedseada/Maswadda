@@ -411,6 +411,16 @@ nothing is asked until `Retry-After`. A message is sent once; without an answer 
 the user sends it again. The card stores `ChatId` and `Name`; drafts and messages on their way are in `TeamsOutboxes`, in memory.
 `TeamsText` turns HTML into text and links: never show a message as HTML or load a picture of it.
 
+## Assumptions and Steps
+
+Two lists on one base (`TextRows/`): `TextRowsCore<TData, TRow>` holds the rows (a text and an optional second line) and
+`TextRowsElementViewModel` the keys, paste, drag and undo. A new card of short texts starts from these two.
+
+- The row keys in `ElementBehaviors.Rows.cs` ask `IRowKeys`, which the list cards have too. Do not write a second set of keys.
+- **Steps** is one type with a mode in its data. Element search offers Process and Stepper apart (`SearchedAs`); the current step is kept
+  in both modes.
+- `StepFlow` draws lines of boxes, a few at a time and only those in sight. A row is put in sight with `RowToShow`.
+
 ## Request Chain
 
 Steps are API Request cards (by ID, read when it runs) or requests of its own. `RequestChainRunner` (Application) does the work

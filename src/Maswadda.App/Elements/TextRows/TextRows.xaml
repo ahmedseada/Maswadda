@@ -1,0 +1,103 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors">
+
+    <!-- What the cards of plain rows (Assumptions, Steps) share; the rest is the style of the List element's rows. -->
+
+    <Style x:Key="TextRowContainerStyle" TargetType="DockPanel">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="elements:ListRowActions.IsEnabled" Value="True"/>
+        <Setter Property="behaviors:DragReorder.DropCommand" Value="{Binding (elements:ElementChrome.Owner).MoveRowCommand, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Buttons of a row: there while the row has the mouse or the keyboard. -->
+    <Style x:Key="TextRowButtonStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Padding" Value="4,0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Opacity" Value="0"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DockPanel}}" Value="True">
+                <Setter Property="Opacity" Value="0.8"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=DockPanel}}" Value="True">
+                <Setter Property="Opacity" Value="0.8"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="TextRowRemoveButtonStyle" TargetType="Button" BasedOn="{StaticResource TextRowButtonStyle}">
+        <Setter Property="Content" Value="×"/>
+        <Setter Property="ToolTip" Value="Remove"/>
+        <Setter Property="AutomationProperties.Name" Value="Remove row"/>
+        <Setter Property="Command" Value="{Binding (elements:ElementChrome.Owner).RemoveRowCommand, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <Style x:Key="TextRowNoteButtonStyle" TargetType="Button" BasedOn="{StaticResource TextRowButtonStyle}">
+        <Setter Property="Content" Value="＋"/>
+        <Setter Property="FontSize" Value="9.5"/>
+        <Setter Property="ToolTip" Value="{Binding (elements:ElementChrome.Owner).NoteHint, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="AutomationProperties.Name" Value="Add a second line"/>
+        <Setter Property="Command" Value="{Binding (elements:ElementChrome.Owner).AddNoteCommand, RelativeSource={RelativeSource Self}}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Notes.Count}" Value="1">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="TextRowEditorStyle" TargetType="TextBox" BasedOn="{StaticResource ListRowEditorStyle}">
+        <Setter Property="elements:ListRowActions.IsEnabled" Value="True"/>
+        <Setter Property="ToolTip" Value="Enter: new row · Backspace on empty: remove · Alt+↑/↓: move"/>
+    </Style>
+
+    <!-- The second line of a row. Its box is only made when there is one, or when it was asked for. -->
+    <!-- Collapsed while a row has no second line: hundreds of rows then draw nothing for it. -->
+    <Style x:Key="TextRowNotesStyle" TargetType="ItemsControl">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Notes.Count}" Value="0">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </Style.Triggers>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="ItemsSource" Value="{Binding Notes}"/>
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate DataType="{x:Type elements:RowNoteViewModel}">
+                    <DockPanel Opacity="0.78">
+                        <TextBlock Text="{Binding (elements:ElementChrome.Owner).NoteLabel, RelativeSource={RelativeSource Self}}" FontSize="{Binding (elements:ElementChrome.Owner).CaptionFontSize, RelativeSource={RelativeSource Self}}"
+                                   FontStyle="Italic">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Margin" Value="5,2,0,0"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Grid>
+                            <TextBox x:Name="Note" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextRowEditorStyle}"
+                                 FontSize="{Binding (elements:ElementChrome.Owner).CaptionFontSize, RelativeSource={RelativeSource Self}}" FontWeight="Normal"
+                                 behaviors:VoiceDictation.ShowMic="False" ToolTip="{x:Null}"
+                                 AutomationProperties.Name="{Binding (elements:ElementChrome.Owner).NoteHint, RelativeSource={RelativeSource Self}}"/>
+                            <TextBlock Text="{Binding (elements:ElementChrome.Owner).NoteHint, RelativeSource={RelativeSource Self}}" Tag="{Binding ElementName=Note}" Style="{StaticResource ElementHintStyle}"/>
+                        </Grid>
+                    </DockPanel>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- "+ Add" under the rows. -->
+    <Style x:Key="TextRowAddButtonStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Content" Value="{Binding RowNoun}"/>
+        <Setter Property="ContentStringFormat" Value="+ Add {0}"/>
+        <Setter Property="Command" Value="{Binding AddRowCommand}"/>
+        <Setter Property="ToolTip" Value="Add one at the end (or press Enter in a row)"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+    </Style>
+</ResourceDictionary>

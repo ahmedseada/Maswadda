@@ -1,0 +1,114 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/TextRows/TextRows.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Slider/menu icon: a question in a circle. -->
+    <Geometry x:Key="IconElementAssumptions">M 8,1.8 A 6.2,6.2 0 1 1 7.9,1.8 M 6,6.4 A 2,2 0 1 1 8,8.4 L 8,9.4 M 8,11.4 L 8,11.7</Geometry>
+
+    <!-- The sign of a state; a click takes the next state. -->
+    <Style x:Key="AssumptionStateButtonStyle" TargetType="Button">
+        <Setter Property="DockPanel.Dock" Value="Left"/>
+        <Setter Property="Content" Value="{Binding StateGlyph}"/>
+        <Setter Property="ToolTip" Value="{Binding StateToolTip}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding State}"/>
+        <Setter Property="Command" Value="{Binding (elements:ElementChrome.Owner).NextStateCommand, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Width" Value="20"/>
+        <Setter Property="Height" Value="20"/>
+        <Setter Property="Margin" Value="0,1,5,0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Circle" CornerRadius="10" BorderThickness="1.2" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Circle" Property="BorderThickness" Value="2"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Circle" Property="BorderThickness" Value="2"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding State}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Wrong">
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <DataTemplate x:Key="AssumptionRowTemplate" DataType="{x:Type elements:AssumptionRowViewModel}">
+        <DockPanel Style="{StaticResource TextRowContainerStyle}" Margin="0,0,0,3">
+            <Button DockPanel.Dock="Right" Style="{StaticResource TextRowRemoveButtonStyle}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource TextRowNoteButtonStyle}"/>
+            <elements:RowGrip Style="{StaticResource ListRowGripStyle}" VerticalAlignment="Top" Height="20"/>
+            <Button Style="{StaticResource AssumptionStateButtonStyle}"/>
+            <StackPanel>
+                <Grid>
+                    <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Assumption">
+                        <TextBox.Style>
+                            <Style TargetType="TextBox" BasedOn="{StaticResource TextRowEditorStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="Wrong">
+                                        <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBox.Style>
+                    </TextBox>
+                    <TextBlock Text="{Binding (elements:ElementChrome.Owner).RowHint, RelativeSource={RelativeSource Self}}" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                </Grid>
+                <ItemsControl Style="{StaticResource TextRowNotesStyle}"/>
+            </StackPanel>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Body: the count, the rows (only those in sight are drawn), "+ Add". -->
+    <DataTemplate DataType="{x:Type elements:AssumptionsElementViewModel}">
+        <DockPanel FlowDirection="{Binding Direction}">
+            <TextBlock x:Name="Summary" DockPanel.Dock="Top" Text="{Binding Summary}" Style="{StaticResource ElementMutedTextStyle}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis"
+                       HorizontalAlignment="Left" Margin="2,0,0,5"/>
+            <Button DockPanel.Dock="Bottom" Style="{StaticResource TextRowAddButtonStyle}" Margin="0,4,0,0"/>
+            <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource AssumptionRowTemplate}" Focusable="False" elements:ElementBehaviors.ShownItem="{Binding RowToShow}"
+                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.ScrollUnit="Pixel">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+            </ItemsControl>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Summary}" Value="">
+                <Setter TargetName="Summary" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

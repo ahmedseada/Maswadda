@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Maswadda.Application.Elements;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.Application.Voice;
@@ -218,6 +219,8 @@ public static partial class CardStructure
             CanvasItemType.Table => Table(card.Text) is { } grid
                 ? string.Join('\n', (grid.Header is null ? grid.Rows : grid.Rows.Prepend(grid.Header)).Select(r => string.Join(" | ", r)))
                 : string.Empty,
+            CanvasItemType.Assumptions => AssumptionsElementCore.Load(card.Text).ToPlainText(),
+            CanvasItemType.Steps => StepsElementCore.Load(card.Text).ToPlainText(),
             CanvasItemType.Markdown => StripMarkdown(card.Text),
             CanvasItemType.Code when IsMarkdownLanguage(card.CodeLanguage) => StripMarkdown(card.Text),
             CanvasItemType.Text or CanvasItemType.Callout or CanvasItemType.Code => card.Text?.Trim() ?? string.Empty,

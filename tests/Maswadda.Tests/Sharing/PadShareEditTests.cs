@@ -264,7 +264,7 @@ public sealed class PadShareEditTests
             }
         }
 
-        Assert.Equal(27, open);
+        Assert.Equal(29, open);
         Assert.DoesNotContain(Hidden, owner.Transport.AllText, StringComparison.Ordinal);
 
         static int Count(string? text) => (text ?? string.Empty).Split(Hidden).Length;

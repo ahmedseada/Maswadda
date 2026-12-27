@@ -130,5 +130,11 @@ public enum CanvasItemType
     ExplainError = 81,
 
     /// <summary>Several requests in a row, sent by a click. It stores the requests and which parts of an answer go on, never a kept value, a token or an answer.</summary>
-    RequestChain = 80
+    RequestChain = 80,
+
+    /// <summary>Sentences that are taken as true, each open, true or wrong, with what happens if it is wrong.</summary>
+    Assumptions = 82,
+
+    /// <summary>Steps in order, shown as connected boxes or as a stepper with the step somebody is at.</summary>
+    Steps = 83
 }
