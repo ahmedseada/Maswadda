@@ -211,6 +211,7 @@ public sealed partial class MainViewModel
         Add("pad.newFolder", "New folder", CreateFolderCommand, "Pads", "Group pads in a sidebar folder");
         Add("pad.foldAll", "Fold every card on this pad", Board.FoldAllCommand, "Pads");
         Add("pad.unfoldAll", "Unfold every card on this pad", Board.UnfoldAllCommand, "Pads");
+        Add("pad.clear", "Clear this pad…", Board.ClearPadCommand, "Pads", "Removes every card after a question; Undo brings them back");
         Add("pad.connect", "Connect two cards (mind-map line)", Board.ToggleConnectModeCommand, "Pads", "Click the first card, then the second; Esc cancels");
         Add("pad.studySheet", "Export a study sheet (PNG)", ExportStudySheetCommand, "Pads", "A printable sheet of the pad's titles and text");
         Add("pad.slides", "Slides from this pad…", SlidesCommand, "Pads", "A short slide show of the pad or the selected cards, to change and show full screen (Idrak)");

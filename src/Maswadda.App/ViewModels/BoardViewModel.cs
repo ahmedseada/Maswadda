@@ -1904,7 +1904,13 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             }
         }
 
-        using IOperationHandle op = _operations.Begin("Deleting cards", $"{selected.Count} selected item(s)");
+        await DeleteCardsAsync(selected, selected.Count == 1 ? $"Delete “{selected[0].Title}”" : $"Delete {selected.Count} cards");
+    }
+
+    /// <summary>Takes the cards and their lines off the pad as one undo step.</summary>
+    private async Task DeleteCardsAsync(IReadOnlyList<CanvasItemViewModel> selected, string deleteLabel)
+    {
+        using IOperationHandle op = _operations.Begin("Deleting cards", $"{selected.Count} item(s)");
         HashSet<Guid> deletedIds = selected.Select(s => s.Id).ToHashSet();
         if (_preview.CurrentItem is not null && deletedIds.Contains(_preview.CurrentItem.Id))
         {
@@ -1912,7 +1918,6 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         // Deleting through the shared rewriter keeps vault files until the undo step expires (Ctrl+Z brings cards back intact).
-        string deleteLabel = selected.Count == 1 ? $"Delete “{selected[0].Title}”" : $"Delete {selected.Count} cards";
         if (_cardGraph is not null)
         {
             await CommitGraphEditAsync(new CardGraphEdit(deleteLabel, [], deletedIds.ToList(), [], []), syncView: false);

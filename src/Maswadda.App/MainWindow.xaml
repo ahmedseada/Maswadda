@@ -1068,9 +1068,31 @@
                                 Visibility="{Binding Settings.IsOpen, Converter={StaticResource InverseBoolToVisibility}}"
                                 IsEnabled="{Binding Board.HasActiveBoard}">
                             <DockPanel LastChildFill="True">
-                                <!-- Right: zoom -, 100 %, +, Fit (shared icon-button styles) -->
+                                <!-- Right: undo, redo, clear the pad, then zoom -, 100 %, +, Fit (shared icon-button styles) -->
                                 <Border DockPanel.Dock="Right" Style="{StaticResource ToolbarGroupBorderStyle}" Margin="0">
                                     <StackPanel Orientation="Horizontal">
+                                        <Button Command="{Binding Board.UndoCommand}"
+                                                Style="{StaticResource IconButton}"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="Undo"
+                                                ToolTip="{Binding Board.UndoToolTip}">
+                                            <Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconUndo}"/>
+                                        </Button>
+                                        <Button Command="{Binding Board.RedoCommand}"
+                                                Style="{StaticResource IconButton}"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="Redo"
+                                                ToolTip="{Binding Board.RedoToolTip}">
+                                            <Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconRedo}"/>
+                                        </Button>
+                                        <Button Command="{Binding Board.ClearPadCommand}"
+                                                Style="{StaticResource IconButton}"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="Clear pad"
+                                                ToolTip="Clear pad: removes every card, after a question. Undo brings them back">
+                                            <Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconTrash}"/>
+                                        </Button>
+                                        <Border Width="1" Margin="4,5" Background="{DynamicResource BorderSubtleBrush}"/>
                                         <Button Command="{Binding Board.ZoomOutCommand}"
                                                 Style="{StaticResource IconButton}"
                                                 AutomationProperties.Name="Zoom out"
