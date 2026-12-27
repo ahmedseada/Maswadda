@@ -96,8 +96,8 @@ Test a deployed app on IIS or nginx inside the card: no desktop, no extra window
 - **Isolation:** each run starts in a Windows AppContainer, the closed box that Store apps run in. Inside it the server and the app
   see only their own copy: not the user's files, no internet, no other computer. A job object limits memory and ends every process
   on Stop. The card offers this only if the trial shows that it works; it never says "isolated" when it is not.
-- **Second way,** if IIS Express does not run in that box: a Windows user of its own with few rights. It needs the administrator
-  once, and such a user can often still read other drives, so it is weaker.
+- **No second way:** the owner decided on 27 December 2026 that a server which does not run in that box is left out. If neither
+  does, the card is not built.
 - **Linux, later and optional:** nginx on a throwaway CentOS Stream or Alpine in WSL, for people whose server is Linux.
 - **Always:** the app runs from a copy, with its own temporary folder, settings and port, only reachable from this PC, with a limit
   on memory; everything it started ends with it. Several cards can run side by side.
@@ -110,7 +110,7 @@ Test a deployed app on IIS or nginx inside the card: no desktop, no extra window
   each time and never saved. An expired certificate or one for the wrong name can be tried on purpose.
 - **Secrets:** warns when the folder holds settings with passwords or keys. An app that finds its real database there would use it.
 
-To check before building, with a small trial: do IIS Express, its ASP.NET Core module and nginx start in an AppContainer; can the PC
+The first step, once the owner says start, is a small trial: do IIS Express, its ASP.NET Core module and nginx start in an AppContainer; can the PC
 open their address, because Windows closes such boxes also for connections from the same PC; are the user's files and the internet
 really closed; starting time and memory; HTTPS; whether the developer certificate of .NET 10 covers names that end in
 `.dev.localhost`.
