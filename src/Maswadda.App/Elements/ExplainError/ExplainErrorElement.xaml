@@ -29,7 +29,7 @@
                 <RowDefinition x:Name="AnswerRow" Height="0"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Border x:Name="ErrorFrame" CornerRadius="6" Padding="2">
+            <Border x:Name="ErrorFrame" Style="{StaticResource ElementInsetPanelStyle}" BorderThickness="0" CornerRadius="6" Padding="2">
                 <Grid>
                     <TextBox x:Name="ErrorBox"
                              elements:ElementBehaviors.TypeHereFirst="True"
@@ -79,7 +79,9 @@
                 <Setter TargetName="ErrorRow" Property="Height" Value="Auto"/>
                 <Setter TargetName="ErrorRow" Property="MaxHeight" Value="84"/>
                 <Setter TargetName="AnswerRow" Property="Height" Value="*"/>
-                <Setter TargetName="ErrorFrame" Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ShowsAnswerPart}" Value="False">
+                <Setter TargetName="ErrorFrame" Property="Background" Value="Transparent"/>
             </DataTrigger>
             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=elements:ElementChrome}}" Value="True">
                 <Setter TargetName="Model" Property="Opacity" Value="1"/>
