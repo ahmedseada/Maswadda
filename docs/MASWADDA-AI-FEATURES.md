@@ -8,7 +8,7 @@ Name a feature by its ID, for example "build S2". An ID is never used again for 
 
 ## Totals
 
-Maswadda has **77 AI features**: 75 done and 2 partly done. **32 more** are worth building, and 14 were tried or removed.
+Maswadda has **77 AI features**: 75 done and 2 partly done. **33 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -20,9 +20,9 @@ Maswadda has **77 AI features**: 75 done and 2 partly done. **32 more** are wort
 | Organizing | 10 | 0 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 6 | 0 | 3 | 4 |
-| Models and settings | 6 | 0 | 3 | 1 |
+| Models and settings | 6 | 0 | 4 | 1 |
 | Connections | 3 | 1 | 3 | 1 |
-| **All** | 75 | 2 | 32 | 41 |
+| **All** | 75 | 2 | 33 | 41 |
 
 Of the 77 features, 41 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
@@ -45,7 +45,7 @@ Of the 77 features, 41 have a recorded run with a real model. For the other 36 t
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 18 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 19 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 4 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -62,7 +62,7 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 
 **On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
 
-C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. They are done since that day. W18: the owner agreed on 27 December 2026 that it is built, and it is done since that day.
+C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. They are done since that day. W18: the owner agreed on 27 December 2026 that it is built, and it is done since that day. M11: the owner agreed on 27 December 2026 that it is built, for the Chat card and for the chat with the pad.
 
 ## Feature tree
 
@@ -185,6 +185,7 @@ Maswadda AI
 │   ├── [x] M6 See if the selection fits the model  [No model | done | ☑]
 │   ├── [ ] M8 Faster answers from big models  [Medium | work S | Useful]
 │   ├── [ ] M9 Run a model bigger than the GPU  [Huge | work M | Good to have]
+│   ├── [ ] M11 Model settings in the chat  [Medium | work L | Must have]
 │   └── [ ] M10 Learn my writing style  [Small | work L | Good to have]
 └── Connections
     ├── [x] N1 Maswadda as tools for Claude Code  [No model | done | ☑]
@@ -325,6 +326,7 @@ Maswadda AI
 - [x] **M6 See if the selection fits the model** ☑ Counts the selected cards with the chat model's own tokenizer. Without one it says that the count is not available.
 - [ ] **M8 Faster answers from big models** (Useful · Medium model · work S) The small Qwen drafts and the 8B checks: the same answer, sooner.
 - [ ] **M9 Run a model bigger than the GPU** (Good to have · Huge model · work M) Loads a 30B model partly in main memory for a task you leave running.
+- [ ] **M11 Model settings in the chat** (Must have · Medium model · work L) In the Chat card and the chat with the pad: choose the format of the model's weights, see before loading whether it fits, make a smaller copy, and set the context length and how it answers.
 - [ ] **M10 Learn my writing style** (Good to have · Small model · work L) Trains a small add-on from notes you choose, so rewrites sound like you. All on your PC.
 
 ### Connections
@@ -560,6 +562,7 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 |---|---|---|---|---|---|---|---|
 | M8 | Settings › AI & Models | `SpeculativeDecoding`, `GenerationOptions.Draft` | Medium | Should fit, not measured | S | Now | Not measured, and both must fit in 8 GB |
 | M9 | Settings › AI & Models | `ExpertPlacements`, `WeightPlacements` | Huge | No | M | Now | Needs a lot of main memory and is slow. Not tested |
+| M11 | The model picker of the Chat card and of the chat with the pad | `PretrainedOptions`, `WeightMixes`, `PretrainedModel.ConvertGguf`, `AutoWeights`, `WeightPlacements`, `GenerationOptions` | Medium | Should fit, not measured | L | Now | Any chat model. Only GGUF models keep a converted copy. A smaller format answers worse |
 | M10 | Settings › AI & Models | `FineTuner` | Small | Should fit, not measured | L | Now | Needs a few hundred good examples; a style, not knowledge |
 
 ### Connections
