@@ -129,7 +129,7 @@ public sealed partial class DropDownTests
             foreach (Match tag in BoxTag().Matches(File.ReadAllText(file)))
             {
                 // Its own sizes and paddings stay; what needs the rest of the screen goes.
-                string xaml = AttachedOrBound().Replace(tag.Value, string.Empty).Replace("DropDownOpened=\"OnOpened\"", string.Empty, StringComparison.Ordinal).TrimEnd('>', '/') + "/>";
+                string xaml = Handler().Replace(AttachedOrBound().Replace(tag.Value, string.Empty), string.Empty).TrimEnd('>', '/') + "/>";
                 xaml = xaml.Replace("<ComboBox", "<ComboBox xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"", StringComparison.Ordinal);
                 boxes.Add((Path.GetFileName(file), (ComboBox)XamlReader.Parse(xaml)));
             }
@@ -169,6 +169,9 @@ public sealed partial class DropDownTests
 
     [GeneratedRegex(@"<ComboBox\s[^>]*>")]
     private static partial Regex BoxTag();
+
+    [GeneratedRegex(@"\s\w+=""On[A-Z]\w*""")]
+    private static partial Regex Handler();
 
     [GeneratedRegex("""\s([\w.:]+="\{[^"]*"|[\w]+[.:][\w.]+="[^"]*")""")]
     private static partial Regex AttachedOrBound();
