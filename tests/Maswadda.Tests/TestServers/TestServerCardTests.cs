@@ -45,6 +45,8 @@ public sealed class TestServerCardTests(ITestOutputHelper output) : IAsyncLifeti
     private readonly PretendServers _port = new();
     private readonly HttpApiRequestPort _http = new();
     private readonly Picker _picker = new();
+    private readonly Addresses _addresses = new();
+    private readonly State _state = new();
     private PadWorkspaceHarness _h = null!;
     private Board _pad = null!;
     private TestServerRuns _runs = null!;
@@ -56,8 +58,8 @@ public sealed class TestServerCardTests(ITestOutputHelper output) : IAsyncLifeti
         TestServerKit.PublishStatic(Site);
         _h = await PadWorkspaceHarness.CreateAsync(dialogs: _dialogs, tools: new ElementTools(dialogs: _dialogs), appServices: h =>
         {
-            _runs = new TestServerRuns(_port, new State(), h.Items, h.History, NullLogger<TestServerRuns>.Instance);
-            return new DictionaryServiceProvider(h.Services).Add(_runs).Add<IApiRequestPort>(_http).Add<IElementFilePicker>(_picker);
+            _runs = new TestServerRuns(_port, _state, h.Items, h.History, NullLogger<TestServerRuns>.Instance);
+            return new DictionaryServiceProvider(h.Services).Add(_runs).Add<IApiRequestPort>(_http).Add<IElementFilePicker>(_picker).Add<IShareAddresses>(_addresses);
         });
         _pad = await _h.CreatePadAsync("Pad");
         await _h.Main.InitializeAsync();
@@ -200,7 +202,7 @@ public sealed class TestServerCardTests(ITestOutputHelper output) : IAsyncLifeti
     public async Task TheMenu_ChangesTheNextStart_AndNeverKeepsTheOwnCertificate()
     {
         TestServerElementViewModel card = await AddAsync(Site);
-        Assert.Equal(["testserver.folder", "testserver.name", "testserver.https", "testserver.nginx"], MenuOf(card));
+        Assert.Equal(["testserver.folder", "testserver.name", "testserver.https", "testserver.port", "testserver.network", "testserver.reach", "testserver.nginx"], MenuOf(card));
         await RunAsync(card.HttpsCommand);
         Assert.Contains("testserver.certificate", MenuOf(card));
         await RunAsync(card.RedirectCommand);
@@ -267,6 +269,181 @@ public sealed class TestServerCardTests(ITestOutputHelper output) : IAsyncLifeti
         Assert.False(card.ShowsStart);
         Assert.Empty(MenuOf(card));
         Assert.Empty(_port.Starts);
+    }
+
+    [Fact]
+    public async Task AChosenPort_IsForTheNextStart_AndEmptyIsAnyFreeOne()
+    {
+        TestServerElementViewModel card = await AddAsync(Site);
+        foreach (string wrong in new[] { "abc", "0", "65535", "-1", "80 81" })
+        {
+            _dialogs.Prompt = wrong;
+            await RunAsync(card.PortCommand);
+            Assert.Contains("1 to 65534", card.Notice, StringComparison.Ordinal);
+        }
+
+        _dialogs.Prompt = " 8080 ";
+        await RunAsync(card.PortCommand);
+        Assert.Null(card.Notice);
+        Assert.Equal(8080, TestServerElementCore.Load(await StoredAsync(card)).Data.Port);
+        _port.Fails = new TestServerException("Port 8080 is taken");
+        await RunAsync(card.StartCommand);
+        await Eventually.TrueAsync(() => card.Fault == "Port 8080 is taken");
+        Assert.Equal(8080, Assert.Single(_port.Starts).Port);
+        _dialogs.Prompt = null; // cancelled
+        await RunAsync(card.PortCommand);
+        Assert.Equal(8080, TestServerElementCore.Load(await StoredAsync(card)).Data.Port);
+        _dialogs.Prompt = "";
+        await RunAsync(card.PortCommand);
+        Assert.DoesNotContain("ort", (await StoredAsync(card)).Replace("Folder", "", StringComparison.Ordinal).Replace("shop", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Empty(_dialogs.Asked);
+    }
+
+    [Fact]
+    public async Task TheNetwork_NeedsAYesEachTime_AndClosesAtOnce()
+    {
+        TestServerElementViewModel card = await AddAsync(Site);
+        _dialogs.Accept = false;
+        await RunAsync(card.NetworkCommand);
+        Assert.Null(card.NetworkText);
+        string asked = Assert.Single(_dialogs.Asked);
+        Assert.All(["shop", "192.0.2.10", "Wi-Fi", "passwords", "firewall"], w => Assert.Contains(w, asked, StringComparison.Ordinal));
+        _dialogs.Accept = true;
+        await RunAsync(card.NetworkCommand);
+        Assert.Equal("Start opens it to your network, at 192.0.2.10.", card.NetworkText);
+        Assert.Empty(_port.Starts);
+        Assert.DoesNotContain("192.0.2", await StoredAsync(card), StringComparison.Ordinal);
+
+        await StartAsync(card);
+        Assert.Equal(IPAddress.Parse("192.0.2.10"), _port.Starts[0].Network);
+        Assert.Equal("Open to your network: http://192.0.2.10:21000", card.NetworkText);
+        card.ShowsLog = true;
+        Assert.NotNull(card.NetworkText); // the sign stays beside the log
+        await RunAsync(card.NetworkCommand); // off, while it runs
+        Assert.Null(_port.Runs[0].NetworkAddress);
+        Assert.Null(card.NetworkText);
+        Assert.True(card.IsRunning);
+        Assert.False(card.NetworkCommand.CanExecute(null)); // on again only when stopped
+        Assert.Equal(2, _dialogs.Asked.Count);
+        await RunAsync(card.StopCommand);
+        await StartAsync(card);
+        Assert.Null(_port.Starts[1].Network);
+        await RunAsync(card.StopCommand);
+
+        await RunAsync(card.NetworkCommand);
+        Assert.Equal(3, _dialogs.Asked.Count);
+        _addresses.Now = [new(IPAddress.Parse("192.0.2.77"), "Cafe")]; // the PC went to another network
+        await RunAsync(card.StartCommand);
+        Assert.Contains("no longer at 192.0.2.10", card.Notice, StringComparison.Ordinal);
+        Assert.Null(card.NetworkText);
+        Assert.Equal(2, _port.Starts.Count);
+        _addresses.Now = [];
+        await RunAsync(card.NetworkCommand);
+        Assert.Contains("not in a network", card.Notice, StringComparison.Ordinal);
+        _addresses.Now = [new(IPAddress.Parse("192.0.2.1"), "LAN"), new(IPAddress.Parse("192.0.2.2"), "VPN")];
+        _dialogs.Pick = "192.0.2.2";
+        await RunAsync(card.NetworkCommand);
+        await StartAsync(card);
+        Assert.Equal(IPAddress.Parse("192.0.2.2"), _port.Starts[2].Network);
+    }
+
+    [Fact]
+    public async Task ThePortOfThisPc_NeedsAYesThatNamesIt_AndClosesAtOnce()
+    {
+        TestServerElementViewModel card = await AddAsync(Site);
+        Assert.Contains("no database", card.LimitsText, StringComparison.Ordinal);
+        int inBox = TestServerElementCore.PortInBox(card.Id);
+        (_dialogs.Prompt, _dialogs.Accept) = ("1433", false);
+        await RunAsync(card.ReachCommand);
+        Assert.Null(card.ReachText);
+        string asked = Assert.Single(_dialogs.Asked);
+        Assert.All(["port 1433", "read, change and delete", $"127.0.0.1,{inBox}"], w => Assert.Contains(w, asked, StringComparison.Ordinal));
+        _dialogs.Accept = true;
+        await RunAsync(card.ReachCommand);
+        Assert.DoesNotContain("database", card.LimitsText, StringComparison.Ordinal);
+        Assert.Contains($"port 1433 of this PC as 127.0.0.1:{inBox}", card.ReachText, StringComparison.Ordinal);
+        await RunAsync(card.NetworkCommand);
+        Assert.Contains("also reaches port 1433", _dialogs.Asked[^1], StringComparison.Ordinal);
+        await StartAsync(card);
+        Assert.Equal(new TestServerReach(1433, inBox), _port.Starts[0].Reach);
+        await RunAsync(card.ReachCommand); // off, while it runs
+        Assert.Null(_port.Runs[0].ReachesPort);
+        Assert.Null(card.ReachText);
+        Assert.NotNull(card.NetworkText); // the other one stays
+        await RunAsync(card.StopCommand);
+        await StartAsync(card);
+        Assert.Equal((null, IPAddress.Parse("192.0.2.10")), (_port.Starts[1].Reach, _port.Starts[1].Network));
+    }
+
+    [Fact]
+    public async Task AYes_IsForThisCardAsItIs_OnThisComputer()
+    {
+        TestServerElementViewModel card = await AllowedAsync();
+        _dialogs.Prompt = "new-name";
+        await RunAsync(card.RenameCommand); // the user's own change keeps it
+        await RunAsync(card.HttpsCommand);
+        await AssertAsync(card.Id, isOpen: true);
+
+        _h.Board.SelectByIds([card.Id]);
+        await RunAsync(_h.Board.DuplicateSelectedCommand);
+        TestServerElementViewModel copy = _h.Board.Items.OfType<TestServerElementViewModel>().Single(c => c.Id != card.Id);
+        Assert.Equal(1433, TestServerElementCore.Load(await StoredAsync(copy)).Data.ReachPort);
+        await AssertAsync(copy.Id, isOpen: false);
+
+        // The same computer, opened again; then another one, where the card has the same id.
+        using (var again = new TestServerRuns(_port, _state, _h.Items, _h.History, NullLogger<TestServerRuns>.Instance))
+        using (var elsewhere = new TestServerRuns(_port, new State(), _h.Items, _h.History, NullLogger<TestServerRuns>.Instance))
+        {
+            await Task.WhenAll(again.Switches.LoadAsync(), elsewhere.Switches.LoadAsync());
+            string text = await StoredAsync(card);
+            Assert.NotNull(again.Switches.Get(card.Id, _pad.Id, text));
+            Assert.Null(again.Switches.Get(card.Id, Guid.NewGuid(), text));
+            Assert.Null(elsewhere.Switches.Get(card.Id, _pad.Id, text));
+        }
+
+        string other = TestServerKit.PublishStatic(Path.Combine(_folder, "Other"));
+        await (Task)typeof(TestServerElementViewModel).GetMethod("UseFileAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(card, [other])!;
+        await AssertAsync(card.Id, isOpen: false);
+
+        TestServerElementViewModel deleted = await AllowedAsync();
+        await DeleteAsync(deleted.Id);
+        Assert.True(await _h.Board.UndoAsync());
+        await Task.Delay(200);
+        await AssertAsync(deleted.Id, isOpen: false);
+    }
+
+    [Fact]
+    public async Task ACardThatSomebodyElseChanged_IsClosed_AlsoWhileItRuns()
+    {
+        TestServerElementViewModel card = await AllowedAsync();
+        await StartAsync(card);
+        PretendRun run = _port.Runs[^1];
+        Assert.Equal(1433, run.ReachesPort);
+        (CanvasItem before, CanvasItem after) = ((await _h.Items.GetByIdAsync(card.Id))!, (await _h.Items.GetByIdAsync(card.Id))!);
+        Assert.NotSame(before, after);
+        after.UpdateText(new TestServerElementCore(TestServerElementCore.Load(after.TextContent).Data with { ReachPort = 22 }).Save(), _h.Clock.UtcNow);
+        await _h.Items.SaveAsync(after);
+        _h.Board.ApplyChangeToView(CanvasChangeSet.Between("Agent", [before], [after], [], []));
+        await Eventually.TrueAsync(() => run.NetworkAddress is null && run.ReachesPort is null);
+        Assert.True(Card(card.Id).IsRunning);
+        await RunAsync(Card(card.Id).StopCommand);
+        await AssertAsync(card.Id, isOpen: false);
+    }
+
+    [Fact]
+    public async Task AGuest_CanAllowNothing()
+    {
+        TestServerElementViewModel card = await AllowedAsync();
+        int asked = _dialogs.Asked.Count;
+        typeof(BoardViewModel).GetMethod("ShowAsGuest", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_h.Board, [(Func<ActionDescriptor, bool>)(_ => true)]);
+        foreach (ICommand command in new[] { card.PortCommand, card.NetworkCommand, card.ReachCommand })
+        {
+            Assert.False(command.CanExecute(null));
+            await RunAsync(command);
+        }
+
+        Assert.Equal((asked, null, null), (_dialogs.Asked.Count, card.NetworkText, card.ReachText));
+        Assert.Empty(MenuOf(card));
     }
 
     // ---------------------------------------------------------------- with a real nginx
@@ -339,6 +516,29 @@ public sealed class TestServerCardTests(ITestOutputHelper output) : IAsyncLifeti
             await StartAsync(small);
             await PictureAsync(small, "running", theme);
             await RunAsync(small.StopCommand);
+            _addresses.Now = [new(IPAddress.IPv6Loopback, "Wi-Fi")]; // only this PC, also in a test
+            (_dialogs.Prompt, _dialogs.Accept) = ("1433", true);
+            TestServerElementViewModel open = await AddAsync(Site);
+            await RunAsync(open.NetworkCommand);
+            await RunAsync(open.ReachCommand);
+            await PictureAsync(open, "open-ready", theme);
+            await StartAsync(open);
+            Assert.Null(open.Fault);
+            await PictureAsync(open, "open-running", theme);
+            (open.Title, open.Direction) = ("تجربة المتجر", FlowDirection.RightToLeft);
+            await PictureAsync(open, "open-arabic", theme);
+            await RunAsync(open.StopCommand);
+            using (var other = new TcpListener(IPAddress.Loopback, 0))
+            {
+                other.Start();
+                _dialogs.Prompt = ((IPEndPoint)other.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                TestServerElementViewModel taken = await AddAsync(Site);
+                await RunAsync(taken.PortCommand);
+                await StartAsync(taken);
+                Assert.Contains("is taken", taken.Fault, StringComparison.Ordinal);
+                await PictureAsync(taken, "port-taken", theme);
+            }
+
             TestServerElementViewModel card = await AddAsync(Site, size: new Size(560, 340));
             await StartAsync(card);
             card.ShowsLog = true;
@@ -409,6 +609,39 @@ public sealed class TestServerCardTests(ITestOutputHelper output) : IAsyncLifeti
     {
         _port.Real = new Maswadda.Infrastructure.TestServers.TestServers(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_folder, "data") });
         Assert.Null(_runs.SetNginxAsync(TestServerKit.Nginx!).GetAwaiter().GetResult());
+    }
+
+    private async Task<string> StoredAsync(TestServerElementViewModel card) => (await _h.Items.GetByIdAsync(card.Id))!.TextContent!;
+
+    private async Task StartAsync(TestServerElementViewModel card)
+    {
+        int before = _port.Starts.Count;
+        await RunAsync(card.StartCommand);
+        await Eventually.TrueAsync(() => _port.Starts.Count == before + 1);
+        _port.Go();
+        await Eventually.TrueAsync(() => card.IsRunning);
+    }
+
+    /// <summary>A card with a yes for the network and for port 1433.</summary>
+    private async Task<TestServerElementViewModel> AllowedAsync()
+    {
+        TestServerElementViewModel card = await AddAsync(Site);
+        (_dialogs.Prompt, _dialogs.Accept) = ("1433", true);
+        await RunAsync(card.NetworkCommand);
+        await RunAsync(card.ReachCommand);
+        await AssertAsync(card.Id, isOpen: true);
+        return card;
+    }
+
+    private async Task AssertAsync(Guid id, bool isOpen)
+    {
+        TestServerElementViewModel card = Card(id);
+        Assert.Equal((isOpen, isOpen), (card.NetworkText is not null, card.ReachText is not null));
+        int before = _port.Starts.Count;
+        await StartAsync(card);
+        Assert.Equal((isOpen, isOpen), (_port.Starts[before].Network is not null, _port.Starts[before].Reach is not null));
+        await RunAsync(card.StopCommand);
+        await Eventually.TrueAsync(() => card.State == TestServerState.Stopped);
     }
 
     private async Task<TestServerElementViewModel> RunningAsync()
@@ -531,6 +764,14 @@ public sealed class TestServerCardTests(ITestOutputHelper output) : IAsyncLifeti
 
         public Uri? SecureAddress { get; } = start.Https ? new($"https://{start.Name}.localhost:21001/") : null;
 
+        public Uri? NetworkAddress { get; private set; } = start.Network is { } address ? new($"{(start.Https ? "https" : "http")}://{address}:{(start.Https ? 21001 : 21000)}/") : null;
+
+        public int? ReachesPort { get; private set; } = start.Reach?.Port;
+
+        public void CloseToNetwork() => NetworkAddress = null;
+
+        public void CloseWayOut() => ReachesPort = null;
+
         public IReadOnlyList<string> Secrets => [];
 
         public Task<string> Ended => _ended.Task;
@@ -551,6 +792,14 @@ public sealed class TestServerCardTests(ITestOutputHelper output) : IAsyncLifeti
             _all[key] = value;
             return Task.CompletedTask;
         }
+    }
+
+    /// <summary>What the PC would have in its network. The pretend server opens nothing; the real one gets ::1.</summary>
+    private sealed class Addresses : IShareAddresses
+    {
+        public IReadOnlyList<ShareAddress> Now { get; set; } = [new(IPAddress.Parse("192.0.2.10"), "Wi-Fi")];
+
+        public IReadOnlyList<ShareAddress> All() => Now;
     }
 
     private sealed class Picker : IElementFilePicker

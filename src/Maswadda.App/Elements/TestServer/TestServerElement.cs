@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,6 +9,7 @@ using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.ApiRequests;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Sharing;
 using Maswadda.Application.TestServers;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -52,6 +55,8 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
     public const string NginxPage = "https://nginx.org/en/download.html";
 
     private const int AnswerLines = 12;
+    private const int SqlServerPort = 1433;
+    private const string NoPort = "A port is a number from 1 to 65534.";
 
     private static readonly TimeSpan LogEvery = TimeSpan.FromMilliseconds(300);
 
@@ -81,6 +86,9 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
         HttpsCommand = new AsyncRelayCommand(() => ChangeAsync(d => d with { Https = !d.Https }), () => CanChange, ex => Notifications.ReportCrash("HTTPS", ex));
         RedirectCommand = new AsyncRelayCommand(() => ChangeAsync(d => d with { RedirectToHttps = !d.RedirectToHttps }), () => CanChange, ex => Notifications.ReportCrash("HTTP to HTTPS", ex));
         CertificateCommand = new AsyncRelayCommand(ChooseCertificateAsync, () => CanChange, ex => Notifications.ReportCrash("Certificate", ex));
+        PortCommand = new AsyncRelayCommand(ChoosePortAsync, () => CanChange, ex => Notifications.ReportCrash("Port", ex));
+        NetworkCommand = new AsyncRelayCommand(SwitchNetworkAsync, () => CanChange || (IsRunning && NetworkOf is not null && CanUse), ex => Notifications.ReportCrash("Open to Your Network", ex));
+        ReachCommand = new AsyncRelayCommand(SwitchReachAsync, () => CanChange || (IsRunning && Reaches && CanUse), ex => Notifications.ReportCrash("Let It Reach a Port", ex));
         GetNginxCommand = new RelayCommand(() => Open(NginxPage), onError: ex => Notifications.ReportCrash("Get nginx", ex));
         NginxCommand = new AsyncRelayCommand(ChooseNginxAsync, () => CanUse, ex => Notifications.ReportCrash("nginx Folder", ex));
         BackCommand = new RelayCommand<PasswordBox>(Back);
@@ -122,6 +130,14 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
     public ICommand RedirectCommand { get; }
 
     public ICommand CertificateCommand { get; }
+
+    public ICommand PortCommand { get; }
+
+    /// <summary>Asks before it opens; closes at once, also while the server runs.</summary>
+    public ICommand NetworkCommand { get; }
+
+    /// <summary>Asks for the port and then for a yes; closes at once, also while the server runs.</summary>
+    public ICommand ReachCommand { get; }
 
     public ICommand GetNginxCommand { get; }
 
@@ -165,6 +181,17 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
 
     /// <summary>What the box can't do. It is said before the first start, and while it runs.</summary>
     public bool ShowsLimits => HasFolder && !ShowsLog && !NeedsNginx && !AsksPassword && State is TestServerState.Stopped or TestServerState.Running;
+
+    public string LimitsText => Reaches ? "No internet in the box. web.config is not tested." : "No internet and no database in the box. web.config is not tested.";
+
+    /// <summary>The sign that others can open the site, or that they could after a start.</summary>
+    public string? NetworkText => _session?.Run is { } run && IsRunning ? run.NetworkAddress is { } open ? $"Open to your network: {open.AbsoluteUri.TrimEnd('/')}" : null
+        : NetworkOf is { } address && ShowsLimits ? $"Start opens it to your network, at {address}." : null;
+
+    /// <summary>Which port the box reaches, and what the app has to be told.</summary>
+    public string? ReachText => (IsRunning ? _session?.Run?.ReachesPort is not null : Reaches && ShowsLimits) && ElementCore.Data.ReachPort is { } port
+        ? $"It reaches port {port} of this PC as 127.0.0.1:{PortInBox}{(port == SqlServerPort ? $". Connection string: Server=127.0.0.1,{PortInBox}" : string.Empty)}"
+        : null;
 
     /// <summary>The names of settings that look like passwords or keys, never a value.</summary>
     public string? SecretsText => _session?.Run?.Secrets is { Count: > 0 } names && !ShowsLog
@@ -255,6 +282,15 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
     /// <summary>A running server keeps what it was started with; it is stopped first.</summary>
     private bool CanChange => CanUse && !IsActive && !_isBusy;
 
+    /// <summary>What the user allowed this card, on this pad, as it is now.</summary>
+    private TestServerSwitch? Allowed => IsOwn ? Runs?.Switches.Get(Id, BoardId, ElementCore.Save()) : null;
+
+    private string? NetworkOf => Allowed?.Network;
+
+    private bool Reaches => Allowed?.Reaches == true && ElementCore.Data.ReachPort is not null;
+
+    private int PortInBox => TestServerElementCore.PortInBox(Id);
+
     private TestServerRuns? Runs => GetAppService<TestServerRuns>();
 
     protected override void OnCoreReloaded()
@@ -262,6 +298,14 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
         _session = Runs?.Find(Id); // one that the user started before, for example before another pad was opened
         NotifyAll();
         NotifyTarget();
+        _ = ObeySwitchesAsync();
+    }
+
+    /// <summary>Its pad is known only now, after the content was read.</summary>
+    public override void ApplyBoardSettings(ElementBoardSettings settings)
+    {
+        base.ApplyBoardSettings(settings);
+        _ = ObeySwitchesAsync();
     }
 
     protected override void OnDisposing()
@@ -320,9 +364,16 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
 
     private string? PickFolder(string title) => Host?.CreateActionContext().Board.CreationServices?.PickFolder(title) is { Length: > 0 } folder ? folder : null;
 
+    /// <summary>A yes of the user stays with the user's own change here, but not with another folder or port to reach: that is another question.</summary>
     private async Task ChangeAsync(Func<TestServerElementData, TestServerElementData> change)
     {
+        (TestServerSwitch? allowed, TestServerElementData before) = (Allowed, ElementCore.Data);
         await ApplyAsync(core => core.Set(change(core.Data)));
+        if (allowed is not null && Runs is { } runs && ElementCore.Data.Folder == before.Folder)
+        {
+            await runs.Switches.SetAsync(Id, BoardId, ElementCore.Save(), allowed.Network, allowed.Reaches && ElementCore.Data.ReachPort == before.ReachPort);
+        }
+
         NotifyAll();
         NotifyTarget();
     }
@@ -382,6 +433,165 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
         await ChangeAsync(d => d with { Https = true, Certificate = Enum.Parse<TestCertificateKind>(choice.Key) });
     }
 
+    private async Task ChoosePortAsync()
+    {
+        string more = ElementCore.Data.Https ? " HTTPS takes the next one." : string.Empty;
+        if (Host is null || await Host.PromptAsync("Port", $"For example 8080. Empty: Maswadda finds a free one.{more} If the port is taken, the server does not start and says so.", Text(ElementCore.Data.Port)) is not { } text || IsDisposed || !CanChange)
+        {
+            return;
+        }
+
+        int? port = TestServerElementCore.PortFrom(text);
+        Notice = port is null && text.Trim().Length > 0 ? NoPort : null;
+        if (Notice is null)
+        {
+            await ChangeAsync(d => d with { Port = port });
+        }
+    }
+
+    // ---------------------------------------------------------------- what the user allows on this computer
+
+    private static string Text(int? port) => port?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+
+    private async Task SwitchNetworkAsync()
+    {
+        if (Runs is not { } runs || Tools?.Dialogs is not { } dialogs)
+        {
+            return;
+        }
+
+        Notice = null;
+        await runs.Switches.LoadAsync();
+        if (NetworkOf is not null)
+        {
+            _session?.Run?.CloseToNetwork();
+            await AllowAsync(runs, null, Reaches);
+            return;
+        }
+
+        IReadOnlyList<ShareAddress> all = await AddressesAsync();
+        if (IsDisposed || !CanChange)
+        {
+            return;
+        }
+
+        if (all.Count == 0)
+        {
+            Notice = "This PC is not in a network now.";
+            return;
+        }
+
+        ShareAddress? address = all[0];
+        if (all.Count > 1)
+        {
+            DialogChoice? choice = await dialogs.PickAsync("Open to which network?", "This PC is in more than one. The site opens in the one you choose.",
+                [.. all.Select(a => new DialogChoice(a.Address.ToString(), a.ToString()))], selectedKey: all[0].Address.ToString());
+            address = all.FirstOrDefault(a => a.Address.ToString() == choice?.Key);
+        }
+
+        string asked = ElementCore.Save();
+        if (address is null || !await dialogs.ConfirmAsync($"Open “{ServerName}” to your network?",
+            $"While this server runs, everybody in the network {address.Network} can open the site at {address.Address}. Only the site's own sign-in protects it.\n\n" +
+            "The copy that runs can hold passwords and keys, for example in appsettings.json. A fault in the site can give them away.\n\n" +
+            (Reaches ? $"The site also reaches port {ElementCore.Data.ReachPort} of this PC, so a fault in it can open that to the network, too.\n\n" : string.Empty) +
+            "Windows may ask whether Maswadda may use the network. Maswadda never changes the firewall. Do this only in a network you trust.",
+            "Open to the network", "Keep it closed", DialogTone.Danger))
+        {
+            return;
+        }
+
+        if (!IsDisposed && CanChange && asked == ElementCore.Save()) // the yes was for the card as it was asked about
+        {
+            await AllowAsync(runs, address.Address.ToString(), Reaches);
+        }
+    }
+
+    private async Task SwitchReachAsync()
+    {
+        if (Runs is not { } runs || Tools?.Dialogs is not { } dialogs || Host is null)
+        {
+            return;
+        }
+
+        Notice = null;
+        await runs.Switches.LoadAsync();
+        if (Reaches)
+        {
+            _session?.Run?.CloseWayOut();
+            await AllowAsync(runs, NetworkOf, false);
+            return;
+        }
+
+        if (await Host.PromptAsync("Let it reach a port", "The port of a service on this PC, for example 1433 of SQL Server. The box reaches only this one.", Text(ElementCore.Data.ReachPort ?? SqlServerPort)) is not { } text || IsDisposed || !CanChange)
+        {
+            return;
+        }
+
+        if (TestServerElementCore.PortFrom(text) is not { } port)
+        {
+            Notice = NoPort;
+            return;
+        }
+
+        string asked = ElementCore.Save();
+        if (!await dialogs.ConfirmAsync($"Let the site reach port {port} of this PC?",
+            $"Whatever listens at 127.0.0.1:{port} then takes the site for a program of this PC. With a login from its settings the site can read, change and delete data there. A service without a password is open to it, and one that can run commands is a way out of the box.\n\n" +
+            (NetworkOf is null ? string.Empty : "The site is also open to your network, so a fault in it can open this port to others.\n\n") +
+            $"All other ports and the internet stay closed.\n\nIn the settings of the site, write 127.0.0.1:{PortInBox} as the address. For SQL Server: Server=127.0.0.1,{PortInBox} with a SQL Server login, because a Windows login does not work from the box.",
+            $"Allow port {port}", "Keep it closed", DialogTone.Danger))
+        {
+            return;
+        }
+
+        if (!IsDisposed && CanChange && asked == ElementCore.Save())
+        {
+            await ChangeAsync(d => d with { ReachPort = port });
+            await AllowAsync(runs, NetworkOf, true);
+        }
+    }
+
+    private async Task AllowAsync(TestServerRuns runs, string? network, bool reaches)
+    {
+        await runs.Switches.SetAsync(Id, BoardId, ElementCore.Save(), network, reaches);
+        NotifyAll();
+    }
+
+    /// <summary>Asks Windows, so in the background.</summary>
+    private Task<IReadOnlyList<ShareAddress>> AddressesAsync() =>
+        GetAppService<IShareAddresses>() is { } addresses ? Task.Run(addresses.All) : Task.FromResult<IReadOnlyList<ShareAddress>>([]);
+
+    /// <summary>A card that somebody else changed has no yes any more, so a running server closes what the yes had opened.</summary>
+    private async Task ObeySwitchesAsync()
+    {
+        if (Runs is not { } runs || !IsOwn)
+        {
+            return;
+        }
+
+        if (!runs.Switches.IsLoaded)
+        {
+            await runs.Switches.LoadAsync();
+        }
+
+        if (!IsDisposed)
+        {
+            if (_session?.Run is { } run)
+            {
+                if (NetworkOf is null)
+                {
+                    run.CloseToNetwork();
+                }
+
+                if (!Reaches)
+                {
+                    run.CloseWayOut();
+                }
+            }
+
+            NotifyAll();
+        }
+    }
+
     private async Task ChooseNginxAsync()
     {
         if (Runs is not { } runs || PickFolder("Choose the folder with nginx.exe") is not { } folder)
@@ -424,7 +634,17 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
                 return;
             }
 
-            if (IsDisposed || !CanUse || data.Folder is not { } folder)
+            await runs.Switches.LoadAsync();
+            string? network = NetworkOf;
+            if (network is not null && (await AddressesAsync()).All(a => a.Address.ToString() != network))
+            {
+                _session?.Run?.CloseToNetwork();
+                await AllowAsync(runs, null, Reaches);
+                Notice = $"This PC is no longer at {network}, so “Open to Your Network” is off now and nothing was started. Start again for this PC only, or switch it on for the network you are in.";
+                return;
+            }
+
+            if (IsDisposed || !CanUse || data != ElementCore.Data || data.Folder is not { } folder)
             {
                 return;
             }
@@ -439,6 +659,9 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
                 RedirectToHttps = data.RedirectToHttps,
                 Certificate = data.Certificate,
                 Own = data.Https && _ownCertificate is { } file ? new OwnCertificate(file, password ?? string.Empty) : null,
+                Port = data.Port,
+                Network = network is null ? null : IPAddress.Parse(network),
+                Reach = Reaches && data.ReachPort is { } reached ? new TestServerReach(reached, PortInBox) : null,
                 FirstPort = 20_000 + ((int)((uint)Id.GetHashCode() % 14_000) * 2) // the same for the card each time, so a bookmark stays right
             });
         }
@@ -632,8 +855,8 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
     private void NotifyAll()
     {
         Notify(nameof(State), nameof(StateText), nameof(ServerName), nameof(FolderText), nameof(HasFolder), nameof(IsStarting), nameof(IsRunning), nameof(ShowsStart), nameof(Address), nameof(Progress),
-            nameof(Fault), nameof(ShowsLimits), nameof(SecretsText), nameof(HasLog), nameof(ShowsLog), nameof(EndsWhenDeleted));
-        RaiseCanExecute(StartCommand, StopCommand, OpenCommand, CopyAddressCommand, LogCommand, SendCommand, RenameCommand, HttpsCommand, RedirectCommand, CertificateCommand, NginxCommand);
+            nameof(Fault), nameof(ShowsLimits), nameof(LimitsText), nameof(NetworkText), nameof(ReachText), nameof(SecretsText), nameof(HasLog), nameof(ShowsLog), nameof(EndsWhenDeleted));
+        RaiseCanExecute(StartCommand, StopCommand, OpenCommand, CopyAddressCommand, LogCommand, SendCommand, RenameCommand, HttpsCommand, RedirectCommand, CertificateCommand, PortCommand, NetworkCommand, ReachCommand, NginxCommand);
     }
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
@@ -669,6 +892,17 @@ public sealed class TestServerElementViewModel : CoreElementViewModel<TestServer
             actions.Add("testserver.certificate", "Certificate…", CertificateCommand, ActionGroups.Element, 7, Menu, toolTip: later ?? "A valid, expired or wrong one, or your own .pfx file");
         }
 
-        actions.Add("testserver.nginx", "nginx Folder…", NginxCommand, ActionGroups.Element, 8, Menu, toolTip: "The nginx of this PC, for all Test Server cards");
+        actions.Add("testserver.port", "Port…", PortCommand, ActionGroups.Element, 8, Menu, toolTip: later ?? (data.Port is { } port ? Text(port) : "Any free one"));
+        actions.Add(new ActionDescriptor("testserver.network", "Open to Your Network", NetworkCommand)
+        {
+            Group = ActionGroups.Element, Order = 9, Placement = Menu, IsChecked = NetworkOf is not null,
+            ToolTip = NetworkOf is { } network ? $"On, at {network}. Click to close it" : later ?? "Other devices can open the site while it runs. Asks first"
+        });
+        actions.Add(new ActionDescriptor("testserver.reach", "Let It Reach a Port…", ReachCommand)
+        {
+            Group = ActionGroups.Element, Order = 10, Placement = Menu, IsChecked = Reaches,
+            ToolTip = Reaches ? $"It reaches port {data.ReachPort} of this PC. Click to close it" : later ?? "One port of this PC, for example of a database. Asks first"
+        });
+        actions.Add("testserver.nginx", "nginx Folder…", NginxCommand, ActionGroups.Element, 11, Menu, toolTip: "The nginx of this PC, for all Test Server cards");
     }
 }

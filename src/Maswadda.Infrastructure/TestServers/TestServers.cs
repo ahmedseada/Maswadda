@@ -20,6 +20,9 @@ namespace Maswadda.Infrastructure.TestServers;
 public sealed class TestServers(MaswaddaStorageOptions options, ILogger<TestServers>? logger = null) : ITestServerPort, IDisposable
 {
     private static readonly string[] Forwarder = ["Maswadda.LauncherHost.exe", "Maswadda.LauncherHost.dll", "Maswadda.LauncherHost.runtimeconfig.json", "Maswadda.LauncherHost.deps.json"];
+    private const string WebPipe = "web";
+    private const string SecurePipe = "secure";
+    private const string NetworkPipe = "network-";
     private static readonly TimeSpan ServerTimeout = TimeSpan.FromSeconds(20);
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
@@ -152,29 +155,53 @@ public sealed class TestServers(MaswaddaStorageOptions options, ILogger<TestServ
 
         // The doors of the PC are opened first and stay, so no port in the box can be the same.
         var doors = new List<TestServerDoor>();
-        var run = new TestServerRun(box, doors, nginx, secrets, log, _logger);
+        var networkDoors = new List<TestServerDoor>();
+        var run = new TestServerRun(box, doors, networkDoors, nginx, secrets, log, _logger);
         try
         {
-            doors.Add(new TestServerDoor(box.PipeFolder + "web", start.FirstPort));
-            if (certificate is not null)
+            foreach (string pipe in certificate is null ? [WebPipe] : new[] { WebPipe, SecurePipe })
             {
-                doors.Add(new TestServerDoor(box.PipeFolder + "secure", start.FirstPort == 0 ? 0 : start.FirstPort + 1));
+                TcpListener[] listeners = await TestServerPortChoice.ListenAsync(start, doors.Count, ct).ConfigureAwait(false);
+                doors.Add(new TestServerDoor(box.PipeFolder + pipe, listeners[0]));
+                if (listeners.Length > 1)
+                {
+                    networkDoors.Add(new TestServerDoor(box.PipeFolder + NetworkPipe + pipe, listeners[1], saysWho: true));
+                }
             }
 
-            int[] ports = FreePorts(3);
+            int[] ports = FreePorts(5);
+            string ways = $"{WebPipe}={ports[0]}";
+            if (start.Network is not null)
+            {
+                ways += $" {NetworkPipe}{WebPipe}={ports[3]}{(certificate is null ? string.Empty : $" {NetworkPipe}{SecurePipe}={ports[4]}")}";
+            }
+
+            if (start.Reach is { } reach)
+            {
+                if (TestServerPortChoice.IsTaken(reach.InBox) || ports.Contains(reach.InBox))
+                {
+                    throw new TestServerException($"The box needs port {reach.InBox} of this PC to reach port {reach.Port}, but another program uses it. Nothing was started.");
+                }
+
+                string pipe = box.Name + ".out";
+                run.WayOut(new TestServerWayOut(pipe, box.Sid, reach.Port, log.Add), reach.Port);
+                ways += $" {BoxForwarder.Out}={reach.InBox}={pipe}";
+            }
+
             int? securePort = certificate is null ? null : ports[1];
             string conf = Path.Combine(nginx, "conf");
             string key = Path.Combine(conf, NginxFiles.KeyFile);
             await File.WriteAllTextAsync(Path.Combine(conf, "nginx.conf"), NginxFiles.Settings(
                 start.Name, ports[0], securePort, start.RedirectToHttps && certificate is not null ? doors[1].Port : null, site.App is null ? null : ports[2],
-                site.Root.Length == 0 ? "../site" : "../site/" + site.Root), ct).ConfigureAwait(false);
+                site.Root.Length == 0 ? "../site" : "../site/" + site.Root,
+                start.Network is null ? null : ports[3], start.Network is null || certificate is null ? null : ports[4]), ct).ConfigureAwait(false);
             if (certificate is { } both)
             {
                 await File.WriteAllTextAsync(Path.Combine(conf, NginxFiles.CertificateFile), both.Certificate, ct).ConfigureAwait(false);
                 await File.WriteAllTextAsync(key, both.Key, ct).ConfigureAwait(false);
             }
 
-            BoxProcess forwarder = box.Run($"\"{Path.Combine(tool, Forwarder[0])}\" {BoxForwarder.Word} web={ports[0]}{(securePort is null ? string.Empty : $" secure={securePort}")}", tool, log.Add);
+            BoxProcess forwarder = box.Run($"\"{Path.Combine(tool, Forwarder[0])}\" {BoxForwarder.Word} {ways}{(securePort is null ? string.Empty : $" {SecurePipe}={securePort}")}", tool, log.Add);
             run.Watch(forwarder, "The way into the box closed by itself. It needs .NET 10 installed on this PC.");
             BoxProcess server = box.Run($"\"{Path.Combine(nginx, NginxFiles.Program)}\" -p ./ -c conf/nginx.conf", nginx, log.Add);
             run.Watch(server, "nginx ended by itself.");
@@ -251,7 +278,7 @@ public sealed class TestServers(MaswaddaStorageOptions options, ILogger<TestServ
     /// <summary>The worker of nginx has the key: only then may the file go. Any certificate is fine, it can be a wrong one on purpose.</summary>
     private static async Task<bool> SpeaksTlsAsync(TestServerBox box, string name, CancellationToken ct)
     {
-        await using NamedPipeClientStream pipe = await TestServerDoor.ConnectAsync(box.PipeFolder + "secure", ct).ConfigureAwait(false);
+        await using NamedPipeClientStream pipe = await TestServerDoor.ConnectAsync(box.PipeFolder + SecurePipe, ct).ConfigureAwait(false);
         await using var secure = new SslStream(pipe);
         await secure.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = $"{name}.localhost", RemoteCertificateValidationCallback = (_, _, _, _) => true }, ct).ConfigureAwait(false);
         return true;
@@ -279,26 +306,20 @@ public sealed class TestServers(MaswaddaStorageOptions options, ILogger<TestServ
     }
 }
 
-/// <summary>A port of this PC, on 127.0.0.1 only, whose connections go through a pipe into the box.</summary>
-internal sealed class TestServerDoor : IDisposable
+/// <summary>A port of this PC whose connections go through a pipe into the box.</summary>
+/// <param name="saysWho">Each connection begins with the address it came from, in the PROXY protocol that nginx reads.</param>
+internal sealed class TestServerDoor(string pipe, TcpListener listener, bool saysWho = false) : IDisposable
 {
     private const int MaxConnections = 512;
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly string _pipe;
-    private readonly TcpListener _listener;
     private readonly CancellationTokenSource _closing = new();
     private readonly SemaphoreSlim _room = new(MaxConnections);
 
-    public TestServerDoor(string pipe, int firstPort)
-    {
-        _pipe = pipe;
-        _listener = Listen(firstPort) ?? Listen(0)!;
-        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-    }
+    public IPEndPoint Address { get; } = (IPEndPoint)listener.LocalEndpoint;
 
-    public int Port { get; }
+    public int Port => Address.Port;
 
     /// <summary>Until then connections wait.</summary>
     public void Open() => _ = Task.Run(AcceptAsync);
@@ -306,7 +327,7 @@ internal sealed class TestServerDoor : IDisposable
     public void Dispose()
     {
         _closing.Cancel();
-        _listener.Dispose();
+        listener.Dispose();
     }
 
     /// <summary>The program in the box must not be able to act as the user who asks it.</summary>
@@ -325,20 +346,8 @@ internal sealed class TestServerDoor : IDisposable
         }
     }
 
-    private static TcpListener? Listen(int port)
-    {
-        var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
-        try
-        {
-            listener.Start();
-            return listener;
-        }
-        catch (SocketException) when (port != 0)
-        {
-            listener.Dispose();
-            return null;
-        }
-    }
+    private byte[] WhoIs(IPEndPoint visitor) => System.Text.Encoding.ASCII.GetBytes(
+        $"PROXY {(visitor.AddressFamily == AddressFamily.InterNetworkV6 ? "TCP6" : "TCP4")} {visitor.Address} {Address.Address} {visitor.Port} {Address.Port}\r\n");
 
     private async Task AcceptAsync()
     {
@@ -347,7 +356,7 @@ internal sealed class TestServerDoor : IDisposable
             while (true)
             {
                 await _room.WaitAsync(_closing.Token).ConfigureAwait(false);
-                TcpClient client = await _listener.AcceptTcpClientAsync(_closing.Token).ConfigureAwait(false);
+                TcpClient client = await listener.AcceptTcpClientAsync(_closing.Token).ConfigureAwait(false);
                 _ = Task.Run(() => JoinAsync(client));
             }
         }
@@ -366,10 +375,15 @@ internal sealed class TestServerDoor : IDisposable
                 client.NoDelay = true;
                 using var patience = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
                 patience.CancelAfter(ConnectTimeout);
-                await using NamedPipeClientStream pipe = await ConnectAsync(_pipe, patience.Token).ConfigureAwait(false);
+                await using NamedPipeClientStream way = await ConnectAsync(pipe, patience.Token).ConfigureAwait(false);
                 NetworkStream stream = client.GetStream();
-                Task answer = pipe.CopyToAsync(stream, _closing.Token);
-                if (await Task.WhenAny(stream.CopyToAsync(pipe, _closing.Token), answer).ConfigureAwait(false) == answer)
+                if (saysWho)
+                {
+                    await way.WriteAsync(WhoIs((IPEndPoint)client.Client.RemoteEndPoint!), _closing.Token).ConfigureAwait(false);
+                }
+
+                Task answer = way.CopyToAsync(stream, _closing.Token);
+                if (await Task.WhenAny(stream.CopyToAsync(way, _closing.Token), answer).ConfigureAwait(false) == answer)
                 {
                     client.Client.Shutdown(SocketShutdown.Send); // the whole answer arrives before the end
                 }
@@ -388,7 +402,7 @@ internal sealed class TestServerDoor : IDisposable
 
 /// <summary>A running server: its box, its doors and the look at whether all of it still runs.</summary>
 [SupportedOSPlatform("windows")]
-internal sealed class TestServerRun(TestServerBox box, IReadOnlyList<TestServerDoor> doors, string nginx, IReadOnlyList<string> secrets, TestServerLog log, ILogger logger) : ITestServerRun
+internal sealed class TestServerRun(TestServerBox box, IReadOnlyList<TestServerDoor> doors, IReadOnlyList<TestServerDoor> networkDoors, string nginx, IReadOnlyList<string> secrets, TestServerLog log, ILogger logger) : ITestServerRun
 {
     private static readonly TimeSpan LookEvery = TimeSpan.FromMilliseconds(300);
 
@@ -397,11 +411,16 @@ internal sealed class TestServerRun(TestServerBox box, IReadOnlyList<TestServerD
     private readonly CancellationTokenSource _closing = new();
     private readonly NginxLog[] _logs = [new(Path.Combine(nginx, "logs", "access.log")), new(Path.Combine(nginx, "logs", "error.log"))];
     private readonly Lock _reading = new();
+    private TestServerWayOut? _wayOut;
     private int _isDisposed;
 
     public Uri Address { get; private set; } = null!;
 
     public Uri? SecureAddress { get; private set; }
+
+    public Uri? NetworkAddress { get; private set; }
+
+    public int? ReachesPort { get; private set; }
 
     public IReadOnlyList<string> Secrets => secrets;
 
@@ -429,12 +448,35 @@ internal sealed class TestServerRun(TestServerBox box, IReadOnlyList<TestServerD
     {
         Address = new Uri($"http://{name}.localhost:{doors[0].Port}/");
         SecureAddress = doors.Count > 1 ? new Uri($"https://{name}.localhost:{doors[1].Port}/") : null;
-        foreach (TestServerDoor door in doors)
+        if (networkDoors.Count > 0)
+        {
+            NetworkAddress = new Uri($"{(networkDoors.Count > 1 ? "https" : "http")}://{networkDoors[^1].Address}/");
+        }
+
+        foreach (TestServerDoor door in doors.Concat(networkDoors))
         {
             door.Open();
         }
 
         _ = Task.Run(LookAsync);
+    }
+
+    /// <summary>It goes with the run.</summary>
+    public void WayOut(TestServerWayOut way, int port) => (_wayOut, ReachesPort) = (way, port);
+
+    public void CloseToNetwork()
+    {
+        NetworkAddress = null;
+        foreach (TestServerDoor door in networkDoors)
+        {
+            door.Dispose();
+        }
+    }
+
+    public void CloseWayOut()
+    {
+        ReachesPort = null;
+        _wayOut?.Dispose();
     }
 
     public void Dispose()
@@ -450,6 +492,12 @@ internal sealed class TestServerRun(TestServerBox box, IReadOnlyList<TestServerD
             door.Dispose();
         }
 
+        foreach (TestServerDoor door in networkDoors)
+        {
+            door.Dispose();
+        }
+
+        _wayOut?.Dispose();
         ReadLogs();
         box.Dispose();
     }

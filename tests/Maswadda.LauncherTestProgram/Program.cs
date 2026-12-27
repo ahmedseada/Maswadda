@@ -48,6 +48,9 @@ switch (args)
     case ["box", var own, var outside, var port]:
         return PretendSite.Try(own, outside, int.Parse(port, System.Globalization.CultureInfo.InvariantCulture));
 
+    case ["way-out", var way, var target, var pipe]:
+        return PretendSite.TryWayOut(int.Parse(way, System.Globalization.CultureInfo.InvariantCulture), int.Parse(target, System.Globalization.CultureInfo.InvariantCulture), pipe);
+
     case ["test-server", var data, var nginx, var site] when OperatingSystem.IsWindows():
         return await PretendSite.RunServerAsync(data, nginx, site);
 

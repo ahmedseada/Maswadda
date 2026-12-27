@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Serialization;
 
 namespace Maswadda.Application.TestServers;
@@ -41,7 +42,19 @@ public sealed record TestServerStart
 
     /// <summary>The port to try first, so that an address stays the same from one run to the next.</summary>
     public int FirstPort { get; init; }
+
+    /// <summary>The port the user wants, with HTTPS on the next one. If it can't be had nothing starts. Null: any free one.</summary>
+    public int? Port { get; init; }
+
+    /// <summary>The address of this PC at which others on its network may open the site, too. Null: only this PC. Only with the user's yes.</summary>
+    public IPAddress? Network { get; init; }
+
+    /// <summary>Null: the box reaches nothing. Only with the user's yes.</summary>
+    public TestServerReach? Reach { get; init; }
 }
+
+/// <summary>The one port of 127.0.0.1 of this PC that the box may reach, and the port in the box that leads there.</summary>
+public sealed record TestServerReach(int Port, int InBox);
 
 /// <summary>A server that runs. Disposing it ends every process and removes the box with all that was in it.</summary>
 public interface ITestServerRun : IDisposable
@@ -50,6 +63,18 @@ public interface ITestServerRun : IDisposable
 
     /// <summary>Null without HTTPS.</summary>
     Uri? SecureAddress { get; }
+
+    /// <summary>What another device of the network opens; null while only this PC can.</summary>
+    Uri? NetworkAddress { get; }
+
+    /// <summary>The port of this PC that the box can reach; null for none.</summary>
+    int? ReachesPort { get; }
+
+    /// <summary>From now on only this PC opens the site. Open connections of the network end.</summary>
+    void CloseToNetwork();
+
+    /// <summary>From now on the box reaches nothing. Open connections end.</summary>
+    void CloseWayOut();
 
     /// <summary>Settings that look like passwords or keys: the names only, never a value.</summary>
     IReadOnlyList<string> Secrets { get; }

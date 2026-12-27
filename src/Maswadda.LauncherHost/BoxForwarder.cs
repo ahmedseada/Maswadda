@@ -8,9 +8,10 @@ namespace Maswadda.LauncherHost;
 
 /// <summary>
 /// Runs in the closed box of a Test Server card. Windows lets nobody outside reach a port in there, only a named pipe that the box
-/// opens. So this joins each pipe with one port of the box, and never with anything else.
+/// opens. So this joins each pipe with one port of the box, and never with anything else. The other way round, a port of the box leads
+/// to a pipe of Maswadda, which joins it with the one port of the PC that the user chose.
 /// </summary>
-/// <param name="ways">"pipe=port" for each way in.</param>
+/// <param name="ways">"pipe=port" for each way in, "out=port=pipe" for the way out.</param>
 public sealed class BoxForwarder(IReadOnlyList<string> ways)
 {
     public const string Word = "forward";
@@ -18,10 +19,14 @@ public sealed class BoxForwarder(IReadOnlyList<string> ways)
     /// <summary>The pipe that says whether a port of the box answers: a port as 4 bytes in, one byte out.</summary>
     public const string AskPipe = "ask";
 
+    /// <summary>Marks the way out: the port in the box, then the pipe of Maswadda.</summary>
+    public const string Out = "out";
+
     /// <summary>What a pipe is called in the box. Outside, its name has the box's folder of names before it.</summary>
     public const string Local = @"LOCAL\";
 
     private const int Waiting = 8;
+    private const int PipeTimeout = 5_000;
 
     public int Run()
     {
@@ -29,6 +34,14 @@ public sealed class BoxForwarder(IReadOnlyList<string> ways)
         foreach (string way in ways)
         {
             string[] parts = way.Split('=');
+            if (parts[0] == Out)
+            {
+                var listener = new TcpListener(IPAddress.Loopback, int.Parse(parts[1], CultureInfo.InvariantCulture)) { ExclusiveAddressUse = true };
+                listener.Start(); // before the first pipe, so it is there when the box answers
+                all.Add(LeadOutAsync(listener, parts[2]));
+                continue;
+            }
+
             int port = int.Parse(parts[1], CultureInfo.InvariantCulture);
             all.AddRange(Enumerable.Range(0, Waiting).Select(_ => ServeAsync(parts[0], pipe => JoinAsync(pipe, port))));
         }
@@ -76,6 +89,36 @@ public sealed class BoxForwarder(IReadOnlyList<string> ways)
         await server.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
         NetworkStream stream = server.GetStream();
         await Task.WhenAny(pipe.CopyToAsync(stream), stream.CopyToAsync(pipe)).ConfigureAwait(false);
+    }
+
+    private static async Task LeadOutAsync(TcpListener listener, string name)
+    {
+        while (true)
+        {
+            TcpClient client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using (client)
+                    {
+                        client.NoDelay = true;
+                        await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+                        await pipe.ConnectAsync(PipeTimeout).ConfigureAwait(false);
+                        NetworkStream stream = client.GetStream();
+                        Task answer = pipe.CopyToAsync(stream);
+                        if (await Task.WhenAny(stream.CopyToAsync(pipe), answer).ConfigureAwait(false) == answer)
+                        {
+                            client.Client.Shutdown(SocketShutdown.Send); // the whole answer arrives before the end
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or TimeoutException or UnauthorizedAccessException)
+                {
+                    // One of the two went away, or the way out was closed.
+                }
+            });
+        }
     }
 
     private static async Task AnswerAsync(NamedPipeServerStream pipe)

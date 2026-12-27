@@ -57,6 +57,9 @@ internal sealed class TestServerBox : IDisposable
     /// <summary>The folder of names that Windows gives the box, for pipes opened in there.</summary>
     public string PipeFolder { get; private set; } = string.Empty;
 
+    /// <summary>Who the programs in the box are to Windows.</summary>
+    public SecurityIdentifier Sid { get; private set; } = null!;
+
     internal ProcessJob Job => _job!;
 
     private string LockFile { get; }
@@ -77,7 +80,7 @@ internal sealed class TestServerBox : IDisposable
                 ?? throw new Win32Exception("Windows gave no job to limit it.");
             Marshal.ThrowExceptionForHR(CreateAppContainerProfile(box.Name, "Maswadda Test Server", "A website that is being tested", IntPtr.Zero, 0, out box._sid));
             box._hasProfile = true;
-            var sid = new SecurityIdentifier(box._sid);
+            SecurityIdentifier sid = box.Sid = new SecurityIdentifier(box._sid);
             using (var self = System.Diagnostics.Process.GetCurrentProcess())
             {
                 box.PipeFolder = $@"Sessions\{self.SessionId}\AppContainerNamedObjects\{sid}\";

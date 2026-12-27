@@ -1,8 +1,13 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
 using Maswadda.Application.TestServers;
 
 namespace Maswadda.Application.Elements;
 
-/// <summary>Stored data of a Test Server card. Never a password, a certificate, a port or anything the server said.</summary>
+/// <summary>
+/// Stored data of a Test Server card. Never a password, a certificate or anything the server said. Of ports only the two that the user
+/// wrote. That the box may reach one, or that the network may open the site, is not in here but in <see cref="TestServerSwitches"/>.
+/// </summary>
 public sealed record TestServerElementData
 {
     /// <summary>The published folder. It is only read, and only after a click on Start.</summary>
@@ -17,6 +22,14 @@ public sealed record TestServerElementData
     public bool RedirectToHttps { get; init; }
 
     public TestCertificateKind Certificate { get; init; }
+
+    /// <summary>The port of the address, with HTTPS on the next one; null for any free one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Port { get; init; }
+
+    /// <summary>The port of this PC that the user wrote for the box. It says nothing about whether the box may reach it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ReachPort { get; init; }
 }
 
 /// <summary>
@@ -26,6 +39,9 @@ public sealed record TestServerElementData
 public sealed class TestServerElementCore : ElementCoreBase<TestServerElementData>
 {
     public const string DefaultName = "site";
+
+    /// <summary>One less than there are, for the one of HTTPS.</summary>
+    public const int HighestPort = 65_534;
 
     private const int LongestName = 63;
 
@@ -49,12 +65,24 @@ public sealed class TestServerElementCore : ElementCoreBase<TestServerElementDat
         {
             Folder = TerminalElementCore.IsFolder(data.Folder) ? data.Folder : null,
             Name = IsName(data.Name) ? data.Name : null,
+            Port = data.Port is >= 1 and <= HighestPort ? data.Port : null,
+            ReachPort = data.ReachPort is >= 1 and <= HighestPort ? data.ReachPort : null,
             Certificate = Enum.IsDefined(data.Certificate) ? data.Certificate : TestCertificateKind.Valid
         };
     }
 
     public static bool IsName(string? name) =>
         name is { Length: >= 1 and <= LongestName } && name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-') && name[0] != '-' && name[^1] != '-';
+
+    /// <summary>Null when it is no port.</summary>
+    public static int? PortFrom(string? text) =>
+        int.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port is >= 1 and <= HighestPort ? port : null;
+
+    /// <summary>
+    /// The port in the box that leads to the one of the PC. Always the same for a card, because the user writes it into the settings of the
+    /// app. It can't be the PC's own number: the box shares the ports of the PC, so it would take the visitors of that service.
+    /// </summary>
+    public static int PortInBox(Guid card) => 48_000 + (int)((uint)card.GetHashCode() % 1_000);
 
     /// <summary>"My Shop" and "MyShop.Web" as my-shop and myshop-web; null when nothing of it can be in a host name.</summary>
     public static string? NameFrom(string? text)
