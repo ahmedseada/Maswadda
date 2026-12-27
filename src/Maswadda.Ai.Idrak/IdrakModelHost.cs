@@ -7,6 +7,7 @@ using Idrak.Abstraction.Serving;
 using Idrak.Audio;
 using Idrak.Audio.Abstractions;
 using Idrak.Models;
+using Idrak.Models.Abstractions;
 using Idrak.Vision.Plugins.Crnn;
 using Maswadda.Ai.Idrak.Voice;
 using Maswadda.Application.Ai;
@@ -78,6 +79,7 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     private readonly ILogger<IdrakModelHost> _logger;
     private readonly ModelHost<HostedModel> _host;
     private readonly ConcurrentDictionary<string, ModelRequest> _requests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, WeightPlan> _placed = new(StringComparer.Ordinal);
     private readonly Lock _announceLock = new();
     private Task _announced = Task.CompletedTask;
     private int _unloadsToAnnounce;
@@ -122,9 +124,55 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     /// Leases the decoder at <paramref name="modelPath"/> for one call, on <paramref name="slot"/>'s device. A run that needs more
     /// than <see cref="ContextLength"/> tokens names its <paramref name="context"/>, and Idrak chooses the weights and their place for that.
     /// </summary>
-    public Task<ModelLease<PretrainedModel>> LeaseTextAsync(
-        string modelPath, IProgress<double>? progress = null, CancellationToken ct = default, AiModelSlot slot = AiModelSlot.Chat, int? context = null) =>
-        LeaseAsync(modelPath, slot, TextRole, (path, device) => LoadText(path, device, progress, context), ct, variant: Variant(context));
+    /// <param name="chosen">
+    /// How the user wants a chat to load it (M11). One copy of a model is kept: an idle one loaded in another way is unloaded
+    /// first. Another feature, which has no choice, shares the copy of a chat that is answering now.
+    /// </param>
+    /// <param name="dropWhenCancelled">A load the caller did not wait for is unloaded when it ends.</param>
+    public async Task<ModelLease<PretrainedModel>> LeaseTextAsync(
+        string modelPath, IProgress<double>? progress = null, CancellationToken ct = default, AiModelSlot slot = AiModelSlot.Chat, int? context = null,
+        ChatLoadSettings? chosen = null, bool dropWhenCancelled = false)
+    {
+        chosen = chosen is { IsDefault: false } ? chosen : null;
+        if (await KeepOneCopyAsync(modelPath, slot, context, chosen, ct).ConfigureAwait(false) is { } shared)
+        {
+            return await AcquireAsync<PretrainedModel>(shared, _requests[shared], ct).ConfigureAwait(false);
+        }
+
+        return await LeaseAsync(
+            modelPath, slot, TextRole, (path, device) => LoadText(path, device, progress, chosen?.Context ?? context, chosen), ct,
+            variant: chosen is null ? Variant(context) : Variant(chosen), dropWhenCancelled: dropWhenCancelled).ConfigureAwait(false);
+    }
+
+    /// <summary>The copies of a text model in memory: how each was chosen (null: Idrak's own way), where its layers are, and whether it is in use.</summary>
+    internal IReadOnlyList<(string Variant, WeightPlan? Placement, bool IsInUse)> CopiesOf(string modelPath)
+    {
+        string start = $"{TextRole}|{Path.GetFullPath(modelPath)}|".ToUpperInvariant();
+        return [.. _host.Loaded.Where(m => m.Name.StartsWith(start, StringComparison.Ordinal))
+            .Select(m => (m.Name[(m.Name.IndexOf('|', start.Length) is var at and >= 0 ? at : m.Name.Length)..], _placed.GetValueOrDefault(m.Name), m.ActiveUsers > 0))];
+    }
+
+    // Null: load it as asked. Else the key of the copy to share.
+    private async Task<string?> KeepOneCopyAsync(string modelPath, AiModelSlot slot, int? context, ChatLoadSettings? chosen, CancellationToken ct)
+    {
+        if (chosen is null && !_host.Loaded.Any(m => m.Name.Contains(ChosenMark, StringComparison.Ordinal)))
+        {
+            return null; // nobody chose anything
+        }
+
+        string own = chosen is null ? string.Empty : Variant(chosen).ToUpperInvariant();
+        await UnloadAsync(
+            m => m.Role == TextRole && ModelSlotBindings.SamePath(_requests[m.Key].Path, modelPath)
+                && (chosen is null ? m.Key.Contains(ChosenMark, StringComparison.Ordinal) : !m.Key.EndsWith(own, StringComparison.Ordinal)),
+            ct).ConfigureAwait(false);
+        if (chosen is not null || context is not null)
+        {
+            return null;
+        }
+
+        string here = $"{TextRole}|{Path.GetFullPath(modelPath)}|{IdrakDeviceResolver.ToDevice(_deviceResolver.ChooseFor(slot))}{ChosenMark}".ToUpperInvariant();
+        return _host.Loaded.FirstOrDefault(m => m.Name.StartsWith(here, StringComparison.Ordinal))?.Name;
+    }
 
     /// <summary>
     /// The user chose the model at <paramref name="modelPath"/> for a run with <paramref name="context"/>: the text models nobody is
@@ -132,6 +180,11 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     /// </summary>
     internal Task UnloadForAsync(string modelPath, int context, CancellationToken ct) =>
         UnloadAsync(m => m.Role == TextRole && !(ModelSlotBindings.SamePath(_requests[m.Key].Path, modelPath) && m.Key.EndsWith(Variant(context)!, StringComparison.Ordinal)), ct);
+
+    private const string ChosenMark = "|CHOSEN|";
+
+    /// <summary>The end of the key of a model loaded as <paramref name="chosen"/>.</summary>
+    internal static string Variant(ChatLoadSettings chosen) => $"{ChosenMark}{chosen.Context}|{chosen.Placement}|{chosen.Weights}|";
 
     private static string? Variant(int? context) => context is { } tokens ? $"|{tokens}" : null;
 
@@ -218,17 +271,18 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         Func<string, Device, T> loader,
         CancellationToken ct,
         bool cpuOnly = false,
-        string? variant = null)
+        string? variant = null,
+        bool dropWhenCancelled = false)
         where T : class, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
         string fullPath = Path.GetFullPath(modelPath);
         Device on = cpuOnly ? Device.Cpu : IdrakDeviceResolver.ToDevice(_deviceResolver.ChooseFor(slot));
-        return await AcquireAsync<T>($"{role}|{fullPath}|{on}{variant}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, () => loader(fullPath, on)), ct).ConfigureAwait(false);
+        return await AcquireAsync<T>($"{role}|{fullPath}|{on}{variant}".ToUpperInvariant(), new ModelRequest(fullPath, role, on, () => loader(fullPath, on)), ct, dropWhenCancelled).ConfigureAwait(false);
     }
 
-    private async Task<ModelLease<T>> AcquireAsync<T>(string key, ModelRequest request, CancellationToken ct) where T : class
+    private async Task<ModelLease<T>> AcquireAsync<T>(string key, ModelRequest request, CancellationToken ct, bool dropWhenCancelled = false) where T : class
     {
         _requests[key] = request;
         Task<ModelHost<HostedModel>.Lease> acquiring = Task.Run(Acquire, ct);
@@ -262,6 +316,10 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
             if (ended.IsCompletedSuccessfully)
             {
                 End(ended.Result);
+                if (dropWhenCancelled)
+                {
+                    _host.Unload(key);
+                }
             }
             else if (ended.Exception is { } error)
             {
@@ -282,6 +340,15 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
     {
         ModelRequest request = _requests[key];
         IDisposable model = request.Load();
+        if (model is PretrainedModel { Placement: { } placement })
+        {
+            _placed[key] = placement;
+        }
+        else
+        {
+            _placed.TryRemove(key, out _);
+        }
+
         _logger.LogInformation("Loaded {Role} model {Name} on {Device}.", request.Role, request.Name, request.Device);
         return new HostedModel(model, error => OnUnloaded(request, error));
     }
@@ -338,11 +405,13 @@ public sealed class IdrakModelHost : IModelLeaseManagerPort, IDisposable
         }
     }
 
-    private PretrainedModel LoadText(string path, Device device, IProgress<double>? progress, int? context)
+    private PretrainedModel LoadText(string path, Device device, IProgress<double>? progress, int? context, ChatLoadSettings? chosen)
     {
         PretrainedOptions options = TextOptions(device) with
         {
             AutoWeightsContext = context,
+            Weights = IdrakWeights.Named(chosen?.Weights),
+            WeightPlacement = IdrakWeights.PlacementNamed(chosen?.Placement),
             Progress = progress is null ? null : new Progress<PretrainedLoadProgress>(p => progress.Report(p.Fraction))
         };
 

@@ -182,16 +182,16 @@ public sealed class ChatModelDownloads(
     /// <summary>Asks for a folder and links it; the files stay where they are.</summary>
     public async Task LinkFolderAsync()
     {
-        if ((pickFolder ?? PickFolder)() is { } folder)
+        if ((pickFolder ?? (() => PickFolder("Choose a model folder (it holds config.json and .safetensors, or .gguf files)")))() is { } folder)
         {
             Tell(await Task.Run(() => setup.LinkFolderAsync(folder)));
             InstalledChanged?.Invoke();
         }
     }
 
-    private static string? PickFolder()
+    internal static string? PickFolder(string title)
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a model folder (it holds config.json and .safetensors, or .gguf files)" };
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = title };
         return dialog.ShowDialog() == true ? dialog.FolderName : null;
     }
 

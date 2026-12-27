@@ -4,6 +4,8 @@ using Maswadda.App.AskPads;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.App.ViewModels.Ai;
+using Maswadda.Application.Ai;
+using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 
 namespace Maswadda.App.PadChat;
@@ -27,7 +29,7 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
 
     public PadChatViewModel(
         IPadChatPort port, BoardViewModel board, ISettingsService settings, IUiDeliveryBus bus, INotificationCenter notifications, ITokenCounterPort? tokens = null,
-        ChatModelListing? models = null, IModelLeaseManagerPort? leases = null, IClipboardPort? clipboard = null)
+        ChatModelListing? models = null, IModelLeaseManagerPort? leases = null, IClipboardPort? clipboard = null, IChatModelSettingsPort? modelSettings = null)
         : base(ex => notifications.ReportCrash("Chat", ex))
     {
         _port = port;
@@ -37,6 +39,8 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         _notifications = notifications;
         _tokens = tokens;
         ModelChoice = new ChatModelChoiceViewModel(models);
+        ModelSettings = modelSettings is null ? null
+            : new ChatModelSettingsViewModel(modelSettings, settings, () => new ChatModelTarget(ModelChoice.SelectedPath, IsAgent: false), leases, onError: Report);
         ModelChoice.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ChatModelChoiceViewModel.SelectedPath))
@@ -79,6 +83,9 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
 
     /// <summary>The model that answers here, for as long as the app is open.</summary>
     public ChatModelChoiceViewModel ModelChoice { get; }
+
+    /// <summary>The settings of that model (M11).</summary>
+    public ChatModelSettingsViewModel? ModelSettings { get; }
 
     /// <summary>Copies a turn's answer, or the code given.</summary>
     public ICommand CopyCommand { get; }
@@ -302,10 +309,14 @@ public sealed class PadChatViewModel : DrawerViewModelBase, IDisposable
         });
     }
 
-    private static string? NoteOf(TokenBudgetEstimate? estimate) =>
-        estimate is { } count && count.TokenCount > count.ContextLimit * IPadChatPort.CardsShare
-            ? $"They do not all fit: {count.TokenCount} tokens, and the chat has room for {count.ContextLimit * IPadChatPort.CardsShare:0}. The model will see the first part."
+    private string? NoteOf(TokenBudgetEstimate? estimate) =>
+        estimate is { } count && RoomOf(count) is var room && count.TokenCount > room
+            ? $"They do not all fit: {count.TokenCount} tokens, and the chat has room for {room:0}. The model will see the first part."
             : null;
+
+    // The user may have given the model another context.
+    private double RoomOf(TokenBudgetEstimate count) =>
+        (ChatModelChoices.Of(_settings.Current, ModelChoice.SelectedPath ?? ModelSlotBindings.TryGetPath(_settings.Current, ModelSlotBindings.Chat)).Load.Context ?? count.ContextLimit) * IPadChatPort.CardsShare;
 
     private void OnEstimatesChanged() => _ = _bus.RunOnUiAsync(() =>
     {

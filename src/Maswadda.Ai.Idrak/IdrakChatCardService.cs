@@ -61,8 +61,9 @@ public sealed class IdrakChatCardService(
                 found = found with { Hits = [.. found.Hits.Where(h => searchable.Contains(h.ItemId)).Take(Passages)] };
             }
 
-            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath).ConfigureAwait(false);
-            int context = Math.Min(IdrakModelHost.ContextLength, lease.Model.MaxPositions);
+            ChatModelSettings own = ChatModelChoices.Of(Settings, request.ModelPath ?? run.RequireModel().Path);
+            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath, chosen: own.Load).ConfigureAwait(false);
+            int context = Math.Min(own.Load.Context ?? IdrakModelHost.ContextLength, lease.Model.MaxPositions);
             return await threads.WithGeneratorAsync(lease.Model, async generator =>
             {
                 var chat = new ChatGenerator(generator, lease.Model.ChatTemplate ?? new ChatMLTemplate());
@@ -70,7 +71,7 @@ public sealed class IdrakChatCardService(
                 run.Report(55, "Answering");
                 return await AskAsync(
                     chat, chat, Ai.Prompts.ComposeSystem(Instructions(request.Question)).SystemPrompt, request, cards, context, notice, preview, run.Token,
-                    speed => Ai.Telemetry?.RecordGenerationMetrics(speed, lease.Name)).ConfigureAwait(false);
+                    speed => Ai.Telemetry?.RecordGenerationMetrics(speed, lease.Name), own.Answers).ConfigureAwait(false);
             }, run.Token).ConfigureAwait(false);
         }, ct, hasOwnModel: request.ModelPath is not null);
     }
@@ -81,7 +82,7 @@ public sealed class IdrakChatCardService(
     /// </summary>
     public static async Task<AiResult<ChatCardReply>> AskAsync(
         IChatModel model, ChatGenerator chat, string system, ChatCardRequest request, IReadOnlyList<ChatCardText> cards, int context, string? notice,
-        IProgress<string>? preview, CancellationToken ct, Action<double>? speed = null)
+        IProgress<string>? preview, CancellationToken ct, Action<double>? speed = null, ChatAnswerSettings? answers = null)
     {
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(request);
@@ -119,7 +120,7 @@ public sealed class IdrakChatCardService(
         }
 
         ConversationReply reply = await IdrakPadChatService.AskAsync(
-            model, fitted, request.Think, IdrakSpatialConversationService.ReplyOptions(context, fitted.ReplyTokens) with { RepeatStop = 4 }, preview, ct).ConfigureAwait(false);
+            model, fitted, request.Think, IdrakChatModelSettingsService.With(IdrakPadChatService.ReplyOptions(context, fitted.ReplyTokens), answers), preview, ct).ConfigureAwait(false);
         if (reply.Stats is { } stats)
         {
             speed?.Invoke(stats.TokensPerSecond);

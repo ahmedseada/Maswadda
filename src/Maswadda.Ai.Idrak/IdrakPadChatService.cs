@@ -37,15 +37,16 @@ public sealed class IdrakPadChatService(IdrakAiContext ai, IdrakSpatialConversat
 
         return RunAsync(AiFeatureId.PadChat, null, async run =>
         {
-            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath).ConfigureAwait(false);
-            int context = Math.Min(IdrakModelHost.ContextLength, lease.Model.MaxPositions);
+            ChatModelSettings own = ChatModelChoices.Of(Settings, request.ModelPath ?? run.RequireModel().Path);
+            using ModelLease<PretrainedModel> lease = await run.LeaseTextAsync(request.ModelPath, chosen: own.Load).ConfigureAwait(false);
+            int context = Math.Min(own.Load.Context ?? IdrakModelHost.ContextLength, lease.Model.MaxPositions);
             return await threads.WithGeneratorAsync(lease.Model, async generator =>
             {
                 var chat = new ChatGenerator(generator, lease.Model.ChatTemplate ?? new ChatMLTemplate());
                 FittedChat fitted = Fit(chat, Ai.Prompts.ComposeSystem(Instructions(request.Prompt)).SystemPrompt, request, context);
                 run.Report(55, "Answering");
                 ConversationReply reply = await AskAsync(
-                    chat, fitted, request.Think, IdrakSpatialConversationService.ReplyOptions(context, fitted.ReplyTokens) with { RepeatStop = 4 }, preview, run.Token)
+                    chat, fitted, request.Think, IdrakChatModelSettingsService.With(ReplyOptions(context, fitted.ReplyTokens), own.Answers), preview, run.Token)
                     .ConfigureAwait(false);
                 if (reply.Stats is { } stats)
                 {
@@ -56,6 +57,9 @@ public sealed class IdrakPadChatService(IdrakAiContext ai, IdrakSpatialConversat
             }, run.Token).ConfigureAwait(false);
         }, ct, hasOwnModel: request.ModelPath is not null);
     }
+
+    /// <summary>How a chat answers when the user chose nothing.</summary>
+    internal static GenerationOptions ReplyOptions(int context, int room) => IdrakSpatialConversationService.ReplyOptions(context, room) with { RepeatStop = 4 };
 
     /// <summary>What is sent: the system message with the cards, the turns that fit, and the new message.</summary>
     /// <param name="ReplyTokens">The room that is left for the reply.</param>

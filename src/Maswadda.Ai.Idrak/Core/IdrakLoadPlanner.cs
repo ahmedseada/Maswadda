@@ -25,7 +25,10 @@ public sealed record IdrakLoadPlan(MachineFitVerdict Verdict, WeightPlacementReq
     public long WorkingBytes => Request is { } r ? r.WorkingBytes + (r.Layers * r.LayerCacheBytes) : 0;
 
     /// <summary>The weights and working memory Idrak counted (0 when unknown).</summary>
-    public long NeededBytes => Request is { } r ? r.FixedBytes + (r.Layers * r.LayerBytes) + WorkingBytes : 0;
+    public long NeededBytes => WeightBytes + WorkingBytes;
+
+    /// <summary>The weights alone (0 when unknown).</summary>
+    public long WeightBytes => Request is { } r ? r.FixedBytes + (r.Layers * r.LayerBytes) : 0;
 
     /// <summary>The memory the device reported free when planned, or null.</summary>
     public long? AvailableBytes => Request?.AvailableBytes;
@@ -98,8 +101,55 @@ public static class IdrakLoadPlanner
         int tokens = Math.Min(Math.Max(1, context), spec.MaxPositions);
         WeightPlacementRequest request = AutoWeights.PlacementRequest(
             spec, tokens, device, device.Backend.AvailableMemory(), WeightPlacements.DefaultDeviceLayers, AutoWeights.DefaultHeadroom, stored, null);
+        return Place(request, tokens, null);
+    }
+
+    /// <summary>
+    /// Idrak's plan for the model at <paramref name="path"/> in each of <paramref name="formats"/> (null: as stored), with the
+    /// cache its load would count (<see cref="AutoWeights.LayerCache"/>). A format Idrak cannot plan is Unknown, with its reason.
+    /// </summary>
+    /// <param name="placement">The user's placement, or null for Idrak's own choice.</param>
+    public static IReadOnlyList<(IElementType? Weights, IdrakLoadPlan Plan)> PlanFormats(
+        string path, DecoderSpec spec, Device device, int context, IWeightPlacement? placement, IReadOnlyList<IElementType?> formats, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(formats);
+        ICheckpointFormat format = PretrainedModel.FormatOf(path, IdrakFamilies.Text);
+        using ITensorStore stored = format.Open(format.Prepare(path));
+        int tokens = Math.Min(Math.Max(1, context), spec.MaxPositions);
+        long? free = device.Backend.AvailableMemory(); // once, so that the formats are compared fairly
+        return [.. formats.Select(weights =>
+        {
+            ct.ThrowIfCancellationRequested();
+            return (weights, PlanOne(weights));
+        })];
+
+        IdrakLoadPlan PlanOne(IElementType? weights)
+        {
+            WeightPlacementRequest? request = null;
+            try
+            {
+                request = AutoWeights.PlacementRequest(
+                    spec, tokens, device, free, WeightPlacements.DefaultDeviceLayers, AutoWeights.DefaultHeadroom, stored, weights);
+                request = request with { LayerCacheBytes = AutoWeights.LayerCache(spec, tokens, request, KeyValueLayouts.DefaultLayout).Bytes };
+                return Place(request, tokens, placement);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Streaming where the device cannot is Idrak's "does not fit"; anything else is not known.
+                return new IdrakLoadPlan(ex is NotSupportedException ? MachineFitVerdict.DoesNotFit : MachineFitVerdict.Unknown, request, null, tokens, ex.Message);
+            }
+        }
+    }
+
+    // Where the layers go, by the placement the user or IDRAK_WEIGHT_PLACEMENT names, else Idrak's own choice.
+    private static IdrakLoadPlan Place(WeightPlacementRequest request, int tokens, IWeightPlacement? chosen)
+    {
+        Device device = request.Device;
         string? named = Environment.GetEnvironmentVariable(WeightPlacements.PlacementVariable)?.Trim();
-        IWeightPlacement places = WeightPlacements.All.FirstOrDefault(p => p.Name.Equals(named, StringComparison.OrdinalIgnoreCase)) ?? new WeightPlacements.AutoPlacement();
+        IWeightPlacement places = chosen
+            ?? WeightPlacements.All.FirstOrDefault(p => p.Name.Equals(named, StringComparison.OrdinalIgnoreCase)) ?? new WeightPlacements.AutoPlacement();
         WeightPlan? placement = device.IsGpu ? places.Place(request) : null;
         bool whole = placement is null ? request.Fits : !placement.Split && !placement.Stream;
         var plan = new IdrakLoadPlan(whole ? MachineFitVerdict.Fits : MachineFitVerdict.Tight, request, whole ? null : placement, tokens, string.Empty);

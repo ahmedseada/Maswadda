@@ -113,6 +113,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IPadChatPort, IdrakPadChatService>();
         services.TryAddSingleton<IChatCardPort, IdrakChatCardService>();
         services.TryAddSingleton<IPadAgentPort, PadAgent.IdrakPadAgentService>();
+        services.TryAddSingleton<IChatModelSettingsPort, IdrakChatModelSettingsService>();
         services.Replace(ServiceDescriptor.Singleton<ISpatialVisionWorkflowPort, IdrakSpatialVisionService>());
         services.Replace(ServiceDescriptor.Singleton<IBoardRasterExportPort, IdrakBoardRasterizerService>());
         services.Replace(ServiceDescriptor.Singleton<ISpatialAudioWorkflowPort, IdrakSpatialAudioService>());

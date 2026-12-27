@@ -4,11 +4,11 @@
 
 **Only Idrak.** This list holds only features that Idrak does. A feature that Idrak cannot do is not listed and not built. Taken off on 24 December 2026, because Idrak does not do them: N3, W14, V16, I12 and M7.
 
-Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026; R9 on 25 December 2026, R5, C19, C20, C21, W17 and W18 on 27 December 2026.
+Name a feature by its ID, for example "build S2". An ID is never used again for something else. Checked against the code on 24 December 2026; R9 on 25 December 2026, R5, C19, C20, C21, W17, W18 and M11 on 27 December 2026.
 
 ## Totals
 
-Maswadda has **77 AI features**: 75 done and 2 partly done. **33 more** are worth building, and 14 were tried or removed.
+Maswadda has **78 AI features**: 76 done and 2 partly done. **32 more** are worth building, and 14 were tried or removed.
 
 | Group | Done | Partly | Possible | Checked with a real model |
 |---|---|---|---|---|
@@ -20,11 +20,11 @@ Maswadda has **77 AI features**: 75 done and 2 partly done. **33 more** are wort
 | Organizing | 10 | 0 | 3 | 8 |
 | Learning | 5 | 0 | 5 | 2 |
 | Chat and research | 6 | 0 | 3 | 4 |
-| Models and settings | 6 | 0 | 4 | 1 |
+| Models and settings | 7 | 0 | 3 | 2 |
 | Connections | 3 | 1 | 3 | 1 |
-| **All** | 75 | 2 | 33 | 41 |
+| **All** | 76 | 2 | 32 | 42 |
 
-Of the 77 features, 41 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
+Of the 78 features, 42 have a recorded run with a real model. For the other 36 the project records automatic tests only. Some of them also have a test for a real model, but no result is written down. The 14 left out are counted apart, in their own list.
 
 ## Marks
 
@@ -45,7 +45,7 @@ Of the 77 features, 41 have a recorded run with a real model. For the other 36 t
 | No model | No model at all | 1 | Yes |
 | Tiny | Under 100 million parameters. Runs anywhere | 6 | Yes |
 | Small | 0.1 to 1 billion | 3 | Yes |
-| Medium | 1 to about 8 billion | 19 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
+| Medium | 1 to about 8 billion | 18 | Mostly. Qwen2.5-Coder-7B was measured and fits whole; the others should fit when compressed to 4 bits. One big model at a time |
 | Huge | Over 8 billion | 4 | No. It would run partly in main memory, slowly |
 
 The app has no size setting: the user chooses any installed model, and Idrak decides how it runs.
@@ -62,7 +62,7 @@ The app has no size setting: the user chooses any installed model, and Idrak dec
 
 **On hold, for later:** reading text from pictures (OCR) and watching folders: I8, I9, I10 and N4. The owner must agree before any of them starts. The owner agreed to S4 and I11 on 24 December 2026. What already works stays in the app.
 
-C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. They are done since that day. W18: the owner agreed on 27 December 2026 that it is built, and it is done since that day. M11: the owner agreed on 27 December 2026 that it is built, for the Chat card and for the chat with the pad.
+C19, C20, C21 and W17: the owner agreed on 27 December 2026 that they are built. They are done since that day. W18: the owner agreed on 27 December 2026 that it is built, and it is done since that day. M11: the owner agreed on 27 December 2026 that it is built, for the Chat card and for the chat with the pad, and it is done since that day.
 
 ## Feature tree
 
@@ -183,9 +183,9 @@ Maswadda AI
 │   ├── [x] M4 Model Arena  [Any two models | done | ☑]
 │   ├── [x] M5 Keep AI light  [No model | done | ☑]
 │   ├── [x] M6 See if the selection fits the model  [No model | done | ☑]
+│   ├── [x] M11 Model settings in the chat  [Any chat model | done | ✅]
 │   ├── [ ] M8 Faster answers from big models  [Medium | work S | Useful]
 │   ├── [ ] M9 Run a model bigger than the GPU  [Huge | work M | Good to have]
-│   ├── [ ] M11 Model settings in the chat  [Medium | work L | Must have]
 │   └── [ ] M10 Learn my writing style  [Small | work L | Good to have]
 └── Connections
     ├── [x] N1 Maswadda as tools for Claude Code  [No model | done | ☑]
@@ -324,9 +324,9 @@ Maswadda AI
 - [x] **M4 Model Arena** ☑ Compares models on your own cards: side by side, blind vote, scores.
 - [x] **M5 Keep AI light** ☑ Unloads every idle model after the minutes you set; Eco mode limits threads and memory and waits on battery.
 - [x] **M6 See if the selection fits the model** ☑ Counts the selected cards with the chat model's own tokenizer. Without one it says that the count is not available.
+- [x] **M11 Model settings in the chat** ✅ The gear beside the model in the Chat card and in the chat with the pad: choose a smaller format of the model's weights, see before loading whether it fits, save a smaller copy of a GGUF model, and set the context length and how it answers.
 - [ ] **M8 Faster answers from big models** (Useful · Medium model · work S) The small Qwen drafts and the 8B checks: the same answer, sooner.
 - [ ] **M9 Run a model bigger than the GPU** (Good to have · Huge model · work M) Loads a 30B model partly in main memory for a task you leave running.
-- [ ] **M11 Model settings in the chat** (Must have · Medium model · work L) In the Chat card and the chat with the pad: choose the format of the model's weights, see before loading whether it fits, make a smaller copy, and set the context length and how it answers.
 - [ ] **M10 Learn my writing style** (Good to have · Small model · work L) Trains a small add-on from notes you choose, so rewrites sound like you. All on your PC.
 
 ### Connections
@@ -481,6 +481,7 @@ The tests of 24 December 2026 used Qwen3-0.6B and 1.7B, whisper-tiny and whisper
 | M4 | Settings › "Compare models…"; palette "Model Arena: Compare Local Models"; AI workbench › "Open Arena" | `CreateGenerator`, `ChatGenerator`, `ISpeechRecognizer`, `TuningMetrics` | Any two models | ☑ | – |
 | M5 | Settings › AI & Models (Models) and Settings › Eco mode | `ModelHost`, `ComputeResources` | None | ☑ | A model that does not fit beside another gets GPU memory lent by it (`ComputeResources.LendDeviceMemory`; Idrak's default is off, the owner agreed on 27 December 2026). RTX 5050 Laptop 8 GB, Qwen3-8B Q4 for the chat and the 1.7B function model, 3 runs each: off, 190 to 206 s for 3 requests and a good chat afterwards in 1 of 3 runs; on, 27, 27 and 111 s and 3 of 3. With it on, 2 of 9 requests ran out of GPU memory. The lending model runs slower meanwhile |
 | M6 | The "tok" badge on the canvas when cards are selected | `PretrainedTokenizers` | None (only the word list of a model) | ☑ | – |
+| M11 | The gear beside the model in the Chat card (also in Agent mode) and in the chat with the pad | `PretrainedOptions.Weights`, `WeightMixes.Ladder`, `AutoWeights.PlacementRequest`, `WeightPlacements`, `PretrainedModel.ConvertGguf`, `GenerationOptions` | Any chat model | ✅ | The choices belong to the model, for every chat; without one, everything is as before. "Use" loads the format, and choosing alone loads nothing. A smaller format answers worse. Idrak keeps the GGUF models it converted and loads them quickly the next time; other models it converts again at every load. Below 4 bits it first measures the model, up to 15 minutes, and that was not run to the end. Saving a copy shows no percent and cannot be stopped halfway, because Idrak has neither: after Cancel it ends in the background and the file is removed. The agent keeps its own measured answer settings, and changing them can make it use its tools worse. RTX 5050 Laptop 8 GB, the same 10 short questions (4 Arabic) with the answers written down before: Qwen3-1.7B as stored 7 right, load 2.5 s, 92 tokens a second, 3.6 GB of GPU memory; in Q4_K (3 runs) 5, 7 and 7 right, load 69, 71 and 89 s, 214 to 236 tokens a second, 1.1 GB. Qwen3-8B Q4_K_M as stored 9 right, 8.8 s, 58 tokens a second, 5.2 GB; in Q4_K (3 runs) 9 right each time, 77 and 96 s when it has to convert and 9.8 s from the kept copy, 51 to 56 tokens a second, 4.8 to 5.3 GB; a saved copy in Q4_K 9 right, 72 s to write 4.3 GB, load 6.5 s, 54 tokens a second. Every one fitted as Idrak foretold |
 
 ### Connections
 
@@ -562,7 +563,6 @@ Nothing here is built, and no quality is promised. "Now" means that the parts ar
 |---|---|---|---|---|---|---|---|
 | M8 | Settings › AI & Models | `SpeculativeDecoding`, `GenerationOptions.Draft` | Medium | Should fit, not measured | S | Now | Not measured, and both must fit in 8 GB |
 | M9 | Settings › AI & Models | `ExpertPlacements`, `WeightPlacements` | Huge | No | M | Now | Needs a lot of main memory and is slow. Not tested |
-| M11 | The model picker of the Chat card and of the chat with the pad | `PretrainedOptions`, `WeightMixes`, `PretrainedModel.ConvertGguf`, `AutoWeights`, `WeightPlacements`, `GenerationOptions` | Medium | Should fit, not measured | L | Now | Any chat model. Only GGUF models keep a converted copy. A smaller format answers worse |
 | M10 | Settings › AI & Models | `FineTuner` | Small | Should fit, not measured | L | Now | Needs a few hundred good examples; a style, not knowledge |
 
 ### Connections
@@ -616,6 +616,7 @@ Checked in the code on 24 December 2026, feature by feature. `IdrakOnlyTests` ke
 | R9 | Idrak finds the passages, puts them into the messages, answers and reads the citations | Idrak. Maswadda adds the card, the list of cards, the saving, and keeps the search on this pad |
 | S4, R4, C8 | Idrak finds the passages and answers (`Chunker`, `RetrievalIndex`, `Rag`) | Idrak. Maswadda turns a passage's place into a line number |
 | I11 | Idrak's PDF reader and line reader | Idrak |
+| M11 | Idrak: its plan, its load, its conversion | Idrak. Maswadda keeps the choices, checks the typed numbers and the free disk space, and writes a copy under a name of its own first. Idrak's public plan counts one format for the whole model, so below 4 bits the real size is a little larger, and the panel says so |
 | M1 to M6 | Idrak | Idrak. Maswadda only searches for model folders and remembers which model the user chose |
 | N1, N2 | Idrak's MCP | No model |
 

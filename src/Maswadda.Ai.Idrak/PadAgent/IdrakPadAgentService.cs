@@ -50,11 +50,12 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
         return RunAsync(AiFeatureId.PadAgent, null, async run =>
         {
             string path = request.ModelPath ?? run.RequireModel().Path;
+            ChatModelSettings own = ChatModelChoices.Of(Settings, path);
             var stages = new AgentStages(desk.Report);
             using var turns = new AgentTurns(
-                () => run.LeaseTextAsync(request.ModelPath), token => Ai.Host.UnloadOtherTextModelsAsync(path, token), stages);
+                () => run.LeaseTextAsync(request.ModelPath, chosen: own.Load), token => Ai.Host.UnloadOtherTextModelsAsync(path, token), stages, own.Load.Context);
             await turns.LoadAsync().ConfigureAwait(false);
-            int context = Math.Min(IdrakModelHost.ContextLength, turns.MaxPositions);
+            int context = turns.Context;
             using var watching = CancellationTokenSource.CreateLinkedTokenSource(run.Token);
             Task watch = WatchPreparingAsync(stages.ReportPreparing, watching.Token);
             try
@@ -63,7 +64,7 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
                 var writer = new PadWriter(this, request, path, turns, stages);
                 Prepared prepared = await PrepareAsync(
                     turns, turns.Chat, Ai.Prompts.ComposeSystem(PadAgentTools.System).SystemPrompt, request, desk, FindAsync, context, preview, run.Token,
-                    new PadAgentReach(writer, FindAnywhereAsync)).ConfigureAwait(false);
+                    new PadAgentReach(writer, FindAnywhereAsync), own.AgentAnswers).ConfigureAwait(false);
                 return await TellAsync(prepared, request, run.Token, speed => Ai.Telemetry?.RecordGenerationMetrics(speed, turns.Name)).ConfigureAwait(false);
             }
             finally
@@ -92,7 +93,7 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
     // Apart from the conversation itself, so that nothing of it holds the generator while the model is let go.
     private static async Task<Prepared> PrepareAsync(
         IChatModel model, ChatGenerator chat, string system, PadAgentRequest request, IPadAgentDesk desk, Func<string, int, CancellationToken, Task<IReadOnlyList<Guid>>> find,
-        int context, IProgress<string>? preview, CancellationToken ct, PadAgentReach? reach)
+        int context, IProgress<string>? preview, CancellationToken ct, PadAgentReach? reach, ChatAnswerSettings? answers = null)
     {
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(request);
@@ -104,7 +105,7 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
         // Half of the context stays free for the tools' definitions, what they answer, and the reply.
         IdrakPadChatService.FittedChat fitted = IdrakPadChatService.Fit(chat, system, new PadChatRequest([], request.History, prompt, request.Think), context / 2);
         Conversation conversation = Conversation.For(model).Messages(fitted.Messages).Tools(tools.Registry()).MaxToolRounds(MaxToolRounds)
-            .Think(request.Think).Options(ReplyOptions(request.Think, context)).Build();
+            .Think(request.Think).Options(IdrakChatModelSettingsService.With(ReplyOptions(request.Think, context), answers)).Build();
         var shown = new LiveAnswer(
             preview, IdrakChat.StartsInReasoning(chat, new ChatRequest([.. fitted.Messages, new ChatMessage("user", fitted.Prompt)], Think: request.Think)));
         return new Prepared(tools, conversation, fitted.Prompt, fitted.Notice, shown, stop);
@@ -163,7 +164,7 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
     }
 
     // Greedy when it answers at once; Qwen's advice for reasoning, with a fixed seed. No repeat penalty: an edit must copy text.
-    private static GenerationOptions ReplyOptions(bool think, int context) => think
+    internal static GenerationOptions ReplyOptions(bool think, int context) => think
         ? new() { Temperature = 0.6f, TopK = 20, TopP = 0.95f, RepeatPenalty = 1f, Seed = 1, NumPredict = Math.Max(1536, context / 4), NumCtx = context, SlideContext = false, RepeatStop = 6 }
         : new() { Temperature = 0f, TopK = 1, TopP = 1f, RepeatPenalty = 1f, NumPredict = Math.Max(512, context / 4), NumCtx = context, SlideContext = false, RepeatStop = 6 };
 
@@ -248,9 +249,16 @@ public sealed class IdrakPadAgentService(IdrakAiContext ai, IdrakHybridSearchSer
                     await service.Ai.Host.UnloadOtherTextModelsAsync(path, ct).ConfigureAwait(false);
                 }
 
+                // Held while the text is written: the features that write share this copy, so the model is not loaded twice.
+                ChatLoadSettings chosen = ChatModelChoices.Of(service.Settings, path).Load;
+                using ModelLease<PretrainedModel>? held = chosen.IsDefault ? null : await service.Ai.Host.LeaseTextAsync(path, ct: ct, chosen: chosen).ConfigureAwait(false);
                 AiResult<T> made = await work(path, new Words(words => stages.Set($"{doing}… {words} {(words == 1 ? "word" : "words")}"))).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested(); // the services give a failure for it
                 return made;
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+            {
+                return AiResult<T>.Fail(IdrakErrors.Failed(ModelNames.Of(path), ex)); // the services give their own failures: this is the load above
             }
             finally
             {

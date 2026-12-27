@@ -66,6 +66,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
     private BoardViewModel? _board;
     private readonly ChatModelChoiceViewModel _chatModel;
     private readonly ChatModelChoiceViewModel _agentModel;
+    private readonly ChatModelSettingsViewModel? _modelSettings;
     private bool _isAnswering;
     private IReadOnlyList<ChatCardChip> _cards = [];
     private ChatAgentRun? _agent;
@@ -81,6 +82,11 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         _chatModel = new ChatModelChoiceViewModel(models);
         _agentModel = new ChatModelChoiceViewModel(models, remark: FunctionModelTrials.Of, remarkSource: FunctionModelTrials.Conditions, feature: AiFeatureId.PadAgent, nameSettings: NameAgentDefault);
         (_agentModel.Options[0].Label, _agentModel.Options[0].Detail) = ("Same as chat", "The model of the pad agent in Settings → AI & Models, or the model of this chat when none is chosen there.");
+        if (_settings is not null && GetAppService<IChatModelSettingsPort>() is { } port)
+        {
+            _modelSettings = new ChatModelSettingsViewModel(port, _settings, () => new ChatModelTarget(UseAgent ? AgentPath : Chat.Data.ModelPath, UseAgent), GetAppService<IModelLeaseManagerPort>(), onError: OnError);
+        }
+
         _chatModel.PropertyChanged += OnModelChosen;
         _agentModel.PropertyChanged += OnModelChosen;
         PropertyChanged += OnSelfChanged;
@@ -152,6 +158,9 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
 
     /// <summary>The model of what the next message is for: the agent has its own.</summary>
     public ChatModelChoiceViewModel ModelChoice => UseAgent ? _agentModel : _chatModel;
+
+    /// <summary>The settings of the model that answers here (M11); null for a guest of a shared pad.</summary>
+    public ChatModelSettingsViewModel? ModelSettings => CanUseAgent ? _modelSettings : null;
 
     /// <summary>The message box, with its list of cards.</summary>
     public ChatMessageBox Message { get; }
@@ -662,6 +671,7 @@ public sealed class ChatElementViewModel : CanvasItemViewModel
         OnPropertyChanged(nameof(CanUseAgent));
         OnPropertyChanged(nameof(UseAgent));
         OnPropertyChanged(nameof(ModelChoice));
+        OnPropertyChanged(nameof(ModelSettings));
         OnPropertyChanged(nameof(Start));
         OnPropertyChanged(nameof(Placeholder));
         OnPropertyChanged(nameof(ShowsPadChoice));
