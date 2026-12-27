@@ -45,6 +45,20 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
         return title.Length == 0 ? body : $"{title}\n{body}";
     }
 
+    /// <summary>What a reader outside the app gets of a card's text: rows that are saved as data come as lines.</summary>
+    public static string? Readable(CanvasItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return RowsText(item) ?? item.TextContent;
+    }
+
+    private static string? RowsText(CanvasItem item) => item.ItemType switch
+    {
+        CanvasItemType.Assumptions => AssumptionsElementCore.Load(item.TextContent).ToPlainText(),
+        CanvasItemType.Steps => StepsElementCore.Load(item.TextContent).ToPlainText(),
+        _ => null
+    };
+
     private static string BodyOf(CanvasItem item)
     {
         string content = item.TextContent ?? string.Empty;
@@ -75,6 +89,9 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
                 return RulerElementCore.Load(content).ToPlainText();
             case CanvasItemType.ExplainError:
                 return ExplainErrorElementCore.Load(content).ToPlainText();
+            case CanvasItemType.Assumptions:
+            case CanvasItemType.Steps:
+                return RowsText(item)!;
             case CanvasItemType.Event:
                 return EventElementCore.Load(content).ToPlainText();
             case CanvasItemType.Hook:

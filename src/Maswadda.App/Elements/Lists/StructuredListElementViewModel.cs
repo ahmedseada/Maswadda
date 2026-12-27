@@ -20,7 +20,7 @@ public readonly record struct ParsedListRow(string Text, int Depth, bool IsCheck
 /// Alt+Up / Alt+Down and drag move a row with its children, fold hides children.
 /// Subclasses only define the line format, the marker and the renderings of a row.
 /// </summary>
-public abstract class StructuredListElementViewModel : CanvasItemViewModel
+public abstract class StructuredListElementViewModel : CanvasItemViewModel, IRowKeys
 {
     /// <summary>Deepest nesting level.</summary>
     public const int MaxDepth = 8;
@@ -432,6 +432,36 @@ public abstract class StructuredListElementViewModel : CanvasItemViewModel
 
     /// <summary>The same for edits that return a row (focus target); non-null means it changed something.</summary>
     public Task EditAndSaveAsync(Func<ListRowViewModel?> edit) => EditAndSaveAsync(() => edit() is not null);
+
+    RowEdit? IRowKeys.Edit(ElementBehaviors.RowKeyAction action, object row, int caret)
+    {
+        if (row is not ListRowViewModel at)
+        {
+            return null;
+        }
+
+        switch (action)
+        {
+            case ElementBehaviors.RowKeyAction.InsertRow:
+                return new RowEdit(InsertRowAfter(at, caret), 0, CommitEditsAsync());
+            case ElementBehaviors.RowKeyAction.RemoveEmptyRow:
+                return new RowEdit(RemoveRowKeepingChildren(at), int.MaxValue, CommitEditsAsync());
+            case ElementBehaviors.RowKeyAction.Indent:
+                return new RowEdit(at, caret, EditAndSaveAsync(() => IndentRow(at)));
+            case ElementBehaviors.RowKeyAction.Outdent:
+                return new RowEdit(at, caret, EditAndSaveAsync(() => OutdentRow(at)));
+            case ElementBehaviors.RowKeyAction.MoveUp:
+                return new RowEdit(at, caret, EditAndSaveAsync(() => MoveRowUp(at)));
+            case ElementBehaviors.RowKeyAction.MoveDown:
+                return new RowEdit(at, caret, EditAndSaveAsync(() => MoveRowDown(at)));
+            case ElementBehaviors.RowKeyAction.FocusAbove:
+                return new RowEdit(RowAbove(at), caret, Task.CompletedTask);
+            case ElementBehaviors.RowKeyAction.FocusBelow:
+                return new RowEdit(RowBelow(at), caret, Task.CompletedTask);
+            default:
+                return new RowEdit(null, 0, this is TaskListElementViewModel tasks ? EditAndSaveAsync(() => tasks.ToggleChecked(at)) : Task.CompletedTask);
+        }
+    }
 
     // ------------------------------------------------------------------ persistence
 

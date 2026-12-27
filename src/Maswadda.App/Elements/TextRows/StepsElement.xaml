@@ -1,0 +1,221 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Lists/ListElement.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/TextRows/TextRows.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Slider/menu icon: two boxes with an arrow, over a line with dots. -->
+    <Geometry x:Key="IconElementSteps">M 1.8,2.5 L 5.8,2.5 L 5.8,6.5 L 1.8,6.5 Z M 10.2,2.5 L 14.2,2.5 L 14.2,6.5 L 10.2,6.5 Z M 6.8,4.5 L 9.2,4.5 M 3.8,10.2 A 1.6,1.6 0 1 1 3.7,10.2 M 12.2,10.2 A 1.6,1.6 0 1 1 12.1,10.2 M 5.4,11.8 L 10.6,11.8</Geometry>
+
+    <!-- ===== Process: connected boxes ===== -->
+    <!-- The tools of a box. They are only made for the box that has the mouse or the keyboard: a long process has hundreds of boxes. -->
+    <DataTemplate x:Key="StepBoxToolsTemplate" DataType="{x:Type elements:StepRowViewModel}">
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource TextRowRemoveButtonStyle}" Opacity="0.8"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource TextRowNoteButtonStyle}" Opacity="0.8"/>
+            <elements:RowGrip Style="{StaticResource ListRowGripStyle}" Cursor="SizeAll" Opacity="0.75" ToolTip="Drag to reorder (or Alt+↑ / Alt+↓ in the step)"/>
+        </DockPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="StepBoxTemplate" DataType="{x:Type elements:StepRowViewModel}">
+        <Border x:Name="Box" Style="{StaticResource ElementFieldPanelStyle}" Padding="7,4,5,6">
+            <DockPanel Style="{StaticResource TextRowContainerStyle}" behaviors:DragReorder.Orientation="Horizontal">
+                <DockPanel DockPanel.Dock="Top" LastChildFill="False" Height="15" Margin="0,0,0,1">
+                    <TextBlock Text="{Binding Number}" Style="{StaticResource ElementMutedTextStyle}" FontWeight="SemiBold" Margin="3,0,4,0"/>
+                    <ContentControl x:Name="Tools" DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource StepBoxToolsTemplate}" Focusable="False">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </ContentControl.Style>
+                    </ContentControl>
+                </DockPanel>
+                <StackPanel>
+                    <Grid>
+                        <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextRowEditorStyle}" FontWeight="SemiBold"
+                                 behaviors:VoiceDictation.ShowMic="False" emoji:EmojiButton.Show="False" AutomationProperties.Name="Step"/>
+                        <TextBlock Text="{Binding (elements:ElementChrome.Owner).RowHint, RelativeSource={RelativeSource Self}}" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                    </Grid>
+                    <ItemsControl Style="{StaticResource TextRowNotesStyle}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <Trigger SourceName="Box" Property="IsMouseOver" Value="True">
+                <Setter TargetName="Tools" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger SourceName="Box" Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="Tools" Property="Visibility" Value="Visible"/>
+            </Trigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ProcessTemplate" DataType="{x:Type elements:StepsElementViewModel}">
+        <elements:StepFlow Steps="{Binding Rows}" Focusable="False" elements:ElementBehaviors.ShownItem="{Binding RowToShow}"
+                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.CacheLengthUnit="Item" VirtualizingPanel.CacheLength="1" VirtualizingPanel.ScrollUnit="Pixel">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.Template>
+                <ControlTemplate TargetType="ItemsControl">
+                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ItemsPresenter/>
+                    </ScrollViewer>
+                </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type elements:StepLine}">
+                    <ItemsControl ItemsSource="{Binding Boxes}" ItemTemplate="{StaticResource StepBoxTemplate}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <elements:StepLinePanel Columns="{Binding Columns}" IsFirstLine="{Binding IsFirst}" ArrowBrush="{DynamicResource TextMutedBrush}"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </elements:StepFlow>
+    </DataTemplate>
+
+    <!-- ===== Stepper: numbered circles on a line ===== -->
+    <DataTemplate x:Key="StepCircleTemplate" DataType="{x:Type elements:StepRowViewModel}">
+        <Button Command="{Binding (elements:ElementChrome.Owner).GoToCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}" Cursor="Hand"
+                ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}" elements:ListRowActions.IsEnabled="True"
+                behaviors:DragReorder.IsDragSource="True" behaviors:DragReorder.Orientation="Horizontal"
+                behaviors:DragReorder.DropCommand="{Binding (elements:ElementChrome.Owner).MoveRowCommand, RelativeSource={RelativeSource Self}}">
+            <Button.Width>
+                <MultiBinding Converter="{x:Static elements:ShareOfWidthConverter.Instance}" ConverterParameter="62">
+                    <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                    <Binding Path="Items.Count" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                </MultiBinding>
+            </Button.Width>
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <StackPanel Background="Transparent">
+                        <Grid Height="30">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="32"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Rectangle x:Name="Before" Height="2" Fill="{DynamicResource BorderStrongBrush}"/>
+                            <Border x:Name="Circle" Grid.Column="1" Width="24" Height="24" CornerRadius="12" BorderThickness="1.5" BorderBrush="{DynamicResource TextMutedBrush}">
+                                <TextBlock x:Name="Mark" Text="{Binding Mark}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <Rectangle x:Name="After" Grid.Column="2" Height="2" Fill="{DynamicResource BorderStrongBrush}"/>
+                        </Grid>
+                        <TextBlock x:Name="Label" Text="{Binding Text}" FontSize="10.5" Opacity="0.7" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="3,1,3,0" Height="15"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsFirst}" Value="True">
+                            <Setter TargetName="Before" Property="Visibility" Value="Hidden"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsLast}" Value="True">
+                            <Setter TargetName="After" Property="Visibility" Value="Hidden"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsShown}" Value="True">
+                            <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
+                            <Setter TargetName="Label" Property="Opacity" Value="1"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                            <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Circle" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            <Setter TargetName="Circle" Property="BorderThickness" Value="2.5"/>
+                            <Setter TargetName="Circle" Property="Width" Value="28"/>
+                            <Setter TargetName="Circle" Property="Height" Value="28"/>
+                            <Setter TargetName="Circle" Property="CornerRadius" Value="14"/>
+                            <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            <Setter TargetName="Before" Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsDone}" Value="True">
+                            <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Circle" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Mark" Property="Foreground" Value="White"/>
+                            <Setter TargetName="Before" Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="After" Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                            <Setter TargetName="Circle" Property="BorderThickness" Value="3"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ShownStepTemplate" DataType="{x:Type elements:StepRowViewModel}">
+        <DockPanel Style="{StaticResource TextRowContainerStyle}" behaviors:DragReorder.DropCommand="{x:Null}">
+            <Button DockPanel.Dock="Right" Style="{StaticResource TextRowRemoveButtonStyle}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource TextRowNoteButtonStyle}"/>
+            <StackPanel>
+                <Grid>
+                    <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextRowEditorStyle}" FontWeight="SemiBold"
+                             FontSize="{Binding (elements:ElementChrome.Owner).BodyFontSize, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Step"/>
+                    <TextBlock Text="{Binding (elements:ElementChrome.Owner).RowHint, RelativeSource={RelativeSource Self}}" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                </Grid>
+                <ItemsControl Style="{StaticResource TextRowNotesStyle}"/>
+            </StackPanel>
+        </DockPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="StepperTemplate" DataType="{x:Type elements:StepsElementViewModel}">
+        <DockPanel>
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource StepCircleTemplate}" Focusable="False" elements:ElementBehaviors.ShownItem="{Binding RowToShow}"
+                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" Margin="0,2,0,6">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+            </ItemsControl>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Shown}" ItemTemplate="{StaticResource ShownStepTemplate}" Focusable="False"/>
+                    <TextBlock Text="✓ All steps are done" Style="{StaticResource ElementPrimaryTextStyle}" FlowDirection="LeftToRight" TextAlignment="Center" FontWeight="SemiBold" Margin="0,6,0,0"
+                               Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Body: the switch, the steps in the chosen mode, "+ Add", and Back and Next of the stepper. -->
+    <DataTemplate DataType="{x:Type elements:StepsElementViewModel}">
+        <DockPanel FlowDirection="{Binding Direction}">
+            <ItemsControl DockPanel.Dock="Top" Style="{StaticResource ElementModeSwitchStyle}" Margin="0,0,0,5"/>
+            <DockPanel DockPanel.Dock="Bottom" LastChildFill="False" Margin="0,5,0,0">
+                <Button Style="{StaticResource TextRowAddButtonStyle}"/>
+                <StackPanel x:Name="Moves" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button x:Name="Restart" Content="Start again" Command="{Binding RestartCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Back to the first step" Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Content="Back" Command="{Binding BackCommand}" IsEnabled="{Binding CanGoBack}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="To the step before"/>
+                    <Button Content="{Binding NextLabel}" Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}" Style="{StaticResource ElementInlineButtonStyle}" Margin="3,0,0,0"
+                            BorderBrush="{DynamicResource AccentBrush}" ToolTip="This step is done" Visibility="{Binding IsFinished, Converter={StaticResource InverseBoolToVisibility}}"/>
+                </StackPanel>
+            </DockPanel>
+            <ContentControl x:Name="Steps" Content="{Binding}" ContentTemplate="{StaticResource ProcessTemplate}" Focusable="False"/>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Mode}" Value="Stepper">
+                <Setter TargetName="Steps" Property="ContentTemplate" Value="{StaticResource StepperTemplate}"/>
+                <Setter TargetName="Moves" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

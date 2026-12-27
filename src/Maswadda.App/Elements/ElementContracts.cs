@@ -68,6 +68,28 @@ public interface IListRowActionProvider
     IEnumerable<Actions.ActionDescriptor> GetRowActions(StructuredListElementViewModel list, ListRowViewModel row);
 }
 
+/// <summary>What a row key changed: the row to type in now (null: stay) with the place of the cursor, and the save that follows.</summary>
+public sealed record RowEdit(object? Focus, int Caret, Task Saved);
+
+/// <summary>A card of rows, as the shared row keyboard (<see cref="ElementBehaviors"/> RowEditing) and row menu see it.</summary>
+public interface IRowKeys
+{
+    /// <summary>Does what the key means on this row; null leaves the key to the text box.</summary>
+    RowEdit? Edit(ElementBehaviors.RowKeyAction action, object row, int caret);
+
+    /// <summary>Takes a pasted text over the selection; null leaves it to the text box.</summary>
+    RowEdit? Paste(object row, int start, int length, string text) => null;
+
+    /// <summary>The card's own entries in the menu of a row.</summary>
+    IReadOnlyList<Actions.ActionDescriptor> RowActions(object row) => [];
+}
+
+/// <summary>An item of a list that shows several rows beside each other.</summary>
+public interface IRowGroup
+{
+    IReadOnlyCollection<object> Rows { get; }
+}
+
 /// <summary>
 /// The surface hosting element view models (the board). Elements call it to persist themselves and to select
 /// themselves; it is null in unit tests that build a view model on its own.

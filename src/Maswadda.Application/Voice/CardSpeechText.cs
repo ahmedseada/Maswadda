@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Maswadda.Application.Elements;
 using Maswadda.Domain.Enums;
 
 namespace Maswadda.Application.Voice;
@@ -24,7 +25,7 @@ public static partial class CardSpeechText
     private static readonly HashSet<string> GenericTitles = new(StringComparer.OrdinalIgnoreCase)
     {
         "Untitled", "Text Note", "Note", "New Note", "Text", "Bullet List", "List", "Task List", "Checklist", "Tree View",
-        "Code", "Code Snippet", "Table", "Frame", "Section", "Callout", "Markdown", "Image", "Link"
+        "Code", "Code Snippet", "Table", "Frame", "Section", "Callout", "Markdown", "Image", "Link", "Assumptions", "Steps", "Process", "Stepper"
     };
 
     /// <summary>The speech for <paramref name="card"/>, or null when there is nothing to say (Secret, empty card).</summary>
@@ -39,6 +40,11 @@ public static partial class CardSpeechText
         }
 
         string plain = CardStructure.PlainText(card);
+        if (WordsOf(card) is { Length: > 0 } words)
+        {
+            forcedLanguage ??= SpokenLanguage.Detect(words);
+        }
+
         string language = forcedLanguage
             ?? SpokenLanguage.Detect(card.Type == CanvasItemType.Code && !CardStructure.IsMarkdownLanguage(card.CodeLanguage)
                 ? card.Title
@@ -52,6 +58,8 @@ public static partial class CardSpeechText
             CanvasItemType.BulletList => DescribeBullets(title, CardStructure.BulletRows(card.Text), ar),
             CanvasItemType.TaskList => DescribeTasks(title, CardStructure.TaskRows(card.Text), ar),
             CanvasItemType.TreeView => DescribeOutline(title, CardStructure.OutlineNodes(card.Text), ar),
+            CanvasItemType.Assumptions => DescribeAssumptions(title, AssumptionsElementCore.Load(card.Text), ar),
+            CanvasItemType.Steps => DescribeSteps(title, StepsElementCore.Load(card.Text), ar),
             CanvasItemType.Table => DescribeTable(title, CardStructure.Table(card.Text), ar),
             CanvasItemType.Link or CanvasItemType.EmbedBrowser => DescribeLink(card, ar),
             CanvasItemType.Image => Join(Label(ar ? "صورة" : "Image", card.Title), plain),
@@ -199,6 +207,37 @@ public static partial class CardSpeechText
         string completed = finished.Count == 0 ? string.Empty : (ar ? "المنجز: " : "Done: ") + ReadRows(finished, ar);
         return Join(title, status, todo, completed);
     }
+
+    /// <summary>The words of a card whose plain text has English marks between them, which say nothing about its language.</summary>
+    private static string? WordsOf(CardContent card) => card.Type switch
+    {
+        CanvasItemType.Assumptions => string.Join('\n', AssumptionsElementCore.Load(card.Text).Filled.Select(r => Sentence(r.Text, r.Note))),
+        CanvasItemType.Steps => string.Join('\n', StepsElementCore.Load(card.Text).Filled.Select(r => Sentence(r.Text, r.Note))),
+        _ => null
+    };
+
+    private static string DescribeAssumptions(string title, AssumptionsElementCore core, bool ar) =>
+        Join([title, .. new[] { (AssumptionState.Open, ar ? "افتراضات مفتوحة: " : "Open assumptions: "), (AssumptionState.True, ar ? "صحيحة: " : "True: "), (AssumptionState.Wrong, ar ? "خاطئة: " : "Wrong: ") }
+            .Select(s => (Label: s.Item2, Rows: core.Filled.Where(r => r.State == s.Item1).Select(r => Sentence(r.Text, r.State == AssumptionState.Wrong ? r.Note : null)).ToList()))
+            .Where(s => s.Rows.Count > 0)
+            .Select(s => s.Label + ReadRows(s.Rows, ar))]);
+
+    private static string DescribeSteps(string title, StepsElementCore core, bool ar)
+    {
+        IReadOnlyList<Step> steps = core.Filled;
+        if (steps.Count == 0)
+        {
+            return title;
+        }
+
+        string count = ar ? $"{steps.Count} خطوات." : $"{steps.Count} {(steps.Count == 1 ? "step" : "steps")}.";
+        string place = core.Mode == StepsMode.Process ? string.Empty
+            : core.Current is not { } now ? (ar ? "كلها منجزة." : "All done.")
+            : (ar ? "الآن: " : "Now: ") + Sentence(now.Text, null);
+        return Join(title, count, place, ReadRows([.. steps.Select(s => Sentence(s.Text, s.Note))], ar));
+    }
+
+    private static string Sentence(string text, string? note) => note is null ? text : $"{text}: {note}";
 
     private static string DescribeOutline(string title, IReadOnlyList<OutlineNode> nodes, bool ar)
     {

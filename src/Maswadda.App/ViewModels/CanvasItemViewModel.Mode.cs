@@ -18,7 +18,7 @@ public abstract partial class CanvasItemViewModel
     private ICommand? _switchModeCommand;
 
     /// <summary>A guest's card has no switch: the owner's side takes no other kind of card for it.</summary>
-    public bool CanSwitchMode => Definition.Modes.Count > 1 && (Host as BoardViewModel)?.IsGuestPad != true;
+    public virtual bool CanSwitchMode => Definition.Modes.Count > 1 && (Host as BoardViewModel)?.IsGuestPad != true;
 
     /// <summary>Parameter: the mode's type.</summary>
     public ICommand SwitchModeCommand => _switchModeCommand ??= new AsyncRelayCommand<object>(
@@ -26,7 +26,7 @@ public abstract partial class CanvasItemViewModel
         onError: ex => Notifications.ReportCrash($"Switch {Definition.DisplayName}", ex));
 
     /// <summary>The modes, for the switch on the card and the menu.</summary>
-    public IReadOnlyList<ActionDescriptor> ModeActions => [.. Definition.Modes.Select(ElementRegistry.Default.Get).Select(d =>
+    public virtual IReadOnlyList<ActionDescriptor> ModeActions => [.. Definition.Modes.Select(ElementRegistry.Default.Get).Select(d =>
         new ActionDescriptor($"card.mode.{d.Type}", d.ModeName, SwitchModeCommand, d.Type) { IsChecked = d.Type == ItemType, ToolTip = d.Description })];
 
     /// <summary>Reads what the scheduler wrote for a mode that is not shown.</summary>

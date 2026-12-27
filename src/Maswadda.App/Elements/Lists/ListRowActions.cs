@@ -36,15 +36,16 @@ public static class ListRowActions
     public static void SetIsEnabled(DependencyObject element, bool value) => element.SetValue(IsEnabledProperty, value);
 
     /// <summary>The actions features offer on <paramref name="row"/>; none for a card that is not on a board.</summary>
-    public static IReadOnlyList<ActionDescriptor> For(CanvasItemViewModel? list, ListRowViewModel? row)
+    public static IReadOnlyList<ActionDescriptor> For(CanvasItemViewModel? list, object? row)
     {
-        if (list is not StructuredListElementViewModel { Host: { } host } card || row is null)
+        if (list?.Host is not { } host || row is null)
         {
             return [];
         }
 
-        ElementActionContext context = host.CreateActionContext();
-        return context.Board.ListRowActionProviders.SelectMany(p => p.GetRowActions(card, row)).ToList();
+        return list is StructuredListElementViewModel card && row is ListRowViewModel at
+            ? [.. host.CreateActionContext().Board.ListRowActionProviders.SelectMany(p => p.GetRowActions(card, at))]
+            : (list as IRowKeys)?.RowActions(row) ?? [];
     }
 
     private static void OnIsEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -69,7 +70,7 @@ public static class ListRowActions
     {
         menu.Items.Clear();
         CanvasItemViewModel? card = ElementChrome.GetOwner(element);
-        IReadOnlyList<ActionDescriptor> rowActions = For(card, element.DataContext as ListRowViewModel);
+        IReadOnlyList<ActionDescriptor> rowActions = For(card, element.DataContext);
         IReadOnlyList<ActionDescriptor> CardMenu() => card?.Host is { } host
             ? CardActionLayout.GroupForContextMenu(card.GetActions(host.CreateActionContext(), ActionPlacement.ContextMenu))
             : [];
@@ -113,7 +114,8 @@ public static class ListRowActions
 
     private static void Attach(TextBox box)
     {
-        if (box.GetValue(AdornerProperty) is RowActionAdorner || AdornerLayer.GetAdornerLayer(box) is not { } layer)
+        if (ElementChrome.GetOwner(box) is not StructuredListElementViewModel || // the actions of the other cards have no icon
+            box.GetValue(AdornerProperty) is RowActionAdorner || AdornerLayer.GetAdornerLayer(box) is not { } layer)
         {
             return;
         }
@@ -203,7 +205,7 @@ public static class ListRowActions
         }
 
         private ActionDescriptor? Current() =>
-            For(ElementChrome.GetOwner(_box), _box.DataContext as ListRowViewModel).FirstOrDefault(a => a.IconKey is not null);
+            For(ElementChrome.GetOwner(_box), _box.DataContext).FirstOrDefault(a => a.IconKey is not null);
 
         private void OnStateChanged(object sender, RoutedEventArgs e) => Refresh();
 

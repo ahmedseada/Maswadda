@@ -20,7 +20,7 @@ public sealed class TodoFinderElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.TodoFinder;
     public override string DisplayName => "TODO Finder";
-    public override IReadOnlyList<string> OtherNames => ["todo", "fixme", "hack", "open work", "code comments", "مهام الكود", "باحث المهام"];
+    public override IReadOnlyList<string> OtherNames => ["fixme", "hack", "open work", "code comments", "مهام الكود", "باحث المهام"];
     public override string Description => "Every TODO, FIXME and HACK of a folder with its file and line. It changes no file";
     public override string BadgeColor => "#B45309";
     public override string IconKey => "IconElementTodoFinder";

@@ -740,13 +740,15 @@ public sealed class QuickOpenViewModel : ObservableObject
                 (int Score, TextSearchHit Hit)? title = _matcher.Match(term, e.DisplayName, allowTypos);
                 int? score = new[]
                 {
-                    title?.Score,
-                    e.OtherNames.Min(n => _matcher.Match(term, n, allowTypos)?.Score) + 50,
+                    title?.Score - (IsWhole(e.DisplayName) ? 200 : 0),
+                    e.OtherNames.Min(n => _matcher.Match(term, n, allowTypos)?.Score - (IsWhole(n) ? 100 : 0)) + 50, // "todo" is Task List before TODO Finder
                     _matcher.Match(term, e.Category.ToString(), allowTypos: false)?.Score + 400,
                     (term.Length < 3 ? null : _matcher.Match(term, e.Description, allowTypos: false)?.Score) + 500
                 }.Min();
                 return (e, score, title?.Hit);
             }
+
+            bool IsWhole(string name) => name.Equals(term.Trim(), StringComparison.OrdinalIgnoreCase);
         }
     }
 

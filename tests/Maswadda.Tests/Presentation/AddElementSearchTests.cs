@@ -109,6 +109,16 @@ public sealed class AddElementSearchTests
     [InlineData("new code", "Code")]
     [InlineData("link", "Web Link")]
     [InlineData("remindr", "Reminder")] // a typing mistake
+    [InlineData("assumption", "Assumptions")]
+    [InlineData("افتراض", "Assumptions")]
+    [InlineData("steps", "Steps")]
+    [InlineData("خطوات", "Steps")]
+    [InlineData("process", "Process")] // a mode of Steps, and the card starts in it
+    [InlineData("workflow", "Process")]
+    [InlineData("عملية", "Process")]
+    [InlineData("stepper", "Stepper")]
+    [InlineData("wizard", "Stepper")]
+    [InlineData("معالج", "Stepper")]
     [InlineData("wcag", "Color Palette")] // only in the description
     public async Task OtherWords_FindTheElement(string typed, string expected) => Assert.Equal(expected, await FirstAsync(Open(), typed));
 

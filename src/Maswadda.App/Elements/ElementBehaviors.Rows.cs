@@ -14,7 +14,8 @@ namespace Maswadda.App.Elements;
 /// <list type="bullet">
 /// <item><c>RowEditing</c>: the keyboard of every row editor of Bullets, Task List and Tree View: Enter adds a row
 /// (splitting at the caret), Backspace on an empty row removes it, Tab / Shift+Tab indent / outdent, Up / Down move
-/// between rows, Alt+Up / Alt+Down move the row, Ctrl+Enter ticks a task. Edits are saved at once.</item>
+/// between rows, Alt+Up / Alt+Down move the row, Ctrl+Enter ticks a task. Edits are saved at once. What a key does is up to the
+/// card (<see cref="IRowKeys"/>); Assumptions and Steps use it too, and take several pasted lines as rows.</item>
 /// <item><c>ActionsMenuOnClick</c>: a button that opens a menu of <see cref="ActionDescriptor"/>s (the bullet
 /// "Marker ▾" choices), rendered by <see cref="ActionMenuBuilder"/> like every other menu.</item>
 /// </list>
@@ -26,6 +27,28 @@ public static partial class ElementBehaviors
 
     public static readonly DependencyProperty ActionsMenuOnClickProperty = DependencyProperty.RegisterAttached(
         "ActionsMenuOnClick", typeof(IEnumerable), typeof(ElementBehaviors), new PropertyMetadata(null, OnActionsMenuOnClickChanged));
+
+    /// <summary>On a list: the item to scroll to when it changes, also one that is not drawn yet.</summary>
+    public static readonly DependencyProperty ShownItemProperty = DependencyProperty.RegisterAttached(
+        "ShownItem", typeof(object), typeof(ElementBehaviors), new PropertyMetadata(null, OnShownItemChanged));
+
+    public static object? GetShownItem(DependencyObject d) => d.GetValue(ShownItemProperty);
+
+    public static void SetShownItem(DependencyObject d, object? value) => d.SetValue(ShownItemProperty, value);
+
+    private static void OnShownItemChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ItemsControl host && e.NewValue is { } item)
+        {
+            host.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (ReferenceEquals(GetShownItem(host), item) && host.IsLoaded)
+                {
+                    ShowItem(host, item)?.BringIntoView();
+                }
+            });
+        }
+    }
 
     public static bool GetRowEditing(DependencyObject d) => (bool)d.GetValue(RowEditingProperty);
 
@@ -90,17 +113,19 @@ public static partial class ElementBehaviors
         }
 
         box.PreviewKeyDown -= OnRowPreviewKeyDown;
+        DataObject.RemovePastingHandler(box, OnRowPasting);
         if (e.NewValue is true)
         {
             box.PreviewKeyDown += OnRowPreviewKeyDown;
+            DataObject.AddPastingHandler(box, OnRowPasting);
         }
     }
 
     private static async void OnRowPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (sender is not TextBox box ||
-            box.DataContext is not ListRowViewModel row ||
-            ElementChrome.GetOwner(box) is not StructuredListElementViewModel list)
+            box.DataContext is not { } row ||
+            ElementChrome.GetOwner(box) is not IRowKeys list)
         {
             return;
         }
@@ -124,56 +149,38 @@ public static partial class ElementBehaviors
             return;
         }
 
-        e.Handled = true;
-        ItemsControl? host = ItemsControl.ItemsControlFromItemContainer(FindContainer(box)) ?? FindAncestor<ItemsControl>(box);
-
         // Push the text box's pending text into the row before the row model changes.
+        List<ItemsControl> hosts = HostsOf(box);
         box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        if (list.Edit(action, row, caret) is { } edit)
+        {
+            e.Handled = true;
+            await FinishAsync(hosts, edit);
+        }
+    }
 
-        // The cursor moves at once and the save follows: a key typed while the save waits belongs to the new row.
-        Task saved = Task.CompletedTask;
+    private static async void OnRowPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (sender is TextBox { DataContext: { } row } box && ElementChrome.GetOwner(box) is IRowKeys list &&
+            e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText, true) && e.SourceDataObject.GetData(DataFormats.UnicodeText, true) is string text)
+        {
+            List<ItemsControl> hosts = HostsOf(box);
+            box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            if (list.Paste(row, box.SelectionStart, box.SelectionLength, text) is { } edit)
+            {
+                e.CancelCommand();
+                await FinishAsync(hosts, edit);
+            }
+        }
+    }
+
+    /// <summary>The cursor moves at once and the save follows: a key typed while the save waits belongs to the new row.</summary>
+    private static async Task FinishAsync(List<ItemsControl> hosts, RowEdit edit)
+    {
+        FocusRow(hosts, edit.Focus, edit.Caret);
         try
         {
-            switch (action)
-            {
-                case RowKeyAction.InsertRow:
-                    ListRowViewModel created = list.InsertRowAfter(row, caret);
-                    saved = list.CommitEditsAsync();
-                    FocusRow(host, created, 0);
-                    break;
-                case RowKeyAction.RemoveEmptyRow:
-                    ListRowViewModel? next = list.RemoveRowKeepingChildren(row);
-                    saved = list.CommitEditsAsync();
-                    FocusRow(host, next, int.MaxValue);
-                    break;
-                case RowKeyAction.Indent:
-                    saved = list.EditAndSaveAsync(() => list.IndentRow(row));
-                    FocusRow(host, row, caret);
-                    break;
-                case RowKeyAction.Outdent:
-                    saved = list.EditAndSaveAsync(() => list.OutdentRow(row));
-                    FocusRow(host, row, caret);
-                    break;
-                case RowKeyAction.MoveUp:
-                    saved = list.EditAndSaveAsync(() => list.MoveRowUp(row));
-                    FocusRow(host, row, caret);
-                    break;
-                case RowKeyAction.MoveDown:
-                    saved = list.EditAndSaveAsync(() => list.MoveRowDown(row));
-                    FocusRow(host, row, caret);
-                    break;
-                case RowKeyAction.FocusAbove:
-                    FocusRow(host, list.RowAbove(row), caret);
-                    break;
-                case RowKeyAction.FocusBelow:
-                    FocusRow(host, list.RowBelow(row), caret);
-                    break;
-                case RowKeyAction.ToggleChecked when list is TaskListElementViewModel tasks:
-                    saved = tasks.EditAndSaveAsync(() => tasks.ToggleChecked(row));
-                    break;
-            }
-
-            await saved;
+            await edit.Saved;
         }
         catch (Exception)
         {
@@ -193,23 +200,56 @@ public static partial class ElementBehaviors
         }
     }
 
-    /// <summary>Focuses the row editor of <paramref name="row"/> once its container exists, caret at <paramref name="caret"/>.</summary>
-    private static void FocusRow(ItemsControl? host, ListRowViewModel? row, int caret)
+    /// <summary>
+    /// Focuses the row editor of <paramref name="row"/> once its container exists, caret at <paramref name="caret"/>. A row that is
+    /// not drawn because it is out of sight is scrolled to first.
+    /// </summary>
+    private static void FocusRow(List<ItemsControl> hosts, object? row, int caret)
     {
-        if (host is null || row is null)
+        if (hosts.Count == 0 || row is null)
         {
             return;
         }
 
-        host.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        hosts[0].Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if (host.ItemContainerGenerator.ContainerFromItem(row) is DependencyObject container &&
+            if (hosts.Select(h => ShowItem(h, row)).FirstOrDefault(c => c is not null) is { } container &&
                 FindRowEditor(container) is { } editor)
             {
                 editor.Focus();
                 editor.CaretIndex = Math.Clamp(caret, 0, editor.Text?.Length ?? 0);
             }
         });
+    }
+
+    /// <summary>The container of an item, scrolled to when a virtualizing list has not drawn it; null when it is not in the list.</summary>
+    private static FrameworkElement? ShowItem(ItemsControl host, object item)
+    {
+        (host as StepFlow)?.FillAll();
+        int index = 0;
+        while (index < host.Items.Count && !ReferenceEquals(host.Items[index], item) && (host.Items[index] as IRowGroup)?.Rows.Contains(item) != true)
+        {
+            index++;
+        }
+
+        if (index == host.Items.Count)
+        {
+            return null;
+        }
+
+        if (host.ItemContainerGenerator.ContainerFromIndex(index) is null && FindChild<VirtualizingPanel>(host) is { } panel)
+        {
+            panel.BringIndexIntoViewPublic(index);
+        }
+
+        host.UpdateLayout();
+        var container = host.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+        if (container is not null && host.Items[index] is IRowGroup)
+        {
+            return FindChild<ItemsControl>(container) is { } inner ? ShowItem(inner, item) : null;
+        }
+
+        return container;
     }
 
     private static TextBox? FindRowEditor(DependencyObject root)
@@ -231,31 +271,33 @@ public static partial class ElementBehaviors
         return null;
     }
 
-    private static DependencyObject FindContainer(DependencyObject d)
+    /// <summary>The lists the box is in, the nearest first.</summary>
+    private static List<ItemsControl> HostsOf(DependencyObject box)
     {
-        DependencyObject current = d;
-        while (VisualTreeHelper.GetParent(current) is { } parent)
+        List<ItemsControl> hosts = [];
+        for (DependencyObject? current = VisualTreeHelper.GetParent(box); current is not null and not ElementChrome; current = VisualTreeHelper.GetParent(current))
         {
-            if (parent is ItemsPresenter or Panel { IsItemsHost: true })
+            if (current is ItemsControl host)
             {
-                return current;
+                hosts.Add(host);
             }
-
-            current = parent;
         }
 
-        return d;
+        return hosts;
     }
 
-    private static T? FindAncestor<T>(DependencyObject d) where T : DependencyObject
+    private static T? FindChild<T>(DependencyObject root) where T : DependencyObject
     {
-        DependencyObject? current = VisualTreeHelper.GetParent(d);
-        while (current is not null and not T)
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
-            current = VisualTreeHelper.GetParent(current);
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if ((child as T ?? FindChild<T>(child)) is { } found)
+            {
+                return found;
+            }
         }
 
-        return current as T;
+        return null;
     }
 
     private static void OnActionsMenuOnClickChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

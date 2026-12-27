@@ -70,7 +70,7 @@ public sealed class WindowControlsTests
     [Fact]
     public void EveryWindow_HasTheAppsOwnTitleBar_WithACloseButton()
     {
-        // These draw their own title bar: MainWindow.xaml, and GiphyPickerPanel.xaml inside GiphyPickerWindow.
+        // These draw their own title bar: MainWindow.xaml, and GiphyPickerPanel.xaml inside GiphyPickerWindow. A slide show fills the screen and Escape ends it.
         string app = AppFolder();
         XElement[] windows = Directory.GetFiles(app, "*.xaml", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -80,7 +80,7 @@ public sealed class WindowControlsTests
             .ToArray();
         string[] ownBar = windows.Where(w => w.Attribute("WindowStyle")?.Value == "None").Select(NameOf).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["GiphyPickerWindow", "MainWindow"], ownBar);
+        Assert.Equal(["GiphyPickerWindow", "MainWindow", "SlideShowWindow"], ownBar);
         // Every other window has the same bar as the main window: none shows the standard Windows one.
         Assert.All(windows.Where(w => !ownBar.Contains(NameOf(w))), w => Assert.Equal("{StaticResource ThemedWindowStyle}", w.Attribute("Style")?.Value));
         Assert.Contains("controls:WindowButtons", File.ReadAllText(Path.Combine(app, "MainWindow.xaml")));

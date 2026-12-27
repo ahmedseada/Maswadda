@@ -23,6 +23,7 @@
         <Setter Property="ToolTip" Value="Drag to reorder (or Alt+↑ / Alt+↓ in the row)"/>
         <Setter Property="AutomationProperties.Name" Value="Drag to reorder row"/>
         <Setter Property="behaviors:DragReorder.IsDragSource" Value="True"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         <Setter Property="Opacity" Value="0.18"/>
         <Setter Property="Template">
             <Setter.Value>

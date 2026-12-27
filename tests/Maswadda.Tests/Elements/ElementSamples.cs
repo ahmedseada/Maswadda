@@ -120,6 +120,8 @@ public static class ElementSamples
         CanvasItemType.Calc => "price = 1200\nprice * 14%\ntotal",
         CanvasItemType.BulletList => "Buy a cable\n  USB-C, two metres\nCall the office\nاتصل بالمكتب",
         CanvasItemType.TaskList => "[x] Write the tests\n[ ] Review the change\n[ ] Update the notes",
+        CanvasItemType.Assumptions => """{"items":[{"text":"Users have a mail address","state":"True"},{"text":"The old API stays until May","note":"We move the import first","state":"Open"},{"text":"One server is enough","state":"Wrong"}]}""",
+        CanvasItemType.Steps => """{"steps":[{"text":"Collect the orders"},{"text":"Check the stock","note":"Ask the shop when it is low"},{"text":"Send the parcel"}],"mode":"Process","current":1}""",
         CanvasItemType.TreeView => "src\n  App\n    Elements\n  Domain\ntests",
         CanvasItemType.Table => new TableElementCore(new TableElementData { Cells = [["Item", "Price"], ["Cable", "12"], ["Screen", "240"], ["Desk", "310"]] }).Save(),
         CanvasItemType.TextDiff => new TextDiffElementCore(new TextDiffElementData { Left = "one\ntwo\nthree", Right = "one\n2\nthree\nfour" }).Save(),
