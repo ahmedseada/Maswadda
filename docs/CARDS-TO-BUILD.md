@@ -41,3 +41,44 @@ One server in a card: click Connect and use it in a real terminal.
 - **Private:** what the terminal shows stays out of search, AI, shared pads and exports.
 
 Needs: nothing to register. A real server to try it with at the end; tests use a pretend one.
+
+## Load Test
+
+Added 27 December 2026. Not started.
+
+One card that measures a web address or a command, with a switch for three ways:
+
+- **Load:** a fixed number of requests, some at the same time. Shows how many failed, the typical and the slowest time.
+- **Stress:** more and more at the same time until it slows down or fails. Shows where that happens.
+- **Benchmark:** runs the same thing several times and compares it with the last saved run, or two things with each other.
+
+It starts only on a click, always has a limit and a Stop button, and first allows only addresses on this computer. Any other
+address asks each time, because such a test can take a server down. It can use the request of an API Request card.
+
+## TODO Finder
+
+Added 27 December 2026. Not started.
+
+Every `TODO`, `FIXME` and `HACK` of a folder with its file and line, in groups by file. A click opens the line; one can become a
+task. It leaves out `bin`, `obj`, `node_modules` and what `.gitignore` names, reads in the background, and changes no file.
+
+## Pin
+
+Added 27 December 2026. Not started.
+
+Keeps a picture, text or card on top of all windows in a small window. Size and see-through can be set; closing it leaves the card
+as it is. Run as app may already do most of this: check it first.
+
+## Ruler
+
+Added 27 December 2026. Not started.
+
+Measures on the screen in pixels: drag from one point to another and see width, height and distance. Escape ends it. The result can
+be copied or put on the pad. Must be right on screens with another scaling and on several screens.
+
+## Screen to GIF
+
+Added 27 December 2026. Not started.
+
+Mark an area, record it, stop, and the GIF is on the pad. A red frame shows what is recorded; no sound, nothing is recorded before
+the click, and there is a limit on length and size. To check before building: how to write the GIF without a new library.
