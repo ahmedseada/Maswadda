@@ -294,6 +294,7 @@ public sealed class PhasesCardTests(ITestOutputHelper output) : IAsyncLifetime
             In<TextBox>(chrome).First(b => b.DataContext is PhaseTaskRowViewModel).Focus();
             await MeasureAsync("typing", async () => await HiddenDesktop.TypeAsync(window, "typed words"));
             await MeasureAsync("a new task", async () => await HiddenDesktop.PressAsync(window, Key.Enter));
+            _h.Board.ClearSelection();
             await MeasureAsync("next phase", async () =>
             {
                 await RunAsync(card.NextCommand);
