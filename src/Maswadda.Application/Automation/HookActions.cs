@@ -348,6 +348,7 @@ public sealed class HookActions(
 
     private async Task SaveAsync(CanvasChangeSet change, Guid padId, CancellationToken ct)
     {
+        change = await PanelRules.FollowAsync(items, change, isDecided: false, clock.UtcNow, ct).ConfigureAwait(false);
         await CanvasChangeApplier.ApplyAsync(change, items, lines, ct).ConfigureAwait(false);
         history.Record(change, padId);
     }

@@ -141,4 +141,9 @@ public interface IElementHost
     Task CompleteFimAsync(CanvasItemViewModel element, string prefix, string suffix);
 
     ElementActionContext CreateActionContext();
+
+    /// <summary>The card says it is in another panel now, or in none.</summary>
+    void OnPanelChanged(CanvasItemViewModel element)
+    {
+    }
 }

@@ -86,7 +86,7 @@ public static class TourPlanner
         Dictionary<Guid, CardContent> byId = readable.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First());
 
         IReadOnlyList<ReadingOrderEntry> order = ReadingOrder.Compute(
-            readable.Select(c => new ReadingOrderItem(c.Id, c.Type, c.Bounds)),
+            readable.Select(c => new ReadingOrderItem(c.Id, c.Type, c.Bounds) { PanelId = c.PanelId }),
             new ReadingOrderOptions(rtl, tableOfContents));
 
         var stops = new List<TourStop>(order.Count);

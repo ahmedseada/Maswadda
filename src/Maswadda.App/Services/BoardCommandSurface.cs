@@ -107,7 +107,7 @@ public sealed class BoardCommandSurface : IBoardCommandSurface
 
         if (changed.Count > 0)
         {
-            await _selection.SaveMovedItemsAsync(changed, ct);
+            await _board.SaveCardsAsync("Change cards", changed);
             _board.NotifyTaskStatsChanged();
         }
     }
@@ -245,6 +245,9 @@ public sealed class BoardCommandSurface : IBoardCommandSurface
             m.AccentColor,
             m.BackgroundColor,
             m.BorderColor,
-            m.TextColor);
+            m.TextColor)
+        {
+            PanelId = vm.Panel?.Id
+        };
     }
 }

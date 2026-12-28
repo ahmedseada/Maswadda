@@ -474,6 +474,20 @@ Three lists on one base (`TextRows/`): `TextRowsCore<TData, TRow>` holds the row
 - `GradualList` is a list whose new rows come a few at a time, behind input. Use it when a card can show dozens of text boxes at once.
 - A move of the place is an event (`PhasesElementCore.Moves`, by the phases' IDs); undo, Clear and removing a phase are not.
 
+## Panel
+
+A card that holds other cards. The cards stay normal cards of the pad, with places on the pad.
+
+- **Who is in it** is stored on the member, as `inPanel` in its metadata (`PanelRules.PanelOf`), so there is no list that can break. An ID of a
+  panel that is not on the pad means the card is loose. Deleting a panel leaves the ID, so undo needs no more than the panel.
+- **`PanelRules.Follow` is the one place that decides what follows from a change**: a moved panel takes its cards, a card that something else moved joins the
+  panel it lands on, columns and grid are arranged, the panel grows, a panel never goes in a panel. The board, hooks, guests and MCP tools all
+  save through it. A new writer of cards must too.
+- `PanelLayout` is the arithmetic. The order is where the cards lie; a dropped card says that it was dropped.
+- The board draws two layers from its one list: panels under the lines (`PanelsView`), the other cards above (`CardsView`).
+- Folding only hides the members (`IsHiddenInPanel`); they stay loaded, so what runs in them goes on. Use `ShownItems` where hidden cards must
+  not count, and `DrawnAs` for the card a line ends at.
+
 ## Request Chain
 
 Steps are API Request cards (by ID, read when it runs) or requests of its own. `RequestChainRunner` (Application) does the work

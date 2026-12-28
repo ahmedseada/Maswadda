@@ -44,6 +44,9 @@ public interface ICardGraphRewriter
 
     /// <summary>Applies any batch of card upserts/deletions and line additions/removals as one undo step.</summary>
     Task<CardGraphResult> ApplyAsync(CardGraphEdit edit, CancellationToken ct = default);
+
+    /// <summary>What <see cref="ApplyAsync"/> would write, with what follows from it for Panel cards. It writes and records nothing.</summary>
+    Task<CanvasChangeSet> PlanAsync(CardGraphEdit edit, CancellationToken ct = default);
 }
 
 /// <summary>Merge request: the survivor keeps its id and position.</summary>
@@ -106,6 +109,9 @@ public sealed record CardGraphEdit(
     IReadOnlyList<CanvasConnection> AddConnections,
     IReadOnlyList<CanvasConnection> RemoveConnections)
 {
+    /// <summary>The edit says itself which card is in which Panel card; otherwise a moved or new card lands in the panel it lies on.</summary>
+    public bool ArePanelsDecided { get; init; }
+
     public static CardGraphEdit Of(string description, IReadOnlyList<CanvasItem> upserts) =>
         new(description, upserts, [], [], []);
 }

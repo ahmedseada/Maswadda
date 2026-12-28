@@ -202,7 +202,7 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
     /// <summary>The card at a place on the pad, the top one first.</summary>
     public SharedCard? CardAt(double x, double y)
     {
-        CanvasItemViewModel? top = Board.Items.Where(i => x >= i.X && x <= i.X + i.Width && y >= i.Y && y <= i.Y + i.EffectiveHeight).MaxBy(i => i.ZIndex);
+        CanvasItemViewModel? top = Board.CardAt(x, y);
         return top is null ? null : _visit.Card(Map(top.Id));
     }
 
@@ -214,6 +214,9 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
             return;
         }
 
+        // A panel takes its cards along.
+        HashSet<Guid> panels = [.. cards.Where(c => SharedCards.TypeOf(c) == CanvasItemType.Panel).Select(c => c.Id)];
+        cards = [.. cards, .. _visit.Cards.Where(c => c.In is { } panel && panels.Contains(panel) && cards.All(o => o.Id != c.Id))];
         Message = "Copying…";
         var copied = new List<CopiedCard>();
         int left = 0;
@@ -704,7 +707,7 @@ public sealed class SharedPadViewModel : ObservableObject, IAsyncDisposable, ICa
     }
 
     private CanvasItem ItemOf(SharedCard card) =>
-        SharedCards.ToItem(card, Map(card.Id), _boardId, _clock.UtcNow, card.File is { } file ? _files.GetValueOrDefault(file.Tag) : null);
+        SharedCards.ToItem(card with { In = card.In is { } panel ? Map(panel) : null }, Map(card.Id), _boardId, _clock.UtcNow, card.File is { } file ? _files.GetValueOrDefault(file.Tag) : null);
 
     private CanvasConnection LineOf(SharedLine line) =>
         CanvasConnection.Rehydrate(Map(line.Id), _boardId, Map(line.From), Map(line.To), line.Label, (ConnectionStyle)line.Style, _clock.UtcNow);

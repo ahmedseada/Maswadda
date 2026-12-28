@@ -129,7 +129,11 @@ public sealed record BoardCommandItemState(
     string? AccentColor,
     string? BackgroundColor,
     string? BorderColor,
-    string? TextColor);
+    string? TextColor)
+{
+    /// <summary>The Panel card it is in; it goes where that goes.</summary>
+    public Guid? PanelId { get; init; }
+}
 
 /// <summary>A pad in the sidebar.</summary>
 public sealed record BoardCommandPadState(Guid Id, string Title, Guid? FolderId, bool IsCurrent);

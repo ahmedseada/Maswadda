@@ -16,7 +16,7 @@ public static class ExportRules
         CanvasItemType.Timer, CanvasItemType.Reminder, CanvasItemType.DataViewer, CanvasItemType.TextDiff, CanvasItemType.ColorPalette, CanvasItemType.Counter, CanvasItemType.QrCode,
         CanvasItemType.Contact, CanvasItemType.Gif, CanvasItemType.Sticker, CanvasItemType.VideoSticker, CanvasItemType.Calendar, CanvasItemType.Agenda, CanvasItemType.Calc,
         CanvasItemType.ExplainError, CanvasItemType.Frame, CanvasItemType.FlowShape, CanvasItemType.DecisionMatrix, CanvasItemType.Assumptions, CanvasItemType.Steps,
-        CanvasItemType.Phases
+        CanvasItemType.Phases, CanvasItemType.Panel
     }.ToFrozenSet();
 
     /// <summary>What an exported card of the type keeps.</summary>

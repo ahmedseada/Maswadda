@@ -248,6 +248,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         SynthesizeSpeechFromPrimaryCommand = new AsyncRelayCommand(SynthesizeSpeechFromPrimaryAsync, () => PrimarySelectedItem is not null && (PrimarySelectedItem.IsTextCard || PrimarySelectedItem.IsCodeCard), ex => ReportFault("Neural TTS", ex));
         BatchEnrichSelectedCommand = new RelayCommand(BatchEnrichSelected, () => HasSelection, ex => ReportFault("Batch Enrich", ex));
         InitializeEditCommands();
+        InitializePanels();
         AttachClipboard(clipboard, bidi);
         _cleaner = cleaner;
         AttachHistory(cardGraph, history);
@@ -597,14 +598,14 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         {
             var wanted = new Rect(x, y, width, height);
             List<CanvasItemViewModel> covered = Items
-                .Where(i => i.X < wanted.Right && i.X + i.Width > wanted.Left && i.Y < wanted.Bottom && i.Y + i.EffectiveHeight > wanted.Top)
+                .Where(i => i.X < wanted.Right && i.X + i.Width > wanted.Left && i.Y < wanted.Bottom && i.Y + PlaceHeight(i) > wanted.Top)
                 .ToList();
             if (covered.Count == 0)
             {
                 return new Point(x, y);
             }
 
-            double bottom = covered.Max(i => i.Y + i.EffectiveHeight);
+            double bottom = covered.Max(i => i.Y + PlaceHeight(i));
             y = SnapCoordinate(bottom + Gap);
             if (y < bottom)
             {
@@ -693,6 +694,8 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return; // made on a pad that is not open any more
         }
 
+        ShowInPanel(item);
+
         SelectedConnection = null;
 
         if (!additive)
@@ -732,8 +735,15 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
     {
         SelectedConnection = null;
         // Hit-test what is drawn: folded cards only occupy their header (EffectiveHeight).
-        var hitIds = Items
+        List<CanvasItemViewModel> hit = ShownItems
             .Where(i => CanvasRect.Create(i.X, i.Y, i.Width, Math.Max(CanvasRect.MinHeight, i.EffectiveHeight)).Intersects(marqueeWorld))
+            .ToList();
+
+        // Of an open panel the cards are meant, and the panel itself when all of it or none of its cards is in the box.
+        HashSet<CanvasItemViewModel?> touched = [.. hit.Select(i => i.Panel)];
+        var hitIds = hit
+            .Where(i => i is not PanelElementViewModel || !touched.Contains(i)
+                || (i.X >= marqueeWorld.X && i.Y >= marqueeWorld.Y && i.X + i.Width <= marqueeWorld.Right && i.Y + i.EffectiveHeight <= marqueeWorld.Bottom))
             .Select(i => i.Id)
             .ToHashSet();
 
@@ -951,7 +961,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             zIndex: GetNextZIndex());
 
         CanvasItemViewModel vm = AddItemViewModel(item);
-        RecordCreated($"Add “{item.Title}”", [item]);
+        await RecordMadeAsync($"Add “{item.Title}”", [item]);
         if (select)
         {
             SelectItem(vm, additive: false);
@@ -996,7 +1006,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             fontSize: DefaultNoteFontSize);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
-        RecordCreated(isMinimal ? "Add quick text" : $"Add “{item.Title}”", [item]);
+        await RecordMadeAsync(isMinimal ? "Add quick text" : $"Add “{item.Title}”", [item]);
 
         if (_settings.Current.DefaultRtlText)
         {
@@ -1038,7 +1048,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             title: title);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
-        RecordCreated($"Add link “{item.Title}”", [item]);
+        await RecordMadeAsync($"Add link “{item.Title}”", [item]);
         SelectItem(vm, additive: false);
         FetchPreviewsForNewLinks([vm]);
         return vm;
@@ -1096,7 +1106,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             height: resolvedSize.Height);
 
         CanvasItemViewModel vm = AddItemViewModel(item);
-        RecordCreated($"Add {ElementRegistry.Default.Get(item.ItemType).DisplayName} “{item.Title}”", [item]);
+        await RecordMadeAsync($"Add {ElementRegistry.Default.Get(item.ItemType).DisplayName} “{item.Title}”", [item]);
         SelectItem(vm, additive: false);
         if (enterEditMode)
         {
@@ -1155,7 +1165,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         SelectCreatedItems(created);
-        RecordCreated(created.Count == 1 ? $"Paste “{created[0].Title}”" : $"Paste {created.Count} items", created);
+        await RecordMadeAsync(created.Count == 1 ? $"Paste “{created[0].Title}”" : $"Paste {created.Count} items", created);
         FetchPreviewsForNewLinks(Items.Where(i => created.Any(c => c.Id == i.Id)));
         if ((clean || _settings.Current.CleanTextOnPaste) && await CleanPastedTextAsync(created) is { } cleaned)
         {
@@ -1189,7 +1199,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         }
 
         SelectCreatedItems(created);
-        RecordCreated(created.Count == 1 ? $"Add “{created[0].Title}”" : $"Add {created.Count} files", created);
+        await RecordMadeAsync(created.Count == 1 ? $"Add “{created[0].Title}”" : $"Add {created.Count} files", created);
         _notifications.Publish("Files Added", $"Added {created.Count} file(s) onto the canvas.", ToastSeverity.Success);
 
         await ShrinkLargeImagesAsync(created);
@@ -1236,7 +1246,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             GetNextZIndex());
 
         CanvasItemViewModel vm = AddItemViewModel(item);
-        RecordCreated("Add voice note", [item]);
+        await RecordMadeAsync("Add voice note", [item]);
         SelectItem(vm, additive: false);
         _notifications.Publish("Voice Note Saved", $"Recorded {vm.FormattedDuration} voice note.", ToastSeverity.Success);
     }
@@ -1286,7 +1296,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
-        FitCards(Items);
+        FitCards([.. ShownItems]);
     }
 
     /// <summary>
@@ -1335,6 +1345,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
             return;
         }
 
+        ShowInPanel(target);
         double targetZoom = Math.Max(0.85, Zoom);
         double centerX = target.X + (target.Width / 2.0);
         double centerY = target.Y + (target.EffectiveHeight / 2.0);
@@ -1586,6 +1597,11 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
         if (item is null)
         {
             return;
+        }
+
+        if (item is PanelElementViewModel { IsCollapsed: false } panel && panel.Cards.Any(c => c.IsEditing))
+        {
+            await CommitAllEditsAsync(); // what is typed in a card that is hidden now
         }
 
         item.Model.SetCollapsed(!item.IsCollapsed, _clock.UtcNow);

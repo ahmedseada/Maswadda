@@ -52,6 +52,7 @@ public static partial class SharedCards
         [CanvasItemType.Assumptions] = "items text note state",
         [CanvasItemType.Steps] = "steps text note mode current",
         [CanvasItemType.Phases] = "phases id text tasks done start end current view",
+        [CanvasItemType.Panel] = "arrange", // which cards are in it, the cards say
         [CanvasItemType.Counter] = "mode value step resetValue target unit",
         [CanvasItemType.QrCode] = "content errorCorrection sizePx quietZone darkColor lightColor",
         [CanvasItemType.Contact] = "name role company phone email website notes",
@@ -127,6 +128,7 @@ public static partial class SharedCards
         var card = new SharedCard
         {
             Id = item.Id,
+            In = CardGraph.PanelRules.PanelOf(item),
             Kind = open ? item.ItemType.ToString() : SharedCard.Hidden,
             Of = open ? null : OnlyTitle.GetValueOrDefault(item.ItemType) ?? OnlyKind.GetValueOrDefault(item.ItemType) ?? "Card",
             Title = open || OnlyTitle.ContainsKey(item.ItemType) ? item.Title : null,
@@ -185,6 +187,7 @@ public static partial class SharedCards
         return new SharedCard
         {
             Id = card.Id,
+            In = card.In is { } panel && panel != Guid.Empty && panel != card.Id && type != CanvasItemType.Panel && onPad?.Contains(panel) != false ? panel : null,
             V = Math.Max(0, card.V),
             Kind = type?.ToString() ?? SharedCard.Hidden,
             Of = type is null ? NullIfEmpty(OutsideText.Clean(lost ? card.Kind : card.Of, 40)) ?? "Card" : null,
@@ -289,6 +292,7 @@ public static partial class SharedCards
             metadata = LinkViews.With(metadata, LinkView.Summary);
         }
 
+        metadata = CardGraph.PanelRules.With(metadata, card.In);
         return CanvasItem.Rehydrate(
             id,
             boardId,

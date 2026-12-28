@@ -1140,9 +1140,10 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
         }
 
         StudySheetPaperStyle style = styleOverride ?? _settingsService.Current.DefaultStudySheetPaperStyle;
-        var cards = Board.Items.Select(i => new BoardRasterCard(
+        // Panels first, because the others lie on them.
+        var cards = Board.ShownItems.OrderBy(i => i is not PanelElementViewModel).Select(i => new BoardRasterCard(
             i.Filled(i.Title),
-            i.FillsBody ? i.Filled(i.TextContent) : i.TextContent ?? string.Empty,
+            i is PanelElementViewModel ? string.Empty : i.FillsBody ? i.Filled(i.TextContent) : i.TextContent ?? string.Empty,
             i.X,
             i.Y,
             i.Width,
@@ -1152,11 +1153,11 @@ public sealed partial class MainViewModel : ObservableObject, IElementCreationSe
             i.BackgroundColor,
             i.Direction == FlowDirection.RightToLeft)).ToList();
 
-        var edges = Board.Connections.Select(c => new BoardRasterEdge(
-            c.Source.X + c.Source.Width * 0.5,
-            c.Source.Y + c.Source.EffectiveHeight * 0.5,
-            c.Target.X + c.Target.Width * 0.5,
-            c.Target.Y + c.Target.EffectiveHeight * 0.5,
+        var edges = Board.Connections.Where(c => !c.IsHidden).Select(c => new BoardRasterEdge(
+            c.Source.DrawnAs.X + c.Source.DrawnAs.Width * 0.5,
+            c.Source.DrawnAs.Y + c.Source.DrawnAs.EffectiveHeight * 0.5,
+            c.Target.DrawnAs.X + c.Target.DrawnAs.Width * 0.5,
+            c.Target.DrawnAs.Y + c.Target.DrawnAs.EffectiveHeight * 0.5,
             c.Label,
             c.Style == ConnectionStyle.Dashed)).ToList();
 

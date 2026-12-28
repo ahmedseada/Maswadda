@@ -62,7 +62,7 @@ public sealed class LinkSuggestionsTests
     {
         string canvas = File.ReadAllText(RepoPaths.File("src/Maswadda.App/Controls/SpatialCanvasControl.xaml"));
 
-        int cards = canvas.IndexOf("<ItemsControl ItemsSource=\"{Binding Items}\">", StringComparison.Ordinal);
+        int cards = canvas.IndexOf("<ItemsControl ItemsSource=\"{Binding CardsView}\"", StringComparison.Ordinal);
         Assert.True(cards > 0);
         Assert.True(canvas.IndexOf("StrokeDashArray=\"0.1,3\"", StringComparison.Ordinal) > cards);
         Assert.True(canvas.IndexOf("Keep this link", StringComparison.Ordinal) > cards);

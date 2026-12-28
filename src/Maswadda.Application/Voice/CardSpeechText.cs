@@ -25,7 +25,7 @@ public static partial class CardSpeechText
     private static readonly HashSet<string> GenericTitles = new(StringComparer.OrdinalIgnoreCase)
     {
         "Untitled", "Text Note", "Note", "New Note", "Text", "Bullet List", "List", "Task List", "Checklist", "Tree View",
-        "Code", "Code Snippet", "Table", "Frame", "Section", "Callout", "Markdown", "Image", "Link", "Assumptions", "Steps", "Process", "Stepper", "Phases"
+        "Code", "Code Snippet", "Table", "Frame", "Section", "Callout", "Markdown", "Image", "Link", "Assumptions", "Steps", "Process", "Stepper", "Phases", "Panel"
     };
 
     /// <summary>The speech for <paramref name="card"/>, or null when there is nothing to say (Secret, empty card).</summary>
@@ -61,6 +61,7 @@ public static partial class CardSpeechText
             CanvasItemType.Assumptions => DescribeAssumptions(title, AssumptionsElementCore.Load(card.Text), ar),
             CanvasItemType.Steps => DescribeSteps(title, StepsElementCore.Load(card.Text), ar),
             CanvasItemType.Phases => DescribePhases(title, PhasesElementCore.Load(card.Text), ar),
+            CanvasItemType.Panel => DescribePanel(card.Title, CardStructure.Lines(plain), ar),
             CanvasItemType.Table => DescribeTable(title, CardStructure.Table(card.Text), ar),
             CanvasItemType.Link or CanvasItemType.EmbedBrowser => DescribeLink(card, ar),
             CanvasItemType.Image => Join(Label(ar ? "صورة" : "Image", card.Title), plain),
@@ -217,6 +218,13 @@ public static partial class CardSpeechText
         CanvasItemType.Phases => string.Join('\n', PhasesElementCore.Load(card.Text).Filled.SelectMany(p => p.SavedTasks.Select(t => t.Text).Prepend(p.Text))),
         _ => null
     };
+
+    /// <summary>The cards in it are told by their titles; what they hold is read card by card.</summary>
+    private static string DescribePanel(string title, IReadOnlyList<string> cards, bool ar) =>
+        Join(
+            Label(ar ? "لوح" : "Panel", title),
+            cards.Count == 0 ? string.Empty : ar ? $"فيه {cards.Count} بطاقات." : $"{cards.Count} {(cards.Count == 1 ? "card" : "cards")}.",
+            cards.Count == 0 ? string.Empty : ReadRows(cards, ar));
 
     private static string DescribeAssumptions(string title, AssumptionsElementCore core, bool ar) =>
         Join([title, .. new[] { (AssumptionState.Open, ar ? "افتراضات مفتوحة: " : "Open assumptions: "), (AssumptionState.True, ar ? "صحيحة: " : "True: "), (AssumptionState.Wrong, ar ? "خاطئة: " : "Wrong: ") }

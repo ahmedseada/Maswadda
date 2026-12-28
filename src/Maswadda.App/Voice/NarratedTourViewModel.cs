@@ -28,7 +28,7 @@ public static class VoiceCardSnapshots
             new CanvasRect(item.X, item.Y, Math.Max(1, item.Width), Math.Max(1, item.EffectiveHeight)),
             item.Model.CodeLanguage,
             item.OriginalFileName,
-            item.AiContextText is null ? string.Empty : item.ToPlainText());
+            item.AiContextText is null ? string.Empty : item.ToPlainText()) { PanelId = item.Panel?.Id };
     }
 
     public static IReadOnlyList<CardContent> FromBoard(BoardViewModel board)
@@ -471,6 +471,7 @@ public sealed class NarratedTourViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
+        _board.ShowInPanel(item);
         var world = new Rect(item.X, item.Y, Math.Max(1, item.Width), Math.Max(1, item.EffectiveHeight));
         CameraView target = CameraAnimator.Frame(world, _viewport);
         UpdateHighlight();

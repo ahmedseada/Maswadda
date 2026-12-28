@@ -57,6 +57,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
         CanvasItemType.Assumptions => AssumptionsElementCore.Load(item.TextContent).ToPlainText(),
         CanvasItemType.Steps => StepsElementCore.Load(item.TextContent).ToPlainText(),
         CanvasItemType.Phases => PhasesElementCore.Load(item.TextContent).ToPlainText(),
+        CanvasItemType.Panel => string.Empty, // how it arranges is nothing to read
         _ => null
     };
 
@@ -85,6 +86,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.TodoFinder:
             case CanvasItemType.LoadTest:
             case CanvasItemType.RequestChain:
+            case CanvasItemType.Panel:
                 return string.Empty;
             case CanvasItemType.Ruler:
                 return RulerElementCore.Load(content).ToPlainText();

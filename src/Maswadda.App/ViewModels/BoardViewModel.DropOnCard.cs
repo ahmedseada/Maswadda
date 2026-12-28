@@ -12,7 +12,7 @@ public sealed partial class BoardViewModel
     {
         ArgumentNullException.ThrowIfNull(dragged);
         List<CanvasItemViewModel> cards = [.. dragged.Select(d => d.Item)];
-        CanvasItemViewModel? under = Items.Where(i => !cards.Contains(i) && x >= i.X && x <= i.X + i.Width && y >= i.Y && y <= i.Y + i.Height).MaxBy(i => i.ZIndex);
+        CanvasItemViewModel? under = CardAt(x, y, cards);
         if (under is not ITakesCards taker || !taker.CanTake(cards))
         {
             return false;

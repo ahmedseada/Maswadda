@@ -90,15 +90,16 @@ public partial class SpatialCanvasControl : UserControl
 
     public Rect ComputeExportBounds()
     {
-        if (_board is null || _board.Items.Count == 0)
+        List<CanvasItemViewModel> shown = _board is null ? [] : [.. _board.ShownItems];
+        if (shown.Count == 0)
         {
             return new Rect(0, 0, Math.Max(800, ActualWidth), Math.Max(600, ActualHeight));
         }
 
-        double minX = _board.Items.Min(i => i.X);
-        double minY = _board.Items.Min(i => i.Y);
-        double maxX = _board.Items.Max(i => i.X + i.Width);
-        double maxY = _board.Items.Max(i => i.Y + i.EffectiveHeight);
+        double minX = shown.Min(i => i.X);
+        double minY = shown.Min(i => i.Y);
+        double maxX = shown.Max(i => i.X + i.Width);
+        double maxY = shown.Max(i => i.Y + i.EffectiveHeight);
         const double pad = 64.0;
         return new Rect(minX - pad, minY - pad, Math.Max(200, (maxX - minX) + pad * 2), Math.Max(150, (maxY - minY) + pad * 2));
     }
@@ -726,6 +727,14 @@ public partial class SpatialCanvasControl : UserControl
 
             if (e.ClickCount == 2)
             {
+                if (item is PanelElementViewModel { IsCollapsed: false })
+                {
+                    // Like a double-click on the pad beside it.
+                    Point at = ScreenToWorld(e.GetPosition(this));
+                    await _board.CreateTextNoteAtAsync(at.X - 110, at.Y - 44, enterEditMode: true, isMinimal: true);
+                    return;
+                }
+
                 // Double-click runs the element's primary action (Edit, Preview, Open, Launch, …).
                 _board.SelectItem(item, additive: false);
                 item.ActivatePrimary();
@@ -762,7 +771,7 @@ public partial class SpatialCanvasControl : UserControl
         }
 
         _dragStartWorld = ScreenToWorld(e.GetPosition(this));
-        _dragTargets = _board.GetSelectedItems()
+        _dragTargets = _board.WithTheirCards(_board.GetSelectedItems())
             .Select(vm => (vm, vm.X, vm.Y))
             .ToList();
 
@@ -811,6 +820,23 @@ public partial class SpatialCanvasControl : UserControl
         }
 
         UpdateContextualBarPosition();
+        MarkDropPanel(_board.PanelToMark([.. _dragTargets.Select(t => t.Item)], currentWorld.X, currentWorld.Y));
+    }
+
+    /// <summary>Shows which panel would take the dragged cards; null for none.</summary>
+    private void MarkDropPanel(PanelElementViewModel? panel)
+    {
+        DropPanelBorder.Visibility = panel is null ? Visibility.Collapsed : Visibility.Visible;
+        if (panel is null || _board is null)
+        {
+            return;
+        }
+
+        Point corner = WorldToScreen(new Point(panel.X, panel.Y));
+        Canvas.SetLeft(DropPanelBorder, corner.X - 3);
+        Canvas.SetTop(DropPanelBorder, corner.Y - 3);
+        DropPanelBorder.Width = (panel.Width * _board.Zoom) + 6;
+        DropPanelBorder.Height = (panel.EffectiveHeight * _board.Zoom) + 6;
     }
 
     private async void OnCardMouseUp(object sender, MouseButtonEventArgs e)
@@ -823,20 +849,17 @@ public partial class SpatialCanvasControl : UserControl
         _isDraggingItems = false;
         _dragCaptureElement?.ReleaseMouseCapture();
         _dragCaptureElement = null;
+        MarkDropPanel(null);
 
         List<(CanvasItemViewModel Item, double StartX, double StartY)> dragged = [.. _dragTargets];
-        List<CanvasItemViewModel> moved = dragged.Select(t => t.Item).ToList();
         _dragTargets.Clear();
 
-        if (_dragMovedBeyondThreshold && moved.Count > 0)
+        if (_dragMovedBeyondThreshold)
         {
             try
             {
                 Point at = ScreenToWorld(e.GetPosition(this));
-                if (!await _board.TryDropOnCardAsync(dragged, at.X, at.Y))
-                {
-                    await _board.SaveMovedItemsAsync(moved);
-                }
+                await _board.DropCardsAsync(dragged, at.X, at.Y);
             }
             catch
             {

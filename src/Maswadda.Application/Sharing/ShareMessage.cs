@@ -201,6 +201,9 @@ public sealed record SharedCard
 
     public Guid Id { get; init; }
 
+    /// <summary>The Panel card it is in, when that is on the pad.</summary>
+    public Guid? In { get; init; }
+
     /// <summary>Goes up by one with every change of the card, for conflict checks.</summary>
     public int V { get; init; }
     public string Kind { get; init; } = Hidden;

@@ -64,6 +64,7 @@ public sealed class AppWindowViewModel : ObservableObject, IDisposable
         if (IsCard)
         {
             // The one card of an exported app is all there is, so it cannot be deleted either.
+            Board.ShowsPanels = false;
             Board.HidesAction = a => OnlyOnAPad.Contains(a.Id) || a.Id.StartsWith(OpenAsAppActions.Prefix, StringComparison.Ordinal) || (_host.IsExported && a.Id == ShortcutCatalog.Delete);
         }
 

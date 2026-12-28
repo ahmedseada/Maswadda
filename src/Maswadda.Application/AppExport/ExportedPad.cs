@@ -35,7 +35,7 @@ public sealed record ExportedPad(
     };
 
     /// <param name="pad">As it is stored.</param>
-    /// <param name="card">Only this card of it, or null for all.</param>
+    /// <param name="card">Only this card of it, with its cards when it is a panel, or null for all.</param>
     /// <param name="text">Cleans the texts; its gaps are counted.</param>
     /// <param name="findVariable">The variable a card of the pad gets for a name.</param>
     /// <param name="findFile">The full path and size of a stored file, or null when it is not there.</param>
@@ -47,7 +47,7 @@ public sealed record ExportedPad(
         ArgumentNullException.ThrowIfNull(pad);
         ArgumentNullException.ThrowIfNull(text);
         Guid board = Guid.NewGuid();
-        List<CanvasItem> wanted = [.. pad.Items.Where(i => card is null || i.Id == card).Select(LegacyElementMigration.Migrate)];
+        List<CanvasItem> wanted = [.. pad.Items.Where(i => card is null || i.Id == card || PanelRules.PanelOf(i) == card).Select(LegacyElementMigration.Migrate)];
         HashSet<Guid> onPad = [.. wanted.Where(i => ExportRules.Goes(i.ItemType)).Select(i => i.Id)];
         List<CanvasItem> cards = [];
         List<ExportFile> files = [];
@@ -109,7 +109,7 @@ public sealed record ExportedPad(
             .Select(l => CanvasConnection.Rehydrate(l.Id, board, l.From, l.To, l.Label is null ? null : text.Clean(l.Label), (ConnectionStyle)l.Style, now))];
 
         (List<PadVariable> variables, List<string> secrets) = VariablesOf(cards, lines, board, text, findVariable);
-        Board made = BoardOf(pad.Board, board, card is null ? null : cards.FirstOrDefault()?.Title ?? "Card", files, text, findBackground, now);
+        Board made = BoardOf(pad.Board, board, card is null ? null : cards.FirstOrDefault(c => c.Id == card)?.Title ?? "Card", files, text, findBackground, now);
         return new ExportedPad(made, cards, lines, variables, files, leftOut, withLess, secrets, text.Gaps);
     }
 

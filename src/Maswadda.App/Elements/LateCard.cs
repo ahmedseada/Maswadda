@@ -12,7 +12,8 @@ namespace Maswadda.App.Elements;
 /// <summary>
 /// Holds one card of the pad. Drawing a card takes about 15 ms, so a pad of hundreds would keep the window white for
 /// seconds: the first cards are drawn at once and the others in turn, those on screen first, while the window answers. A
-/// card that waits is an empty shape in its own place and size (after <see cref="Skeleton.Delay"/>).
+/// card that waits is an empty shape in its own place and size (after <see cref="Skeleton.Delay"/>). A card in a folded
+/// panel is not drawn until the panel is unfolded; then it takes its turn, also when it was drawn before.
 /// </summary>
 public sealed class LateCard : Decorator
 {
@@ -27,7 +28,7 @@ public sealed class LateCard : Decorator
     [ThreadStatic]
     private static Line? _line;
 
-    private readonly long _since = Stopwatch.GetTimestamp();
+    private long _since = Stopwatch.GetTimestamp();
     private bool _isWaiting;
 
     public LateCard()
@@ -36,8 +37,24 @@ public sealed class LateCard : Decorator
         _isWaiting = !(_line ??= new Line(Dispatcher)).DrawNow();
         Loaded += (_, _) =>
         {
-            if (_isWaiting)
+            if (IsPutAway)
             {
+                PutAway();
+            }
+            else if (_isWaiting)
+            {
+                _line.Add(this);
+            }
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsPutAway)
+            {
+                PutAway();
+            }
+            else if (_isWaiting && IsVisible)
+            {
+                _since = Stopwatch.GetTimestamp();
                 _line.Add(this);
             }
         };
@@ -78,6 +95,18 @@ public sealed class LateCard : Decorator
         Child?.ClearValue(VisibilityProperty);
         InvalidateMeasure();
         InvalidateVisual();
+    }
+
+    private bool IsPutAway => DataContext is CanvasItemViewModel { IsHiddenInPanel: true };
+
+    private void PutAway()
+    {
+        _line?.Remove(this);
+        _isWaiting = true;
+        if (Child is { } card)
+        {
+            card.Visibility = Visibility.Collapsed;
+        }
     }
 
     private bool IsWanted => DataContext is CanvasItemViewModel { IsSelected: true } || IsOnScreen;

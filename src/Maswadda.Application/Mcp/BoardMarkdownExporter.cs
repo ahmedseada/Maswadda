@@ -1,4 +1,5 @@
 using System.Text;
+using Maswadda.Application.CardGraph;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Domain.Entities;
@@ -8,12 +9,15 @@ namespace Maswadda.Application.Mcp;
 
 /// <summary>
 /// Serializes a board as Markdown in topological order (roots of the connection graph first, children after their
-/// parent, then unconnected cards by position), or gathers it into an agent-ready coding spec (pad-to-spec) without a
+/// parent, then unconnected cards by position; the cards of a panel come after it), or gathers it into an agent-ready coding spec (pad-to-spec) without a
 /// model: the MCP client writes the actual plan from it.
 /// </summary>
 public static class BoardMarkdownExporter
 {
-    /// <summary>The cards in reading order: graph roots by position, depth-first children, then the rest by position.</summary>
+    /// <summary>
+    /// The cards in reading order: graph roots by position, depth-first children, then the rest by position. The cards of a panel
+    /// are read inside it.
+    /// </summary>
     public static IReadOnlyList<(CanvasItem Card, int Depth)> Order(BoardSnapshot snapshot)
     {
         Dictionary<Guid, CanvasItem> byId = snapshot.Items.ToDictionary(i => i.Id);
@@ -24,17 +28,25 @@ public static class BoardMarkdownExporter
         var ordered = new List<(CanvasItem, int)>();
         var seen = new HashSet<Guid>();
 
-        void Visit(CanvasItem card, int depth)
+        Dictionary<Guid, Guid> panels = snapshot.Items.Select(i => (i.Id, Panel: PanelRules.PanelOf(i)))
+            .Where(i => i.Panel is { } panel && byId.GetValueOrDefault(panel)?.ItemType == CanvasItemType.Panel).ToDictionary(i => i.Id, i => i.Panel!.Value);
+
+        void Visit(CanvasItem card, int depth, Guid? inside = null)
         {
-            if (!seen.Add(card.Id))
+            if ((panels.TryGetValue(card.Id, out Guid panel) && panel != inside) || !seen.Add(card.Id))
             {
                 return;
             }
 
             ordered.Add((card, depth));
+            foreach (CanvasItem held in PanelRules.CardsIn(snapshot.Items, card.Id).Where(c => panels.ContainsKey(c.Id)))
+            {
+                Visit(held, depth + 1, card.Id);
+            }
+
             foreach (CanvasItem child in children[card.Id].Select(id => byId[id]).OrderBy(c => c.Bounds.Y).ThenBy(c => c.Bounds.X))
             {
-                Visit(child, depth + 1);
+                Visit(child, depth + 1, inside);
             }
         }
 
@@ -165,7 +177,7 @@ public static class BoardMarkdownExporter
             CanvasItemType.Database => MarkdownBlocks.Fence(DatabaseElementCore.Load(card.TextContent).ToPlainText(), "sql"),
             CanvasItemType.ApiRequest => ApiRequestElementCore.Load(text).ToMarkdown(string.Empty).Trim(),
             CanvasItemType.Ruler => RulerElementCore.Load(text).ToPlainText(),
-            CanvasItemType.ScreenGif => string.Empty,
+            CanvasItemType.ScreenGif or CanvasItemType.Panel => string.Empty,
             CanvasItemType.ExplainError => ExplainErrorElementCore.Load(text).ToMarkdown(string.Empty).Trim(),
             CanvasItemType.Assumptions => AssumptionsElementCore.Load(text).ToMarkdown(string.Empty),
             CanvasItemType.Steps => StepsElementCore.Load(text).ToMarkdown(string.Empty),

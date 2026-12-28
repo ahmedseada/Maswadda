@@ -278,7 +278,7 @@ public sealed partial class BoardViewModel
 
         ClearSelection();
         CanvasItemViewModel? last = null;
-        foreach (CanvasItemViewModel vm in Items.Where(i => wanted.Contains(i.Id)))
+        foreach (CanvasItemViewModel vm in WithoutTheirCards(Items.Where(i => wanted.Contains(i.Id))))
         {
             vm.IsSelected = true;
             last = vm;

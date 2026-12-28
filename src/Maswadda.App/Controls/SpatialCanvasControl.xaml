@@ -128,6 +128,50 @@
                                              IconTemplate="{StaticResource PopoverIconTemplate}"
                                              DropDownTemplate="{StaticResource PopoverDropDownTemplate}"
                                              ColorTemplate="{StaticResource PopoverColorTemplate}"/>
+
+        <Style x:Key="PadCardPlaceStyle" TargetType="ContentPresenter">
+            <Setter Property="Canvas.Left" Value="{Binding X}"/>
+            <Setter Property="Canvas.Top" Value="{Binding Y}"/>
+            <Setter Property="Panel.ZIndex" Value="{Binding ZIndex}"/>
+            <Style.Triggers>
+                <!-- In a folded panel. The card stays loaded, so what runs in it goes on. -->
+                <DataTrigger Binding="{Binding IsHiddenInPanel}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Every card is drawn by ElementChrome; its body is the element's own DataTemplate (src/Maswadda.App/Elements).
+             The canvas handlers (drag, 8-direction resize) sit on a framework Border around it: the XAML compiler cannot
+             wire template event handlers on controls defined in this assembly. -->
+        <DataTemplate x:Key="PadCardTemplate" DataType="{x:Type vm:CanvasItemViewModel}">
+            <Border MouseLeftButtonDown="OnCardMouseLeftButtonDown"
+                    MouseMove="OnCardMouseMove"
+                    MouseLeftButtonUp="OnCardMouseUp"
+                    Thumb.DragDelta="OnResizeThumbDragDelta"
+                    Thumb.DragCompleted="OnResizeThumbDragCompleted">
+                <Grid>
+                    <elements:LateCard><elements:ElementChrome x:Name="Chrome"/></elements:LateCard>
+                    <!-- On a shared pad: somebody else types in this card, or guests can never change it. It takes the clicks. -->
+                    <Border x:Name="Held" Background="Transparent" BorderBrush="{DynamicResource AccentBrush}" CornerRadius="10" Visibility="Collapsed">
+                        <Border x:Name="HeldName" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="6,-11,6,0" Padding="9,2" CornerRadius="9" Background="{DynamicResource AccentBrush}"
+                                Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+                            <TextBlock Text="{Binding HeldBy, StringFormat={}{0} is typing…}" Foreground="White" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        </Border>
+                    </Border>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsHeld}" Value="True">
+                    <Setter TargetName="Held" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Chrome" Property="KeyboardNavigation.TabNavigation" Value="None"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HeldBy, Converter={StaticResource NullToVisibility}}" Value="Visible">
+                    <Setter TargetName="Held" Property="BorderThickness" Value="2"/>
+                    <Setter TargetName="HeldName" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid>
@@ -160,6 +204,15 @@
                 <MatrixTransform x:Name="ViewportTransform"/>
             </Canvas.RenderTransform>
 
+            <!-- Panels lie under the lines, so that a line between two cards of a panel is seen -->
+            <ItemsControl ItemsSource="{Binding PanelsView}" ItemContainerStyle="{StaticResource PadCardPlaceStyle}" ItemTemplate="{StaticResource PadCardTemplate}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <Canvas/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
             <!-- Mind-map Bezier connections layer -->
             <ItemsControl ItemsSource="{Binding Connections}">
                 <ItemsControl.ItemsPanel>
@@ -169,7 +222,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:ConnectionViewModel}">
-                        <Canvas>
+                        <Canvas Visibility="{Binding IsHidden, Converter={StaticResource InverseBoolToVisibility}}">
                             <!-- Wide invisible hit target for easy click/hover -->
                             <Path Stroke="Transparent"
                                   StrokeThickness="16"
@@ -292,52 +345,12 @@
             </ItemsControl>
 
             <!-- Spatial cards layer -->
-            <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl ItemsSource="{Binding CardsView}" ItemContainerStyle="{StaticResource PadCardPlaceStyle}" ItemTemplate="{StaticResource PadCardTemplate}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <Canvas/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemContainerStyle>
-                    <Style TargetType="ContentPresenter">
-                        <Setter Property="Canvas.Left" Value="{Binding X}"/>
-                        <Setter Property="Canvas.Top" Value="{Binding Y}"/>
-                        <Setter Property="Panel.ZIndex" Value="{Binding ZIndex}"/>
-                    </Style>
-                </ItemsControl.ItemContainerStyle>
-                <ItemsControl.ItemTemplate>
-                    <!-- Every card is drawn by ElementChrome; its body is the element's own DataTemplate (src/Maswadda.App/Elements).
-                         The canvas handlers (drag, 8-direction resize) sit on a framework Border around it: the XAML compiler cannot
-                         wire template event handlers on controls defined in this assembly. -->
-                    <DataTemplate DataType="{x:Type vm:CanvasItemViewModel}">
-                        <Border MouseLeftButtonDown="OnCardMouseLeftButtonDown"
-                                MouseMove="OnCardMouseMove"
-                                MouseLeftButtonUp="OnCardMouseUp"
-                                Thumb.DragDelta="OnResizeThumbDragDelta"
-                                Thumb.DragCompleted="OnResizeThumbDragCompleted">
-                            <Grid>
-                                <elements:LateCard><elements:ElementChrome x:Name="Chrome"/></elements:LateCard>
-                                <!-- On a shared pad: somebody else types in this card, or guests can never change it. It takes the clicks. -->
-                                <Border x:Name="Held" Background="Transparent" BorderBrush="{DynamicResource AccentBrush}" CornerRadius="10" Visibility="Collapsed">
-                                    <Border x:Name="HeldName" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="6,-11,6,0" Padding="9,2" CornerRadius="9" Background="{DynamicResource AccentBrush}"
-                                            Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
-                                        <TextBlock Text="{Binding HeldBy, StringFormat={}{0} is typing…}" Foreground="White" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                    </Border>
-                                </Border>
-                            </Grid>
-                        </Border>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsHeld}" Value="True">
-                                <Setter TargetName="Held" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="Chrome" Property="KeyboardNavigation.TabNavigation" Value="None"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding HeldBy, Converter={StaticResource NullToVisibility}}" Value="Visible">
-                                <Setter TargetName="Held" Property="BorderThickness" Value="2"/>
-                                <Setter TargetName="HeldName" Property="Visibility" Value="Visible"/>
-                            </DataTrigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
             </ItemsControl>
 
             <!-- Suggested links, drawn over the cards: the dotted line and its two buttons, on screen only until one is kept -->
@@ -380,6 +393,9 @@
 
         <!-- Screen-space overlay (Marquee + Floating Contextual Toolset Bar + Connect Banner) -->
         <Canvas x:Name="OverlayCanvas" IsHitTestVisible="True">
+            <!-- The panel that takes the dragged cards when they are dropped now -->
+            <Border x:Name="DropPanelBorder" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2.5" CornerRadius="12" IsHitTestVisible="False" Visibility="Collapsed"/>
+
             <!-- Marquee selection rectangle -->
             <Border x:Name="MarqueeBorder"
                     Visibility="Collapsed"

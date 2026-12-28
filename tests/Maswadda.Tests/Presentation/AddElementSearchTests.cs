@@ -118,6 +118,9 @@ public sealed class AddElementSearchTests
     [InlineData("milestones", "Phases")]
     [InlineData("مراحل", "Phases")]
     [InlineData("مرحلة", "Phases")]
+    [InlineData("panel", "Panel")]
+    [InlineData("container", "Panel")]
+    [InlineData("إطار", "Panel")]
     [InlineData("process", "Process")] // a mode of Steps, and the card starts in it
     [InlineData("workflow", "Process")]
     [InlineData("عملية", "Process")]

@@ -5,6 +5,7 @@ using Maswadda.App.Actions;
 using Maswadda.App.Conversion;
 using Maswadda.App.Elements;
 using Maswadda.Application.CardGraph;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -30,7 +31,7 @@ public sealed record PopoverSlot(ActionDescriptor? Action)
 public sealed partial class BoardViewModel
 {
     private const double DuplicateOffset = 24.0;
-    private const string SecretsStay = "Secret cards are moved, never copied.";
+    private const string SecretsStay = CardGraphRewriter.SecretsStay;
 
     private IClipboardPort? _clipboard;
     private IBidiTextPort? _bidi;
@@ -93,10 +94,12 @@ public sealed partial class BoardViewModel
     /// <summary>The text Copy ▸ puts on the clipboard for the selected cards (reading order, blank line between cards).</summary>
     public string BuildCopyText(CardCopyFormat format)
     {
-        List<CanvasItemViewModel> cards = GetSelectedItems().OrderBy(i => i.Y).ThenBy(i => i.X).ToList();
+        // The text of a panel is that of its cards, below its title.
+        List<CanvasItemViewModel> cards = WithoutTheirCards(GetSelectedItems()).OrderBy(i => i.Y).ThenBy(i => i.X)
+            .SelectMany(i => i is PanelElementViewModel panel ? panel.Cards.Prepend(i) : [i]).ToList();
         string joined = string.Join(
             "\n\n",
-            cards.Select(c => format == CardCopyFormat.Markdown ? c.ToFilledMarkdown().TrimEnd() : c.ToFilledPlainText().TrimEnd())
+            cards.Select(c => c is PanelElementViewModel ? (format == CardCopyFormat.Markdown ? MarkdownBlocks.Heading(c.Title).TrimEnd() : c.Title) : format == CardCopyFormat.Markdown ? c.ToFilledMarkdown().TrimEnd() : c.ToFilledPlainText().TrimEnd())
                 .Where(t => t.Length > 0));
         return format switch
         {
@@ -453,6 +456,8 @@ public sealed partial class BoardViewModel
             Shortcut = ShortcutCatalog.KeysOf(ShortcutCatalog.FitSelection),
             ToolTip = "Zoom and move the view so the selected cards fill it"
         });
+
+        ContributePanelActions(actions, element);
 
         foreach (ActionDescriptor conversion in ConversionActions.ForCard(this, element))
         {

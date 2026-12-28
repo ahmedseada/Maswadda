@@ -30,6 +30,9 @@ public sealed record CardContent(
     string? FileName = null,
     string? PlainText = null)
 {
+    /// <summary>The Panel card it is in; it is read after it.</summary>
+    public Guid? PanelId { get; init; }
+
     /// <summary>Secret cards are never read aloud, quizzed, summarised or sent to a model.</summary>
     public bool IsSecret => Type == CanvasItemType.Secret;
 
