@@ -219,6 +219,7 @@ public sealed class CardHookViewModel : ObservableObject, IDisposable
         EventKind.TimerEnds => "any timer of this pad",
         EventKind.ReminderDue => "any reminder of this pad",
         EventKind.ListDone => "any other list",
+        EventKind.PhaseStarted or EventKind.PhaseFinished => "any other Phases card",
         _ => "any other card"
     };
 

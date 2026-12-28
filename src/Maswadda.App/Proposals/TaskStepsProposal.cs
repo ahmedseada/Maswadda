@@ -22,6 +22,9 @@ public sealed class TaskStepsProposal(ITaskStepsPort port, ICanvasItemRepository
     public const string ActionId = "ai.steps";
     private const string Gone = "That task was deleted or changed, so nothing was added. Close this and try again.";
 
+    /// <summary>False for a task in a phase: it has no rows under it.</summary>
+    public static bool IsFor(TaskEntry task) => task is not { Kind: TaskEntryKind.ChecklistRow, ItemType: CanvasItemType.Phases };
+
     public ProposalRequest For(TaskEntry task)
     {
         ArgumentNullException.ThrowIfNull(task);

@@ -18,7 +18,7 @@ public static class CardHookOffers
 
     private static readonly EventKind[] EventOrder =
     [
-        EventKind.CardAdded, EventKind.CardChanged, EventKind.CardDeleted, EventKind.TaskTicked, EventKind.ListDone,
+        EventKind.CardAdded, EventKind.CardChanged, EventKind.CardDeleted, EventKind.TaskTicked, EventKind.ListDone, EventKind.PhaseStarted, EventKind.PhaseFinished,
         EventKind.AtTime, EventKind.Every, EventKind.TimerEnds, EventKind.ReminderDue,
         EventKind.FileNew, EventKind.FileChanged,
         EventKind.Commit, EventKind.BranchChanged, EventKind.BuildFailed, EventKind.ReviewRequested, EventKind.NewIssue,
@@ -38,7 +38,7 @@ public static class CardHookOffers
 
     /// <summary>The event is something that a card does, so it can be this card, another one or any on the pad.</summary>
     public static bool IsAboutCards(EventKind kind) => kind is EventKind.CardAdded or EventKind.CardChanged or EventKind.CardDeleted or EventKind.TaskTicked or EventKind.ListDone
-        or EventKind.TimerEnds or EventKind.ReminderDue or EventKind.AgentFinished;
+        or EventKind.PhaseStarted or EventKind.PhaseFinished or EventKind.TimerEnds or EventKind.ReminderDue or EventKind.AgentFinished;
 
     public static IReadOnlyList<HookEventOffer> Events(CanvasItemType type, bool isRow)
     {
@@ -76,6 +76,7 @@ public static class CardHookOffers
             EventKind.CardChanged when isTask => "A task is known by its words, so with other words it is another task; a change of its list is offered",
             EventKind.ListDone when isTask => "One task has no last task; that of its list is offered",
             EventKind.ListDone when type != CanvasItemType.TaskList => "Only a task list has a last task; other lists are offered for the pad",
+            EventKind.PhaseStarted or EventKind.PhaseFinished when type != CanvasItemType.Phases => "Only a Phases card has phases; those of the pad are offered",
             EventKind.TimerEnds when type != CanvasItemType.Timer => "Only a timer ends; those of the pad are offered",
             EventKind.ReminderDue when type is not (CanvasItemType.Reminder or CanvasItemType.Calendar or CanvasItemType.Agenda) => "Only reminders and calendars have something due; those of the pad are offered",
             EventKind.AgentFinished when !AgentsGet(type) => "A private card is never given to an agent; the agents of the pad are offered",

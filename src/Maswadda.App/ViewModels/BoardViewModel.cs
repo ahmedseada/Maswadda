@@ -894,7 +894,7 @@ public sealed partial class BoardViewModel : ObservableObject, IElementHost, IDi
                 RefreshSelectionTokenBudget();
             }
 
-            if (item.Model.ItemType == CanvasItemType.TaskList)
+            if (item.Model.ItemType is CanvasItemType.TaskList or CanvasItemType.Phases)
             {
                 NotifyTaskStatsChanged();
             }

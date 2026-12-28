@@ -15,11 +15,11 @@ public class TextRow
 
     /// <summary>Only there to type in: it is not saved.</summary>
     [JsonIgnore]
-    public bool IsBlank => string.IsNullOrWhiteSpace(Text) && Note is null;
+    public virtual bool IsBlank => string.IsNullOrWhiteSpace(Text) && Note is null;
 }
 
 /// <summary>
-/// The editing that cards of plain rows share (Assumptions, Steps): add and split, remove, move, paste of many lines. There is
+/// The editing that cards of plain rows share (Assumptions, Steps, Phases and the tasks of a phase): add and split, remove, move, paste of many lines. There is
 /// always one row to type in. Reading is tolerant: what cannot be read as saved data is taken as lines of text.
 /// </summary>
 public abstract partial class TextRowsCore<TData, TRow> : ElementCoreBase<TData>
@@ -37,6 +37,11 @@ public abstract partial class TextRowsCore<TData, TRow> : ElementCoreBase<TData>
 
     public IReadOnlyList<TRow> Rows => _rows;
 
+    /// <summary>More rows than this are not added.</summary>
+    protected virtual int MaxRows => int.MaxValue;
+
+    public bool IsFull => _rows.Count >= MaxRows;
+
     /// <summary>The rows that are saved, copied and read by others.</summary>
     public IReadOnlyList<TRow> Filled => [.. _rows.Where(r => !r.IsBlank)];
 
@@ -52,7 +57,7 @@ public abstract partial class TextRowsCore<TData, TRow> : ElementCoreBase<TData>
             return AddLast();
         }
 
-        if (row.IsBlank)
+        if (row.IsBlank || IsFull)
         {
             return row; // there is an empty row to type in already
         }
@@ -74,7 +79,7 @@ public abstract partial class TextRowsCore<TData, TRow> : ElementCoreBase<TData>
     /// <summary>A row at the end to type in; an empty one that is there already is used.</summary>
     public TRow AddLast()
     {
-        if (!_rows[^1].IsBlank)
+        if (!_rows[^1].IsBlank && !IsFull)
         {
             Insert(_rows.Count, new TRow());
         }
@@ -112,16 +117,18 @@ public abstract partial class TextRowsCore<TData, TRow> : ElementCoreBase<TData>
     {
         int index = _rows.IndexOf(row);
         List<TRow> added = [];
-        foreach ((TRow read, string? mark) in ReadLines(text))
+        foreach ((TRow read, string? mark) in ReadPasted(text))
         {
             TakeMark(read, mark);
             added.Add(read);
         }
 
-        if (index < 0 || added.Count < 2)
+        if (index < 0 || added.Count == 0 || !IsMany(added))
         {
             return null;
         }
+
+        added = [.. added.Take(Math.Max(1, MaxRows - _rows.Count + 1))];
 
         start = Math.Clamp(start, 0, row.Text.Length);
         string before = row.Text[..start];
@@ -132,6 +139,14 @@ public abstract partial class TextRowsCore<TData, TRow> : ElementCoreBase<TData>
         {
             row.Note ??= first.Note;
             TakeState(row, first);
+        }
+
+        TakeMore(row, first);
+        if (added.Count == 1)
+        {
+            row.Text += after;
+            OnChanged();
+            return (row, start + first.Text.Length);
         }
 
         TRow last = added[^1];
@@ -159,6 +174,16 @@ public abstract partial class TextRowsCore<TData, TRow> : ElementCoreBase<TData>
     {
     }
 
+    /// <summary>What a pasted row brings beside its text and note.</summary>
+    protected virtual void TakeMore(TRow row, TRow from)
+    {
+    }
+
+    protected virtual List<(TRow Row, string? Mark)> ReadPasted(string? text) => ReadLines(text);
+
+    /// <summary>False for a paste that any text box takes by itself.</summary>
+    protected virtual bool IsMany(IReadOnlyList<TRow> pasted) => pasted.Count > 1;
+
     /// <summary>What a pasted line had in brackets before its text.</summary>
     protected virtual void TakeMark(TRow row, string? mark)
     {
@@ -181,6 +206,13 @@ public abstract partial class TextRowsCore<TData, TRow> : ElementCoreBase<TData>
         _rows.Insert(index, row);
         OnInserted(index);
         OnChanged();
+    }
+
+    protected void ReplaceRows(IReadOnlyList<TRow> rows)
+    {
+        _rows.Clear();
+        _rows.AddRange(rows);
+        KeepOne();
     }
 
     private void KeepOne()

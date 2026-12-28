@@ -136,5 +136,8 @@ public enum CanvasItemType
     Assumptions = 82,
 
     /// <summary>Steps in order, shown as connected boxes or as a stepper with the step somebody is at.</summary>
-    Steps = 83
+    Steps = 83,
+
+    /// <summary>The stages of a project in order, each with its tasks and days, and the one the project is in.</summary>
+    Phases = 84
 }

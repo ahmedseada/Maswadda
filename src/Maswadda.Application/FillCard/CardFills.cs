@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Maswadda.Application.ApiRequests;
@@ -139,6 +140,17 @@ public static partial class CardFills
                 core.Mode = StepsElementCore.Load(stored).Mode;
                 return Rows(core);
             }
+        },
+        new CardFill
+        {
+            Type = CanvasItemType.Phases,
+            What = "the phases of a project, one after the other, each with its tasks",
+            Instruction = "One field \"phases\": all phases of the card in order. Each has \"name\", \"tasks\" (a list of short texts, with \"[x] \" before a task that is done), "
+                + "\"start\" and \"end\" (its first and last day, as yyyy-MM-dd or in the words of the request, only when the request or the card says them).",
+            Form = FillForm.Json,
+            Read = s => FillFields.Write(Phases(s)),
+            Shown = s => PhasesElementCore.Load(s).ToPlainText(),
+            Write = Phases
         },
         new CardFill
         {
@@ -386,7 +398,7 @@ public static partial class CardFills
             Type = CanvasItemType.Event,
             What = "an event that starts the hooks linked to it. The user switches it on",
             Instruction = """
-                Fields: "kind", one of CardAdded, CardChanged, CardDeleted, TaskTicked, ListDone, AtTime (every day at "at"), Every (every "minutes"), TimerEnds, ReminderDue, FileNew, FileChanged, Commit, BranchChanged, BuildFailed, ReviewRequested, NewIssue, AgentFinished, TrainingStarted, TrainingFinished, MemoryRecovered, MovedToProcessor, DeviceFailed, McpConnected;
+                Fields: "kind", one of CardAdded, CardChanged, CardDeleted, TaskTicked, ListDone, PhaseStarted, PhaseFinished, AtTime (every day at "at"), Every (every "minutes"), TimerEnds, ReminderDue, FileNew, FileChanged, Commit, BranchChanged, BuildFailed, ReviewRequested, NewIssue, AgentFinished, TrainingStarted, TrainingFinished, MemoryRecovered, MovedToProcessor, DeviceFailed, McpConnected;
                 "at" as HH:mm; "minutes"; "folder" (a full path from the request, for files and commits); "filter" (file names such as *.pdf); "repository" (its web address).
                 """,
             Form = FillForm.Json,
@@ -618,6 +630,42 @@ public static partial class CardFills
 
         fields.End();
         return FillResult.Fits(core.Save());
+    }
+
+    private static JsonObject Phases(string? stored) => new()
+    {
+        ["phases"] = new JsonArray([.. PhasesElementCore.Load(stored).Filled.Select(p =>
+        {
+            var tasks = new JsonArray([.. p.SavedTasks.Select(t => (JsonNode)(t.Done ? "[x] " : string.Empty) + t.Text)]);
+            JsonObject phase = Filled(("name", p.Text), ("start", p.Start?.ToString(DayForm, CultureInfo.InvariantCulture)), ("end", p.End?.ToString(DayForm, CultureInfo.InvariantCulture)));
+            phase["tasks"] = tasks;
+            return phase;
+        })])
+    };
+
+    /// <summary>A phase of the same name stays the same phase, so filling the card does not move the project.</summary>
+    private static FillResult Phases(string? stored, string answer, IDateTimeProvider clock)
+    {
+        FillFields fields = FillFields.Of(answer);
+        PhasesElementCore core = PhasesElementCore.Load(stored);
+        List<PhaseFill> phases = [];
+        foreach (FillFields one in fields.Items("phases") ?? [])
+        {
+            string name = one.Text("name") ?? string.Empty;
+            List<string> tasks = one.Node("tasks") switch
+            {
+                null => [],
+                JsonArray list when list.All(t => t is JsonValue v && v.GetValueKind() == JsonValueKind.String) => [.. list.Select(t => t!.GetValue<string>())],
+                _ => throw new FillFieldException($"The tasks of “{name}” are not a list of texts.")
+            };
+            phases.Add(new PhaseFill(name, tasks, Day(one, "start"), Day(one, "end")));
+            one.End();
+        }
+
+        fields.End();
+        return core.Fill(phases) ? FillResult.Fits(core.Save()) : FillResult.DoesNotFit("There is no phase for the card in it.");
+
+        DateOnly? Day(FillFields one, string field) => one.Text(field) is { Length: > 0 } words ? DateOnly.FromDateTime(When(words, clock).Value) : null;
     }
 
     private const string DayForm = "yyyy-MM-dd";

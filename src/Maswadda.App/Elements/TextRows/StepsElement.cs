@@ -12,7 +12,7 @@ namespace Maswadda.App.Elements;
 public sealed class StepsElementDefinition : ElementDefinition
 {
     private static readonly string[] ProcessNames = ["process", "workflow", "procedure", "flow", "عملية", "إجراء", "سير العمل"];
-    private static readonly string[] StepperNames = ["stepper", "wizard", "progress steps", "معالج", "مراحل", "تقدم الخطوات"];
+    private static readonly string[] StepperNames = ["stepper", "wizard", "progress steps", "معالج", "تقدم الخطوات"];
 
     /// <summary>The same element for somebody who looks for a mode of it: its cards start in that mode. The registry lists neither.</summary>
     public static readonly StepsElementDefinition Process = new() { _mode = StepsMode.Process };

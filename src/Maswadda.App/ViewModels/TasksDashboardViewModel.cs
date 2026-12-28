@@ -136,7 +136,7 @@ public sealed class TasksDashboardViewModel : DrawerViewModelBase, IDisposable
             {
                 BreakIntoStepsRequested?.Invoke(this, item.Entry);
             }
-        });
+        }, item => item is not null && Proposals.TaskStepsProposal.IsFor(item.Entry));
         SetFilterCommand = new RelayCommand<object>(p =>
         {
             if (p is TaskDashboardFilter f)

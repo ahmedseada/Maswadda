@@ -7,7 +7,7 @@
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Lists/ListElement.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
-    <!-- What the cards of plain rows (Assumptions, Steps) share; the rest is the style of the List element's rows. -->
+    <!-- What the cards of plain rows (Assumptions, Steps, Phases) share; the rest is the style of the List element's rows. -->
 
     <Style x:Key="TextRowContainerStyle" TargetType="DockPanel">
         <Setter Property="Background" Value="Transparent"/>

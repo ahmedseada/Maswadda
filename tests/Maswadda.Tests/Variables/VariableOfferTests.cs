@@ -340,6 +340,7 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
     [InlineData(CanvasItemType.TreeView)]
     [InlineData(CanvasItemType.Assumptions)]
     [InlineData(CanvasItemType.Steps)]
+    [InlineData(CanvasItemType.Phases)]
     [InlineData(CanvasItemType.Table)]
     [InlineData(CanvasItemType.Contact)]
     [InlineData(CanvasItemType.Reminder)]
@@ -727,9 +728,22 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
             await HiddenDesktop.SettleAsync();
         }
 
-        foreach (TextBox box in In<TextBox>(chrome).Where(b => !b.IsReadOnly && b.TemplatedParent is not ComboBox && b is not DatePickerTextBox).ToList())
+        foreach (TextBox listed in Boxes())
         {
+            TextBox box = listed;
             string name = $"{card.ItemType}: {NameOf(box)}";
+            await HiddenDesktop.SettleAsync();
+            if (!box.IsLoaded)
+            {
+                // An earlier box showed other rows, as the name of a phase shows its tasks. The same kind of box there is typed in once.
+                if (found.ContainsKey(name))
+                {
+                    continue;
+                }
+
+                box = Boxes().Find(b => $"{card.ItemType}: {NameOf(b)}" == name) ?? box;
+            }
+
             if (!box.Focus() || !box.IsKeyboardFocused)
             {
                 Assert.Fail($"{name} was not reached.");
@@ -755,6 +769,8 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         }
 
         window.Close();
+
+        List<TextBox> Boxes() => [.. In<TextBox>(chrome).Where(b => !b.IsReadOnly && b.TemplatedParent is not ComboBox && b is not DatePickerTextBox)];
     }
 
     private static string NameOf(TextBox box)

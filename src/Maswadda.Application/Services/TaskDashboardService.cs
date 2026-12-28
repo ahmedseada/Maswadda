@@ -1,5 +1,6 @@
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Calendar;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Proposals;
 using Maswadda.Domain.Entities;
@@ -13,7 +14,7 @@ public enum TaskEntryKind
     /// <summary>A whole card marked as a task (its header checkbox).</summary>
     Card = 0,
 
-    /// <summary>One checklist row of a Task List card.</summary>
+    /// <summary>One checklist row of a Task List card, or one task of a Phases card.</summary>
     ChecklistRow = 1
 }
 
@@ -57,7 +58,7 @@ public sealed record TaskDashboard(IReadOnlyList<PadTaskGroup> Pads)
 
 /// <summary>
 /// Builds the workspace-wide tasks dashboard straight from persisted data (cards marked as task plus the rows of
-/// every Task List card) and checks tasks off in storage.
+/// every Task List and Phases card) and checks tasks off in storage.
 /// </summary>
 public sealed class TaskDashboardService
 {
@@ -101,9 +102,9 @@ public sealed class TaskDashboardService
                 tasks.Add(new TaskEntry(boardId, item.Id, TaskEntryKind.Card, -1, item.Title, item.Title, item.ItemType, item.IsTaskDone, TaskDue.Of(item.Metadata)));
             }
 
-            if (item.ItemType == CanvasItemType.TaskList)
+            if (item.ItemType is CanvasItemType.TaskList or CanvasItemType.Phases)
             {
-                foreach (TaskListRow row in TaskListText.Parse(item.TextContent))
+                foreach (TaskListRow row in RowsOf(item))
                 {
                     tasks.Add(new TaskEntry(boardId, item.Id, TaskEntryKind.ChecklistRow, row.RowIndex, row.Text, item.Title, item.ItemType, row.IsDone));
                 }
@@ -112,6 +113,9 @@ public sealed class TaskDashboardService
 
         return tasks;
     }
+
+    private static IReadOnlyList<TaskListRow> RowsOf(CanvasItem item) =>
+        item.ItemType == CanvasItemType.Phases ? PhasesElementCore.TasksIn(item.TextContent) : TaskListText.Parse(item.TextContent);
 
     /// <summary>Ticks or unticks a task in storage and returns the updated card, or null when the card no longer exists.</summary>
     public Task<CanvasItem?> SetDoneAsync(TaskEntry entry, bool done, CancellationToken ct = default)
@@ -132,6 +136,15 @@ public sealed class TaskDashboardService
         if (entry.Kind == TaskEntryKind.Card)
         {
             item.SetTaskDone(done, now);
+        }
+        else if (item.ItemType == CanvasItemType.Phases)
+        {
+            if (PhasesElementCore.WithTaskDone(item.TextContent, entry.RowIndex, done) is not { } text)
+            {
+                return null;
+            }
+
+            item.UpdateText(text, now);
         }
         else
         {

@@ -51,6 +51,7 @@ public static partial class SharedCards
         [CanvasItemType.ExplainError] = "errorText answer isStopped inArabic", // not the model: its path is of the owner's PC
         [CanvasItemType.Assumptions] = "items text note state",
         [CanvasItemType.Steps] = "steps text note mode current",
+        [CanvasItemType.Phases] = "phases id text tasks done start end current view",
         [CanvasItemType.Counter] = "mode value step resetValue target unit",
         [CanvasItemType.QrCode] = "content errorCorrection sizePx quietZone darkColor lightColor",
         [CanvasItemType.Contact] = "name role company phone email website notes",

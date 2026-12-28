@@ -163,7 +163,7 @@ public sealed class RowNoteViewModel(TextRowViewModel owner) : ObservableObject,
 }
 
 /// <summary>
-/// What the cards of plain rows share (Assumptions, Steps): the core's rows as views that stay the same objects while the card is
+/// What the cards of plain rows share (Assumptions, Steps, Phases): the core's rows as views that stay the same objects while the card is
 /// edited and saved, so a box keeps its cursor; the shared row keyboard, drag to reorder, paste of many lines and the row menu.
 /// </summary>
 public abstract class TextRowsElementViewModel<TCore, TData, TRow> : CoreElementViewModel<TCore>, IRowKeys
@@ -178,7 +178,7 @@ public abstract class TextRowsElementViewModel<TCore, TData, TRow> : CoreElement
         RemoveRowCommand = RowCommand<TextRowViewModel>("Remove Row", row => Remove(row));
         MoveRowCommand = new AsyncRelayCommand<DropRequest>(
             request => request is not null && Drop(request) ? SaveRowsAsync() : Task.CompletedTask,
-            request => request is { Payload: TextRowViewModel moving, Target: TextRowViewModel target } && moving != target && Rows.Contains(moving) && Rows.Contains(target),
+            request => request is not null && CanDrop(request),
             ex => Notifications.ReportCrash("Move Row", ex));
         AddNoteCommand = new RelayCommand<TextRowViewModel>(OpenNote);
         PropertyChanged += OnOwnPropertyChanged;
@@ -255,31 +255,40 @@ public abstract class TextRowsElementViewModel<TCore, TData, TRow> : CoreElement
 
     // ------------------------------------------------------------------ keyboard
 
-    RowEdit? IRowKeys.Edit(RowKeyAction action, object row, int caret)
-    {
-        if (row is RowNoteViewModel note)
-        {
-            return EditNote(action, note.Owner);
-        }
+    RowEdit? IRowKeys.Edit(RowKeyAction action, object row, int caret) => EditRow(action, row, caret);
 
-        if (row is not TextRowViewModel at || !Rows.Contains(at))
+    RowEdit? IRowKeys.Paste(object row, int start, int length, string text) => PasteInto(row, start, length, text);
+
+    protected virtual RowEdit? EditRow(RowKeyAction action, object row, int caret) =>
+        row is RowNoteViewModel note ? EditNote(action, note.Owner) : EditRowOf(ElementCore, Rows, action, row, caret, MovesWithArrows);
+
+    protected virtual RowEdit? PasteInto(object row, int start, int length, string text) => PasteIntoRowOf(ElementCore, Rows, row, start, length, text);
+
+    /// <summary>The shared keys in a list of rows: the card's own one, or the tasks of a phase.</summary>
+    protected RowEdit? EditRowOf<TList, TOne>(TextRowsCore<TList, TOne> core, ObservableCollection<TextRowViewModel> views, RowKeyAction action, object row, int caret, bool arrows)
+        where TList : class
+        where TOne : TextRow, new()
+    {
+        ArgumentNullException.ThrowIfNull(core);
+        ArgumentNullException.ThrowIfNull(views);
+        if (row is not TextRowViewModel at || views.IndexOf(at) is not (>= 0 and var index))
         {
             return null;
         }
 
-        int index = Rows.IndexOf(at);
+        var its = (TOne)at.Row;
         switch (action)
         {
             case RowKeyAction.InsertRow:
-                return Focus(ElementCore.Split(RowOf(at), caret), 0);
-            case RowKeyAction.RemoveEmptyRow when at.IsBlank && Rows.Count > 1:
-                return ElementCore.Remove(RowOf(at)) is { } next ? Focus(next, int.MaxValue) : null;
+                return Focus(views, core.Split(its, caret), 0);
+            case RowKeyAction.RemoveEmptyRow when at.IsBlank && views.Count > 1:
+                return core.Remove(its) is { } next ? Focus(views, next, int.MaxValue) : null;
             case RowKeyAction.MoveUp or RowKeyAction.MoveDown:
-                return ElementCore.Move(RowOf(at), index + (action == RowKeyAction.MoveUp ? -1 : 1)) ? Focus(RowOf(at), caret) : new RowEdit(null, 0, Task.CompletedTask);
-            case RowKeyAction.FocusAbove when index > 0 && MovesWithArrows:
-                return new RowEdit(Rows[index - 1], caret, Task.CompletedTask);
-            case RowKeyAction.FocusBelow when index < Rows.Count - 1 && MovesWithArrows:
-                return new RowEdit(Rows[index + 1], caret, Task.CompletedTask);
+                return core.Move(its, index + (action == RowKeyAction.MoveUp ? -1 : 1)) ? Focus(views, its, caret) : new RowEdit(null, 0, Task.CompletedTask);
+            case RowKeyAction.FocusAbove when index > 0 && arrows:
+                return new RowEdit(views[index - 1], caret, Task.CompletedTask);
+            case RowKeyAction.FocusBelow when index < views.Count - 1 && arrows:
+                return new RowEdit(views[index + 1], caret, Task.CompletedTask);
             case RowKeyAction.ToggleChecked:
                 return MainKey(at);
             default:
@@ -287,8 +296,14 @@ public abstract class TextRowsElementViewModel<TCore, TData, TRow> : CoreElement
         }
     }
 
-    RowEdit? IRowKeys.Paste(object row, int start, int length, string text) =>
-        row is TextRowViewModel at && Rows.Contains(at) && ElementCore.Paste(RowOf(at), start, length, text) is { } pasted ? Focus(pasted.Row, pasted.Caret) : null;
+    protected RowEdit? PasteIntoRowOf<TList, TOne>(TextRowsCore<TList, TOne> core, ObservableCollection<TextRowViewModel> views, object row, int start, int length, string text)
+        where TList : class
+        where TOne : TextRow, new()
+    {
+        ArgumentNullException.ThrowIfNull(core);
+        ArgumentNullException.ThrowIfNull(views);
+        return row is TextRowViewModel at && views.Contains(at) && core.Paste((TOne)at.Row, start, length, text) is { } pasted ? Focus(views, pasted.Row, pasted.Caret) : null;
+    }
 
     /// <summary>Up and Down go to the row above and below.</summary>
     protected virtual bool MovesWithArrows => true;
@@ -298,7 +313,7 @@ public abstract class TextRowsElementViewModel<TCore, TData, TRow> : CoreElement
         switch (action)
         {
             case RowKeyAction.InsertRow:
-                return Focus(ElementCore.Split(RowOf(at), int.MaxValue), 0);
+                return Focus(Rows, ElementCore.Split(RowOf(at), int.MaxValue), 0);
             case RowKeyAction.RemoveEmptyRow:
                 at.CloseNote();
                 return new RowEdit(at, int.MaxValue, SaveRowsAsync());
@@ -307,17 +322,19 @@ public abstract class TextRowsElementViewModel<TCore, TData, TRow> : CoreElement
         }
     }
 
-    private RowEdit Focus(TRow row, int caret)
+    private RowEdit Focus(ObservableCollection<TextRowViewModel> views, TextRow row, int caret)
     {
         SyncRows();
-        TextRowViewModel view = Rows.First(r => ReferenceEquals(r.Row, row));
+        TextRowViewModel view = views.First(r => ReferenceEquals(r.Row, row));
         OnFocusRow(view);
         return new RowEdit(view, caret, SaveRowsAsync());
     }
 
     // ------------------------------------------------------------------ menu
 
-    IReadOnlyList<ActionDescriptor> IRowKeys.RowActions(object row)
+    IReadOnlyList<ActionDescriptor> IRowKeys.RowActions(object row) => RowMenu(row);
+
+    protected virtual IReadOnlyList<ActionDescriptor> RowMenu(object row)
     {
         if ((row as RowNoteViewModel)?.Owner is not { } at)
         {
@@ -348,31 +365,50 @@ public abstract class TextRowsElementViewModel<TCore, TData, TRow> : CoreElement
 
     protected override void OnCoreReloaded() => SyncRows();
 
-    private bool AddRow()
+    private bool AddRow() => AddRowTo(ElementCore, Rows, CreateRow);
+
+    protected bool AddRowTo<TList, TOne>(TextRowsCore<TList, TOne> core, ObservableCollection<TextRowViewModel> views, Func<TOne, TextRowViewModel> create)
+        where TList : class
+        where TOne : TextRow, new()
     {
-        TRow added = ElementCore.AddLast();
+        ArgumentNullException.ThrowIfNull(core);
+        ArgumentNullException.ThrowIfNull(views);
+        ArgumentNullException.ThrowIfNull(create);
+        TOne added = core.AddLast();
         SyncRows();
-        TextRowViewModel row = Rows.First(r => ReferenceEquals(r.Row, added));
+        TextRowViewModel row = views.First(r => ReferenceEquals(r.Row, added));
 
         // Its box may be there already (an empty row at the end), so it is made again to take the cursor.
-        int index = Rows.IndexOf(row);
-        TextRowViewModel fresh = Track(CreateRow(added));
+        int index = views.IndexOf(row);
+        TextRowViewModel fresh = Track(create(added));
         fresh.StartTyping();
-        Rows[index] = fresh;
+        views[index] = fresh;
         RowToShow = fresh;
         OnFocusRow(fresh);
         OnRowsChanged();
         return true;
     }
 
-    private bool Remove(TextRowViewModel? row) => row is not null && Rows.Contains(row) && ElementCore.Remove(RowOf(row)) is not null;
+    protected virtual bool Remove(TextRowViewModel? row) => row is not null && Rows.Contains(row) && ElementCore.Remove(RowOf(row)) is not null;
 
-    private bool Drop(DropRequest request)
+    protected virtual bool CanDrop(DropRequest request) => CanDropIn(Rows, request);
+
+    protected virtual bool Drop(DropRequest request) => DropIn(ElementCore, Rows, request);
+
+    protected static bool CanDropIn(ObservableCollection<TextRowViewModel> views, DropRequest request) =>
+        request is { Payload: TextRowViewModel moving, Target: TextRowViewModel target } && moving != target && views.Contains(moving) && views.Contains(target);
+
+    protected static bool DropIn<TList, TOne>(TextRowsCore<TList, TOne> core, ObservableCollection<TextRowViewModel> views, DropRequest request)
+        where TList : class
+        where TOne : TextRow, new()
     {
+        ArgumentNullException.ThrowIfNull(core);
+        ArgumentNullException.ThrowIfNull(views);
+        ArgumentNullException.ThrowIfNull(request);
         var moving = (TextRowViewModel)request.Payload;
-        int from = Rows.IndexOf(moving);
-        int to = Rows.IndexOf((TextRowViewModel)request.Target!) + (request.Placement == DropPlacement.After ? 1 : 0);
-        return ElementCore.Move(RowOf(moving), to > from ? to - 1 : to);
+        int from = views.IndexOf(moving);
+        int to = views.IndexOf((TextRowViewModel)request.Target!) + (request.Placement == DropPlacement.After ? 1 : 0);
+        return core.Move((TOne)moving.Row, to > from ? to - 1 : to);
     }
 
     private void OpenNote(TextRowViewModel? row)
@@ -408,73 +444,80 @@ public abstract class TextRowsElementViewModel<TCore, TData, TRow> : CoreElement
     /// </summary>
     private void SyncRows()
     {
-        IReadOnlyList<TRow> rows = ElementCore.Rows;
+        Follow(Rows, ElementCore.Rows, CreateRow);
+        OnRowsChanged();
+    }
+
+    protected void Follow<TOne>(ObservableCollection<TextRowViewModel> views, IReadOnlyList<TOne> rows, Func<TOne, TextRowViewModel> create)
+        where TOne : TextRow
+    {
+        ArgumentNullException.ThrowIfNull(views);
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(create);
         var kept = new HashSet<TextRow>(rows, ReferenceEqualityComparer.Instance);
-        if (Rows.Count > 0 && !Rows.Any(r => kept.Contains(r.Row)))
+        if (views.Count > 0 && !views.Any(r => kept.Contains(r.Row)))
         {
-            TakeReadAgain(rows);
+            TakeReadAgain(views, rows);
         }
 
-        for (int i = Rows.Count - 1; i >= 0; i--)
+        for (int i = views.Count - 1; i >= 0; i--)
         {
-            if (!kept.Contains(Rows[i].Row))
+            if (!kept.Contains(views[i].Row))
             {
-                Rows.RemoveAt(i);
+                views.RemoveAt(i);
             }
         }
 
         for (int i = 0; i < rows.Count; i++)
         {
-            if (i < Rows.Count && ReferenceEquals(Rows[i].Row, rows[i]))
+            if (i < views.Count && ReferenceEquals(views[i].Row, rows[i]))
             {
                 continue;
             }
 
-            int at = IndexOf(rows[i], i + 1);
+            int at = IndexOf(views, rows[i], i + 1);
             if (at >= 0)
             {
-                Rows.Move(at, i);
+                views.Move(at, i);
             }
             else
             {
-                Rows.Insert(i, Track(CreateRow(rows[i])));
+                views.Insert(i, Track(create(rows[i])));
             }
         }
-
-        OnRowsChanged();
     }
 
     /// <summary>Gives the views new rows from both ends as long as the words are the same, and the views between the ones between.</summary>
-    private void TakeReadAgain(IReadOnlyList<TRow> rows)
+    private static void TakeReadAgain(ObservableCollection<TextRowViewModel> views, IReadOnlyList<TextRow> rows)
     {
-        int shared = Math.Min(Rows.Count, rows.Count);
+        int shared = Math.Min(views.Count, rows.Count);
         int top = 0;
-        while (top < shared && IsSame(Rows[top].Row, rows[top]))
+        while (top < shared && IsSame(views[top].Row, rows[top]))
         {
-            Rows[top].Row = rows[top];
+            views[top].Row = rows[top];
             top++;
         }
 
         int bottom = 0;
-        while (bottom < shared - top && IsSame(Rows[^(bottom + 1)].Row, rows[^(bottom + 1)]))
+        while (bottom < shared - top && IsSame(views[^(bottom + 1)].Row, rows[^(bottom + 1)]))
         {
             bottom++;
-            Rows[^bottom].Row = rows[^bottom];
+            views[^bottom].Row = rows[^bottom];
         }
 
         for (int i = top; i < shared - bottom; i++)
         {
-            Rows[i].Row = rows[i];
+            views[i].Row = rows[i];
         }
 
         static bool IsSame(TextRow a, TextRow b) => a.Text == b.Text && a.Note == b.Note;
     }
 
-    private int IndexOf(TRow row, int from)
+    private static int IndexOf(ObservableCollection<TextRowViewModel> views, TextRow row, int from)
     {
-        for (int i = from; i < Rows.Count; i++)
+        for (int i = from; i < views.Count; i++)
         {
-            if (ReferenceEquals(Rows[i].Row, row))
+            if (ReferenceEquals(views[i].Row, row))
             {
                 return i;
             }
