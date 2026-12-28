@@ -38,15 +38,19 @@ public sealed class EnvironmentRunner(LauncherCatalog catalog, LauncherRunner la
         await launcher.LoadAsync(ct).ConfigureAwait(false);
         if (Find(card) is not { } environment)
         {
-            return CardRunResult.Failed("Its environment is gone.");
+            return CardRunResult.Failed("It has no services, or its environment is gone.");
         }
 
         LauncherLaunchResult result = await launcher.LaunchAsync(environment.Apps, card.BoardId, ct).ConfigureAwait(false);
         return result.Problems.Count > 0 ? CardRunResult.Failed(string.Join("; ", result.Problems)) : CardRunResult.Ok(result.Started == 0 ? "everything runs already" : $"{result.Started} started");
     }
 
-    private LauncherEnvironment? Find(CanvasItem card) =>
-        EnvironmentElementCore.Load(card.TextContent).Data.EnvironmentId is { } id ? catalog.Data.Environment(id) : null;
+    /// <summary>A copied card that was not opened yet has the services of the one it was copied from.</summary>
+    private LauncherEnvironment? Find(CanvasItem card)
+    {
+        EnvironmentElementData shown = EnvironmentElementCore.Load(card.TextContent).Data;
+        return catalog.Data.Environment(shown.EnvironmentId) ?? catalog.Data.Environment(shown.CopyOf);
+    }
 
     /// <summary>All that decides what is started; the values of variables may be secret, so only their names.</summary>
     private static string Describe(LauncherEnvironmentApp place, LauncherApp app, LauncherData data)

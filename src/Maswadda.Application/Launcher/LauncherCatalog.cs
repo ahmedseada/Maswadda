@@ -86,8 +86,9 @@ public sealed class LauncherCatalog(ILauncherRepository repository, ISecretProte
     /// Adds what is new, after the apps that are there, and puts all of them into the environment. An app with the same
     /// path and command is known already: it is not there twice.
     /// </summary>
+    /// <param name="newName">Makes the environment with this name when it is not there yet.</param>
     /// <returns>The ids here, in the same order.</returns>
-    public async Task<IReadOnlyList<Guid>> AddAppsAsync(IReadOnlyList<LauncherApp> apps, Guid? environmentId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<Guid>> AddAppsAsync(IReadOnlyList<LauncherApp> apps, Guid? environmentId, CancellationToken ct = default, string? newName = null)
     {
         ArgumentNullException.ThrowIfNull(apps);
         List<Guid> ids = [];
@@ -107,15 +108,28 @@ public sealed class LauncherCatalog(ILauncherRepository repository, ISecretProte
                 ids.Add(known.Id);
             }
 
-            LauncherEnvironment? environment = now.Environment(environmentId);
-            List<LauncherEnvironmentApp> places = [.. ids.Distinct().Where(id => environment?.Apps.All(a => a.AppId != id) == true).Select(id => new LauncherEnvironmentApp(id))];
-            return LauncherData.Empty with { Apps = added, Environments = places.Count == 0 ? [] : [environment! with { Apps = [.. environment!.Apps, .. places] }] };
+            return LauncherData.Empty with { Apps = added, Environments = WithApps(now, environmentId, ids, newName) };
         }, ct).ConfigureAwait(false);
         return ids;
 
         static bool IsSame(LauncherApp a, LauncherApp b) =>
             string.Equals(Path.TrimEndingDirectorySeparator(a.Path), Path.TrimEndingDirectorySeparator(b.Path), StringComparison.OrdinalIgnoreCase)
             && string.Equals(a.StartCommand, b.StartCommand, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Puts apps that are known already into an environment; <paramref name="newName"/> makes it when it is not there yet.</summary>
+    public async Task PutInAsync(IReadOnlyList<Guid> appIds, Guid environmentId, string? newName = null, CancellationToken ct = default) =>
+        await ChangeAsync(now => LauncherData.Empty with { Environments = WithApps(now, environmentId, appIds.Where(id => now.App(id) is not null), newName) }, ct).ConfigureAwait(false);
+
+    /// <summary>Makes an environment with the services of another one. Nothing happens when it is there already, or the other one is gone.</summary>
+    public async Task CopyEnvironmentAsync(Guid from, Guid to, CancellationToken ct = default)
+    {
+        if (Data.Environment(to) is null && Data.Environment(from) is not null)
+        {
+            await ChangeAsync(now => now.Environment(to) is null && now.Environment(from) is { } source
+                ? LauncherData.Empty with { Environments = [NewEnvironment(now, to, source.Name) with { Apps = source.Apps }] }
+                : LauncherData.Empty, ct).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Makes this command the one of the type, so every app of it without its own command starts with it.</summary>
@@ -234,6 +248,22 @@ public sealed class LauncherCatalog(ILauncherRepository repository, ISecretProte
         {
             return null;
         }
+    }
+
+    private static IReadOnlyList<LauncherEnvironment> WithApps(LauncherData now, Guid? environmentId, IEnumerable<Guid> appIds, string? newName)
+    {
+        LauncherEnvironment? environment = now.Environment(environmentId) ?? (environmentId is { } id && newName is not null ? NewEnvironment(now, id, newName) : null);
+        List<LauncherEnvironmentApp> places = environment is null ? [] : [.. appIds.Distinct().Where(a => environment.Apps.All(p => p.AppId != a)).Select(a => new LauncherEnvironmentApp(a))];
+        return places.Count == 0 ? [] : [environment! with { Apps = [.. environment.Apps, .. places] }];
+    }
+
+    /// <summary>"Shop", or "Shop 2" when that name is taken.</summary>
+    private static LauncherEnvironment NewEnvironment(LauncherData now, Guid id, string name)
+    {
+        string wanted = Line(name, MaxName - 5) is { Length: > 0 } text ? text : "Environment";
+        string free = Enumerable.Range(1, now.Environments.Count + 1).Select(n => n == 1 ? wanted : $"{wanted} {n}")
+            .First(n => now.Environments.All(e => !string.Equals(e.Name, n, StringComparison.OrdinalIgnoreCase)));
+        return new LauncherEnvironment { Id = id, Name = free, Order = NextOrder(now.Environments.Select(e => e.Order)) };
     }
 
     private static LauncherApp Clean(LauncherApp app)
