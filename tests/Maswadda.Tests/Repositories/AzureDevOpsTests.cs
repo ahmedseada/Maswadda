@@ -182,6 +182,19 @@ public sealed class AzureDevOpsTests : IDisposable
         Assert.DoesNotContain("detail", _kit.SignIn.State.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""{"error":"invalid_request","error_codes":[50059],"error_description":"secret detail"}""", "Directory (tenant) ID")]
+    [InlineData("""{"error":"invalid_request","error_codes":[50194]}""", "Directory (tenant) ID")]
+    [InlineData("""{"error":"invalid_request","error_codes":[123456],"error_description":"secret detail"}""", "gave no code (error AADSTS123456). Check")]
+    [InlineData("""{"error":"secret detail"}""", "gave no code. Check")]
+    public async Task NoCode_SaysWhy_OrGivesMicrosoftsNumber(string answer, string words)
+    {
+        Web.Post($"{AzureDevOpsKit.SignInPages}/devicecode", answer, HttpStatusCode.BadRequest);
+        await _kit.SignIn.SignInAsync();
+        Assert.Contains(words, _kit.SignIn.State.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("detail", _kit.SignIn.State.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WithoutAnApplicationId_NothingIsAsked_AndAWrongOneIsNamed()
     {

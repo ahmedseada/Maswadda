@@ -41,7 +41,7 @@ public abstract class MicrosoftSignIn(
         answer.Each("error_codes").Select(c => c.Raw()).FirstOrDefault(c => c.Length > 0) is { } number ? number : answer.Line("error");
 
     protected override string NoCode(RepositorySite site, string error) => Known(error)
-        ?? "Microsoft gave no code. Check the application ID in Settings › Integrations, or try again later.";
+        ?? $"Microsoft gave no code{Number(error)}. Check the application ID and the tenant in Settings › Integrations, or try again later.";
 
     protected override string? Refusal(RepositorySite site, string error) => Known(error);
 
@@ -54,11 +54,14 @@ public abstract class MicrosoftSignIn(
         "500011" or "650052" => NoService,
         "50020" => "This account does not belong to the organization in Settings › Integrations › Microsoft tenant.",
         "700016" or "unauthorized_client" => "Microsoft does not know the application ID here. Check it, and the tenant, in Settings › Integrations.",
-        "50194" => "The application is for one organization only. Type its tenant in Settings › Integrations › Microsoft tenant.",
+        "50194" or "50059" => "The application is for one organization only. Copy its Directory (tenant) ID at Microsoft, and paste it in Settings › Integrations › Microsoft tenant.",
         "90002" => "Microsoft does not know the tenant in Settings › Integrations › Microsoft tenant.",
         "7000218" or "invalid_client" => "The application at Microsoft must allow public client flows. Turn that on there, under Authentication.",
         _ => null
     };
+
+    /// <summary>For an error that is not known here, so that the user can look it up. Nothing else of the answer is shown.</summary>
+    private static string Number(string error) => error.Length is > 0 and <= 10 && error.All(char.IsAsciiDigit) ? $" (error AADSTS{error})" : string.Empty;
 
     private static Uri Page(string tenant, string page) => new($"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/{page}");
 }
