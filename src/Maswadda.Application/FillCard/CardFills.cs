@@ -449,7 +449,8 @@ public static partial class CardFills
         [CanvasItemType.ClipboardShelf] = "it holds what was copied",
         [CanvasItemType.Chat] = "it is a conversation with a model itself",
         [CanvasItemType.ExplainError] = "its text is an error that was pasted, and its answer is a model's already",
-        [CanvasItemType.Environment] = "it only shows which environment is chosen"
+        [CanvasItemType.Environment] = "it only shows which environment is chosen",
+        [CanvasItemType.Panel] = "it holds other cards, and each of them is filled by itself"
     }.ToFrozenDictionary();
 
     /// <summary>How the card is filled; null for a card without ✦. A Code card is asked for its own language.</summary>

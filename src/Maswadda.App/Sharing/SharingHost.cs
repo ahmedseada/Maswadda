@@ -175,7 +175,7 @@ public sealed class SharingHost(
         {
             string? stored = card.File is null ? null : await vault.SaveBytesAsync(pad.Id, card.Extension!, card.File, _closed.Token);
             SharedCard mapped = card.Card;
-            items.Add(SharedCards.ToItem(mapped with { X = mapped.X + x, Y = mapped.Y + y }, ids[card.Card.Id], pad.Id, clock.UtcNow, stored));
+            items.Add(SharedCards.ToItem(mapped with { X = mapped.X + x, Y = mapped.Y + y, In = mapped.In is { } panel && ids.TryGetValue(panel, out Guid copy) ? copy : null }, ids[card.Card.Id], pad.Id, clock.UtcNow, stored));
         }
 
         List<CanvasConnection> copies = [.. lines.Select(l => CanvasConnection.Create(pad.Id, ids[l.From], ids[l.To], clock.UtcNow, l.Label, (Domain.Enums.ConnectionStyle)l.Style))];

@@ -22,6 +22,7 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
     private Point _midPoint;
     private bool _isSelected;
     private bool _isHovered;
+    private bool _isHidden;
     private int _disposed;
 
     static ConnectionViewModel()
@@ -98,6 +99,13 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _isSelected, value);
     }
 
+    /// <summary>Both ends are in the same folded panel.</summary>
+    public bool IsHidden
+    {
+        get => _isHidden;
+        private set => SetProperty(ref _isHidden, value);
+    }
+
     public bool IsHovered
     {
         get => _isHovered;
@@ -111,6 +119,7 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
             or nameof(CanvasItemViewModel.Width)
             or nameof(CanvasItemViewModel.Height)
             or nameof(CanvasItemViewModel.EffectiveHeight)
+            or nameof(CanvasItemViewModel.IsHiddenInPanel)
             or null)
         {
             RecomputeGeometry();
@@ -119,10 +128,18 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
 
     public void RecomputeGeometry()
     {
-        double srcCenterX = Source.X + (Source.Width / 2.0);
-        double srcCenterY = Source.Y + (Source.EffectiveHeight / 2.0);
-        double tgtCenterX = Target.X + (Target.Width / 2.0);
-        double tgtCenterY = Target.Y + (Target.EffectiveHeight / 2.0);
+        // A card in a folded panel is not there; its lines end at the panel.
+        (CanvasItemViewModel source, CanvasItemViewModel target) = (Source.DrawnAs, Target.DrawnAs);
+        IsHidden = source == target;
+        if (IsHidden)
+        {
+            return;
+        }
+
+        double srcCenterX = source.X + (source.Width / 2.0);
+        double srcCenterY = source.Y + (source.EffectiveHeight / 2.0);
+        double tgtCenterX = target.X + (target.Width / 2.0);
+        double tgtCenterY = target.Y + (target.EffectiveHeight / 2.0);
 
         double dx = tgtCenterX - srcCenterX;
         double dy = tgtCenterY - srcCenterY;
@@ -136,8 +153,8 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
         {
             // Horizontal exit/entry anchors.
             bool goingRight = dx >= 0;
-            start = new Point(goingRight ? Source.X + Source.Width : Source.X, srcCenterY);
-            end = new Point(goingRight ? Target.X : Target.X + Target.Width, tgtCenterY);
+            start = new Point(goingRight ? source.X + source.Width : source.X, srcCenterY);
+            end = new Point(goingRight ? target.X : target.X + target.Width, tgtCenterY);
 
             if (Style == ConnectionStyle.Straight)
             {
@@ -156,8 +173,8 @@ public sealed class ConnectionViewModel : ObservableObject, IDisposable
         {
             // Vertical exit/entry anchors.
             bool goingDown = dy >= 0;
-            start = new Point(srcCenterX, goingDown ? Source.Y + Source.EffectiveHeight : Source.Y);
-            end = new Point(tgtCenterX, goingDown ? Target.Y : Target.Y + Target.EffectiveHeight);
+            start = new Point(srcCenterX, goingDown ? source.Y + source.EffectiveHeight : source.Y);
+            end = new Point(tgtCenterX, goingDown ? target.Y : target.Y + target.EffectiveHeight);
 
             if (Style == ConnectionStyle.Straight)
             {

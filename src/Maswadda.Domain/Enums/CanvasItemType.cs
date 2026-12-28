@@ -139,5 +139,8 @@ public enum CanvasItemType
     Steps = 83,
 
     /// <summary>The stages of a project in order, each with its tasks and days, and the one the project is in.</summary>
-    Phases = 84
+    Phases = 84,
+
+    /// <summary>A titled box that holds other cards; each of them says itself in which panel it is.</summary>
+    Panel = 85
 }

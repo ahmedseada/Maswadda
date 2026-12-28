@@ -50,14 +50,17 @@ The big stages of a project in a row, with the current one marked: Plan, Design,
 
 ## Panel
 
-Agreed on 28 December 2026. Not built yet.
+Agreed on 28 December 2026. Built.
 
 A titled box that really holds other cards.
 
-- **In and out:** drag a card in or out.
-- **Together:** the panel moves, folds and arranges its cards.
-- **Layout:** free, columns or a grid.
-- **Delete:** deleting the panel leaves its cards on the pad.
+- **In and out:** drag a card in or out: the panel under the pointer takes it. Or select cards and right-click › "Put in Panel"; "Out of Panel" takes a card out.
+- **Together:** the panel moves, folds, copies and arranges its cards, with the lines between them. One action is one undo step.
+- **Folded:** one line with the title and the number of cards. Whatever runs in the cards goes on. Lines from outside end at the folded panel.
+- **Layout:** free, columns or a grid, in the right-click menu. It grows to fit. Free never moves a card.
+- **Delete:** deleting the panel leaves its cards on the pad. "Delete with Its Cards…" asks first. There is no Clear: a panel has nothing of its own but the title.
+- **Jumps:** search, a tour or an agent that goes to a card in a folded panel opens the panel.
+- **Not yet:** a panel in a panel, and a link from a phase to a panel.
 
 ## SSH
 

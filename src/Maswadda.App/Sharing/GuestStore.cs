@@ -147,7 +147,7 @@ internal sealed class GuestStore(
             }
             else
             {
-                edited.Add(card with { Id = map(id) });
+                edited.Add(card with { Id = map(id), In = card.In is { } panel ? map(panel) : null });
             }
         }
 

@@ -6,6 +6,7 @@ using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
 using Maswadda.Application.Variables;
+using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Infrastructure.Persistence;
 using Maswadda.Infrastructure.Storage;
@@ -97,7 +98,8 @@ public sealed class AppExporter(
                 await copy.FileAsync(file.Source, Path.Combine(options.VaultDirectory, file.Target), ct).ConfigureAwait(false);
             }
 
-            AppTarget target = plan.Target.Kind == AppTargetKind.Card ? plan.Target : AppTarget.Pad(plan.Pad.Board.Id);
+            // A panel is shown as a pad with its cards.
+            AppTarget target = plan.Target.Kind == AppTargetKind.Card && plan.Pad.Cards.Any(c => c.Id == plan.Target.Id && c.ItemType != CanvasItemType.Panel) ? plan.Target : AppTarget.Pad(plan.Pad.Board.Id);
             await WriteDataAsync(plan.Pad, options, ct).ConfigureAwait(false);
             await WriteWindowAsync(plan.Target, target, window with { Name = choice.Name.Trim() }, options, ct).ConfigureAwait(false);
             await File.WriteAllTextAsync(Path.Combine(programFolder, ExportedApp.FileName), ExportedApp.FileFor(target.ToString()), ct).ConfigureAwait(false);

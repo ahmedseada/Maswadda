@@ -144,20 +144,34 @@ public sealed partial class BoardViewModel
     /// Saves cards the board mutated in memory as ONE undo step (the rewriter snapshots their stored state first).
     /// Falls back to a plain save when the history is not wired (tests).
     /// </summary>
-    internal async Task SaveCardsAsync(string description, IReadOnlyList<CanvasItem> models)
+    /// <param name="arePanelsDecided">The cards already say in which panel they are; otherwise a moved card lands in the panel it lies on.</param>
+    internal async Task SaveCardsAsync(string description, IReadOnlyList<CanvasItem> models, bool arePanelsDecided = false)
     {
         if (models.Count == 0)
         {
             return;
         }
 
-        if (_cardGraph is null || s_oneStep.Value)
+        Dictionary<Guid, Domain.ValueObjects.CanvasRect>? places = PlacesNow();
+        CardGraphEdit edit = CardGraphEdit.Of(description, models) with { ArePanelsDecided = arePanelsDecided };
+        if (_cardGraph is null || (s_oneStep.Value && places is null))
         {
             await _selectionService.SaveMovedItemsAsync(models);
             return;
         }
 
-        await RunAsBoardOperationAsync(() => _cardGraph.ApplyAsync(CardGraphEdit.Of(description, models)));
+        CanvasChangeSet change;
+        if (s_oneStep.Value)
+        {
+            change = await _cardGraph.PlanAsync(edit);
+            await _selectionService.SaveMovedItemsAsync([.. change.ItemsAfter]);
+        }
+        else
+        {
+            change = (await RunAsBoardOperationAsync(() => _cardGraph.ApplyAsync(edit))).Change;
+        }
+
+        MirrorPlaces(change, places);
         NotifyHistoryState();
     }
 
@@ -315,7 +329,7 @@ public sealed partial class BoardViewModel
         // Show the user what changed: the touched cards become the selection.
         ClearSelection();
         CanvasItemViewModel? last = null;
-        foreach (CanvasItemViewModel vm in touched.Where(Items.Contains))
+        foreach (CanvasItemViewModel vm in WithoutTheirCards(touched.Where(Items.Contains)))
         {
             vm.IsSelected = true;
             last = vm;
@@ -381,6 +395,12 @@ public sealed partial class BoardViewModel
             {
                 if (typedIn == existing.Id)
                 {
+                    continue;
+                }
+
+                if (existing.ShowPlaceOnly(state, _clock.UtcNow))
+                {
+                    touched.Add(existing);
                     continue;
                 }
 

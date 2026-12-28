@@ -283,6 +283,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
         }
 
         OnMetadataChanged();
+        ReadPanel();
     }
 
     /// <summary>Called after the common metadata was read or changed (raise notifications for per-card flags).</summary>
@@ -468,7 +469,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
     public bool IsSelected
     {
         get => _isSelected;
-        set => SetProperty(ref _isSelected, value && !IsHeld);
+        set => SetProperty(ref _isSelected, value && !IsHeld && !IsHiddenInPanel);
     }
 
     public bool IsEditing
@@ -515,6 +516,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
     private void OnHeldChanged()
     {
         OnPropertyChanged(nameof(IsHeld));
+        Panel?.NotifyCards();
         if (IsHeld)
         {
             IsEditing = false;

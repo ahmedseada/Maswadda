@@ -222,6 +222,7 @@ public static partial class CardStructure
             CanvasItemType.Assumptions => AssumptionsElementCore.Load(card.Text).ToPlainText(),
             CanvasItemType.Steps => StepsElementCore.Load(card.Text).ToPlainText(),
             CanvasItemType.Phases => PhasesElementCore.Load(card.Text).ToPlainText(),
+            CanvasItemType.Panel => string.Empty,
             CanvasItemType.Markdown => StripMarkdown(card.Text),
             CanvasItemType.Code when IsMarkdownLanguage(card.CodeLanguage) => StripMarkdown(card.Text),
             CanvasItemType.Text or CanvasItemType.Callout or CanvasItemType.Code => card.Text?.Trim() ?? string.Empty,

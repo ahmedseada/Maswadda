@@ -362,7 +362,10 @@ public sealed partial class PadShare
         }
 
         List<CanvasConnection> linesBefore = [.. storedLines.Where(l => drops.ContainsKey(l.Id) || drops.ContainsKey(l.SourceItemId) || drops.ContainsKey(l.TargetItemId))];
-        return (null, new CanvasChangeSet($"Edit by {person.Name}", before, after, linesBefore, linesAfter));
+
+        // Cards the guest does not see go along with their panel too.
+        var change = new CanvasChangeSet($"Edit by {person.Name}", before, after, linesBefore, linesAfter);
+        return (null, await PanelRules.FollowAsync(_items, change, isDecided: true, now).ConfigureAwait(false));
     }
 
     private sealed record Hold(Person? By, long Since);

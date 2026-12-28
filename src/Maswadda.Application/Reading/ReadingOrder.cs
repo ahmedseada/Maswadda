@@ -5,7 +5,11 @@ using Maswadda.Domain.ValueObjects;
 namespace Maswadda.Application.Reading;
 
 /// <summary>A card as the reading order sees it: identity, type and bounds (use the folded height for folded cards).</summary>
-public sealed record ReadingOrderItem(Guid Id, CanvasItemType Type, CanvasRect Bounds);
+public sealed record ReadingOrderItem(Guid Id, CanvasItemType Type, CanvasRect Bounds)
+{
+    /// <summary>The Panel card it is in: it is read after that one, before what lies next to the panel.</summary>
+    public Guid? PanelId { get; init; }
+}
 
 /// <summary>A node of a pad's table of contents (K1's TOC tree, L3.05): a card and the cards under it, in order.</summary>
 public sealed record ReadingOrderTocNode(Guid ItemId, IReadOnlyList<ReadingOrderTocNode> Children)
@@ -26,8 +30,8 @@ public enum ReadingOrderSource
 /// <summary>One card in reading order.</summary>
 /// <param name="Id">The card.</param>
 /// <param name="Index">0-based position.</param>
-/// <param name="Depth">Nesting: 0 at the top level, +1 inside each TOC level.</param>
-/// <param name="ParentId">The TOC parent it is read under, or null.</param>
+/// <param name="Depth">Nesting: 0 at the top level, +1 inside each TOC level and inside a panel.</param>
+/// <param name="ParentId">The TOC parent or panel it is read under, or null.</param>
 /// <param name="Source">Why it is here.</param>
 public sealed record ReadingOrderEntry(Guid Id, int Index, int Depth, Guid? ParentId, ReadingOrderSource Source);
 
@@ -73,9 +77,17 @@ public static class ReadingOrder
         }
 
         List<ReadingOrderItem> remaining = candidates.Where(i => !emitted.Contains(i.Id)).ToList();
-        int first = result.Count;
-        result.AddRange(SortSpatially(remaining, i => i.Bounds, options.RightToLeft)
-            .Select((item, i) => new ReadingOrderEntry(item.Id, first + i, 0, null, ReadingOrderSource.Spatial)));
+        HashSet<Guid> panels = [.. remaining.Where(i => i.Type == CanvasItemType.Panel).Select(i => i.Id)];
+        ILookup<Guid, ReadingOrderItem> byPanel = remaining.ToLookup(i => i.PanelId is { } id && id != i.Id && panels.Contains(id) ? id : Guid.Empty);
+        foreach (ReadingOrderItem item in SortSpatially(byPanel[Guid.Empty], i => i.Bounds, options.RightToLeft))
+        {
+            result.Add(new ReadingOrderEntry(item.Id, result.Count, 0, null, ReadingOrderSource.Spatial));
+            foreach (ReadingOrderItem held in SortSpatially(byPanel[item.Id], i => i.Bounds, options.RightToLeft))
+            {
+                result.Add(new ReadingOrderEntry(held.Id, result.Count, 1, item.Id, ReadingOrderSource.Spatial));
+            }
+        }
+
         return result;
     }
 

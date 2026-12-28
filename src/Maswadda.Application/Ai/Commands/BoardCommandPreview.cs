@@ -279,6 +279,16 @@ public static partial class BoardCommandPreviewBuilder
             return new BoardCommandStepPreview(step, summary, [], problem);
         }
 
+        // Cards of a panel go with it, unless they are what is arranged.
+        if (targets.Select(t => t.PanelId).Distinct().Count() > 1)
+        {
+            targets = [.. targets.Where(t => t.PanelId is null)];
+            if (targets.Count < 2)
+            {
+                return new BoardCommandStepPreview(step, summary, [], "Those cards are in different panels, and a panel arranges its own cards.");
+            }
+        }
+
         double left = targets.Min(t => t.X);
         double top = targets.Min(t => t.Y);
         int columns = layout switch

@@ -123,6 +123,7 @@ public static class ElementSamples
         CanvasItemType.Assumptions => """{"items":[{"text":"Users have a mail address","state":"True"},{"text":"The old API stays until May","note":"We move the import first","state":"Open"},{"text":"One server is enough","state":"Wrong"}]}""",
         CanvasItemType.Steps => """{"steps":[{"text":"Collect the orders"},{"text":"Check the stock","note":"Ask the shop when it is low"},{"text":"Send the parcel"}],"mode":"Process","current":1}""",
         CanvasItemType.Phases => """{"phases":[{"id":"a","text":"Plan","tasks":[{"text":"Ask the users","done":true}],"start":"2026-01-05","end":"2026-01-16"},{"id":"b","text":"Build","tasks":[{"text":"Draw the screens","done":true},{"text":"Write the code"}]},{"id":"c","text":"Launch","tasks":[]}],"current":1,"view":"Auto"}""",
+        CanvasItemType.Panel => """{"arrange":"columns"}""",
         CanvasItemType.TreeView => "src\n  App\n    Elements\n  Domain\ntests",
         CanvasItemType.Table => new TableElementCore(new TableElementData { Cells = [["Item", "Price"], ["Cable", "12"], ["Screen", "240"], ["Desk", "310"]] }).Save(),
         CanvasItemType.TextDiff => new TextDiffElementCore(new TextDiffElementData { Left = "one\ntwo\nthree", Right = "one\n2\nthree\nfour" }).Save(),

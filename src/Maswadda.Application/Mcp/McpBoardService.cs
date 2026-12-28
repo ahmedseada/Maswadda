@@ -156,8 +156,11 @@ public sealed class McpBoardService
             created = true;
         }
 
+        CanvasItem before = CanvasItemCopy.Clone(card);
         Apply(card, request, created);
-        await _items.SaveAsync(card, ct).ConfigureAwait(false);
+        CanvasChangeSet change = await PanelRules.FollowAsync(
+            _items, new CanvasChangeSet("Card", created ? [] : [before], [card], [], []), isDecided: false, _clock.UtcNow, ct).ConfigureAwait(false);
+        await _items.SaveBatchAsync(change.ItemsAfter, ct).ConfigureAwait(false);
         return (card, created);
     }
 

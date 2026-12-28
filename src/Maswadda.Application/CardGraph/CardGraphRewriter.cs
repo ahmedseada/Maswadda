@@ -9,6 +9,9 @@ namespace Maswadda.Application.CardGraph;
 /// <summary>Repository-backed <see cref="ICardGraphRewriter"/>; every operation becomes one <see cref="CanvasChangeSet"/>.</summary>
 public sealed class CardGraphRewriter : ICardGraphRewriter
 {
+    /// <summary>The note of a copy that left secrets out.</summary>
+    public const string SecretsStay = "Secret cards are moved, never copied.";
+
     private const double TransferGap = 80.0;
 
     private readonly ICanvasItemRepository _items;
@@ -256,7 +259,7 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
             CanvasItem item = await RequireAsync(id, ct).ConfigureAwait(false);
             if (item.ItemType == CanvasItemType.Secret && request.Copy)
             {
-                throw new CardGraphException("Secret cards are moved, never copied.");
+                throw new CardGraphException(SecretsStay);
             }
 
             if (request.Copy || item.BoardId != request.TargetBoardId)
@@ -270,6 +273,18 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
             throw new CardGraphException("The card is already on that pad.");
         }
 
+        var notes = new List<string>();
+        foreach (Guid pad in sources.Where(s => s.ItemType == CanvasItemType.Panel).Select(s => s.BoardId).Distinct().ToList())
+        {
+            // A panel takes its cards along.
+            IReadOnlyList<CanvasItem> all = PanelRules.WithTheirCards(sources, await _items.GetByBoardIdAsync(pad, ct).ConfigureAwait(false));
+            sources = [.. all.Where(i => i.ItemType != CanvasItemType.Secret || !request.Copy)];
+            if (sources.Count < all.Count)
+            {
+                notes.Add(SecretsStay);
+            }
+        }
+
         DateTimeOffset now = _clock.UtcNow;
         IReadOnlyList<CanvasItem> targetItems = await _items.GetByBoardIdAsync(request.TargetBoardId, ct).ConfigureAwait(false);
         (double originX, double originY) = request.TargetTopLeft ?? (targetItems.Count == 0
@@ -281,7 +296,6 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
 
         Dictionary<Guid, Guid> idMap = sources.ToDictionary(i => i.Id, i => request.Copy ? Guid.NewGuid() : i.Id);
         var upserts = new List<CanvasItem>();
-        var notes = new List<string>();
         foreach (CanvasItem item in sources.OrderBy(i => i.ZIndex))
         {
             string? filePath = await CopyVaultFileAsync(item, request.TargetBoardId, notes, ct).ConfigureAwait(false);
@@ -293,6 +307,11 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
                 filePath: filePath,
                 updatedAt: now);
             moved.SetZIndex(z++, now);
+            if (PanelRules.PanelOf(moved) is { } panel && !idMap.ContainsKey(panel))
+            {
+                PanelRules.Put(moved, null, now); // its panel stays behind
+            }
+
             await BringShelfPicturesAsync(moved, notes, now, ct).ConfigureAwait(false);
             if (request.Copy)
             {
@@ -359,6 +378,12 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
         return InTurnAsync(pad => ApplyCoreAsync(now, pad, ct), ct);
     }
 
+    public Task<CanvasChangeSet> PlanAsync(CardGraphEdit edit, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        return BuildChangeAsync(edit with { Upserts = [.. edit.Upserts.Select(CanvasItemCopy.Clone)] }, ct);
+    }
+
     private async Task<CardGraphResult> ApplyCoreAsync(CardGraphEdit edit, Guid? pad, CancellationToken ct)
     {
         CanvasChangeSet change = await CommitAsync(edit, pad, ct).ConfigureAwait(false);
@@ -379,7 +404,17 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
     {
         CanvasChangeSet change = await BuildChangeAsync(edit, ct).ConfigureAwait(false);
         await CanvasChangeApplier.ApplyAsync(change, _items, _connections, ct).ConfigureAwait(false);
-        _history.Record(change, pad);
+
+        // A panel can put a dropped card back where it was. The caller has to show that, but there is nothing to undo.
+        Dictionary<Guid, CanvasItem> before = change.ItemsBefore.ToDictionary(i => i.Id);
+        CanvasChangeSet step = change.ItemsAfter.Any(i => before.TryGetValue(i.Id, out CanvasItem? old) && CanvasItemCopy.SameState(old, i))
+            ? CanvasChangeSet.Between(change.Description, change.ItemsBefore, change.ItemsAfter, change.ConnectionsBefore, change.ConnectionsAfter)
+            : change;
+        if (ReferenceEquals(step, change) || !step.IsEmpty)
+        {
+            _history.Record(step, pad);
+        }
+
         return change;
     }
 
@@ -423,12 +458,13 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
 
         HashSet<Guid> afterIds = after.Select(a => a.Id).ToHashSet();
         List<CanvasItem> itemsBefore = before.Values.Where(b => deleted.Contains(b.Id) || afterIds.Contains(b.Id)).ToList();
-        return new CanvasChangeSet(
+        var change = new CanvasChangeSet(
             edit.Description,
             itemsBefore,
             after,
             [.. linesBefore.Values],
             [.. edit.AddConnections.Select(CanvasItemCopy.Clone)]);
+        return await PanelRules.FollowAsync(_items, change, edit.ArePanelsDecided, _clock.UtcNow, ct).ConfigureAwait(false);
     }
 
     private async Task<CanvasItem> RequireAsync(Guid id, CancellationToken ct) =>

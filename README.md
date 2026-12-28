@@ -25,7 +25,7 @@ Maswadda (Arabic for *draft*) is a Windows app for thinking and building in one 
 
 | | |
 |---|---|
-| **Write and plan** | Notes, task lists, assumptions, the steps of a process, the phases of a project, tables, drawings, reminders, calendar and agenda |
+| **Write and plan** | Notes, task lists, assumptions, the steps of a process, the phases of a project, panels that hold other cards, tables, drawings, reminders, calendar and agenda |
 | **Develop** | Code, Mermaid, LaTeX, text diff, API requests and chains of them, databases, repositories, Git changes, a terminal, and a TODO finder for the TODO, FIXME and HACK lines of a folder |
 | **Use your screen** | Measure in real pixels, record a part of the screen as a GIF, and pin any card on top of all windows |
 | **Run your services** | An Environment card starts, stops and watches the services of a project; a Load Test card measures an address or a command |

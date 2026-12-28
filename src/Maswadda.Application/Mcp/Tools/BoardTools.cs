@@ -81,6 +81,10 @@ public sealed record CardView(
     string? FilePath,
     string? Text)
 {
+    /// <summary>The panel card this card is in.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PanelId { get; init; }
+
     public static CardView From(CanvasItem item, int? previewLength = null)
     {
         string? text = item.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Command or CanvasItemType.McpTool or CanvasItemType.Event or CanvasItemType.Hook or CanvasItemType.AgenticCode or CanvasItemType.Terminal or CanvasItemType.RequestChain or CanvasItemType.ExplainError or CanvasItemType.TestServer or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.TodoFinder or CanvasItemType.LoadTest ? null : CardGraph.DefaultCardPlainTextProvider.Readable(item);
@@ -103,7 +107,10 @@ public sealed record CardView(
             item.IsCollapsed,
             item.CodeLanguage,
             item.FilePath,
-            string.IsNullOrEmpty(text) ? null : text);
+            string.IsNullOrEmpty(text) ? null : text)
+        {
+            PanelId = CardGraph.PanelRules.PanelOf(item)
+        };
     }
 }
 
@@ -429,7 +436,7 @@ public sealed class BoardExportTool(
         double width = snapshot.Items.Max(i => i.Bounds.Right) - minX + 40;
         double height = snapshot.Items.Max(i => i.Bounds.Bottom) - minY + 40;
         Dictionary<Guid, CanvasItem> byId = snapshot.Items.ToDictionary(i => i.Id);
-        List<BoardRasterCard> cards = [.. snapshot.Items.Select(i => new BoardRasterCard(
+        List<BoardRasterCard> cards = [.. snapshot.Items.OrderBy(i => i.ItemType != CanvasItemType.Panel).Select(i => new BoardRasterCard(
             i.Title,
             i.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Command or CanvasItemType.McpTool or CanvasItemType.Event or CanvasItemType.Hook or CanvasItemType.AgenticCode or CanvasItemType.Terminal or CanvasItemType.RequestChain or CanvasItemType.ExplainError or CanvasItemType.TestServer or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.TodoFinder or CanvasItemType.LoadTest ? string.Empty : CardGraph.DefaultCardPlainTextProvider.Readable(i) ?? string.Empty,
             i.Bounds.X - minX,

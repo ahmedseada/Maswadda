@@ -50,6 +50,11 @@ internal static partial class SharedCardMerge
             metadata = metadata.WithText(MediaFits.MetadataName, edit.Fit);
         }
 
+        if (edit.In != shown.In)
+        {
+            metadata = CardGraph.PanelRules.With(metadata, edit.In);
+        }
+
         CardMetadata before = CardMetadata.Parse(original.Metadata);
         metadata = metadata with
         {
