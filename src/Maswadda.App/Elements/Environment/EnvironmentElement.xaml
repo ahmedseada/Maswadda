@@ -379,8 +379,8 @@
 
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Command="{Binding StartAllCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,4" Content="▶  Start all" ToolTip="Starts one after another: the next waits until the one before is ready"/>
-                        <Button Command="{Binding StopAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,2,4" Content="■  Stop all"/>
-                        <Button Command="{Binding RestartAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,0,4" Content="⟳  Restart" ToolTip="Restarts the services that run"/>
+                        <Button Command="{Binding StopAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,2,4" Content="■  Stop all" ToolTip="{x:Static elements:EnvironmentElementViewModel.StopAllText}"/>
+                        <Button Command="{Binding RestartAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,0,4" Content="⟳  Restart" ToolTip="Restarts the services of this card that run"/>
                     </WrapPanel>
 
                     <TextBlock DockPanel.Dock="Top" Text="{Binding Notice}" FontSize="11.5" TextWrapping="Wrap" MaxHeight="80" Margin="2,2,0,4" Foreground="{DynamicResource WarningBrush}" ToolTip="{Binding Notice}"
@@ -391,6 +391,8 @@
                         <WrapPanel Margin="0,5,0,0">
                             <Button Content="Done" Command="{Binding DoneChoosingCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0" Visibility="{Binding IsChoosing, Converter={StaticResource BoolToVisibility}}"/>
                             <Button Content="+ Add service" elements:ElementBehaviors.ActionsMenuOnClick="{Binding AddChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" ToolTip="Or drop it here, or paste it. Adding starts nothing."/>
+                            <Button Content="Choose from your services" Command="{Binding ChooseServicesCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" ToolTip="Tick the ones that this card shows"
+                                    Visibility="{Binding OffersChoice, Converter={StaticResource BoolToVisibility}}"/>
                         </WrapPanel>
                     </StackPanel>
 

@@ -36,6 +36,8 @@ internal sealed class FakeLauncherProcesses : ILauncherProcessPort
 
     public LauncherRunState Read(Guid runId) => _runs.GetValueOrDefault(runId, new LauncherRunState(LauncherState.Stopped, LauncherOutcome.Unknown));
 
+    public void BecomeReady(Guid runId) => _runs[runId] = new LauncherRunState(LauncherState.Ready, LauncherOutcome.None);
+
     public void Crash(Guid runId, int exitCode) => _runs[runId] = new LauncherRunState(LauncherState.Crashed, LauncherOutcome.Crashed, ExitCode: exitCode);
 
     public Task StopAsync(Guid runId, CancellationToken ct = default)

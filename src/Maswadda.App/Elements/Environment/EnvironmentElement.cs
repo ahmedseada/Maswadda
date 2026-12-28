@@ -35,7 +35,7 @@ public sealed class EnvironmentElementDefinition : ElementDefinition
 
     public override IPersistedElementCore? LoadCore(string? storedText) => EnvironmentElementCore.Load(storedText);
 
-    protected override string? CreateInitialContent() => new EnvironmentElementCore().Save();
+    protected override string? CreateInitialContent() => EnvironmentElementCore.Empty().Save();
 
     protected override CanvasItemViewModel Create(CanvasItem model, ElementServices services) => new EnvironmentElementViewModel(this, model, services);
 }
@@ -75,8 +75,9 @@ public sealed class EnvironmentPick(LauncherFind find)
 }
 
 /// <summary>
-/// The Environment card. It shows the services of one environment, or all; they are the same on every card. Opening a pad
-/// or adding a service starts nothing: only the buttons do.
+/// The Environment card. A new one has a list of its own, which is an environment made with its first service; it can also show
+/// another environment or all services. A service is the same on every card that has it. Opening a pad or adding a service
+/// starts nothing: only the buttons do.
 /// </summary>
 public sealed class EnvironmentElementViewModel : CoreElementViewModel<EnvironmentElementCore>, IPasteTarget
 {
@@ -96,6 +97,9 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     private bool _isLoading;
     private bool _isLoaded;
 
+    /// <summary>The environment that the first service makes, so that two adds at once make one.</summary>
+    private Guid? _newList;
+
     public EnvironmentElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
@@ -110,6 +114,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         AddPickedCommand = new AsyncRelayCommand(() => FinishPickAsync(p => [.. p.Choices.Where(c => c.IsChecked).Select(c => c.App)]), onError: OnError);
         AddFileCommand = new AsyncRelayCommand(() => FinishPickAsync(p => [p.Find.File!]), onError: OnError);
         CancelPickCommand = new AsyncRelayCommand(() => FinishPickAsync(_ => []), onError: OnError);
+        ChooseServicesCommand = new RelayCommand(() => IsChoosing = true, onError: OnError);
         DoneChoosingCommand = new RelayCommand(() => IsChoosing = false, onError: OnError);
         CloseOutputCommand = new RelayCommand(() => Output = null, onError: OnError);
         ReorderCommand = new AsyncRelayCommand<DropRequest>(ReorderAsync, r => r is { Payload: EnvironmentServiceRow, Target: EnvironmentServiceRow } && !IsChoosing, OnError);
@@ -140,6 +145,9 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     public ICommand CancelPickCommand { get; }
 
+    /// <summary>Shows all services with a tick each, to choose those of this card.</summary>
+    public ICommand ChooseServicesCommand { get; }
+
     public ICommand DoneChoosingCommand { get; }
 
     public ICommand CloseOutputCommand { get; }
@@ -150,17 +158,26 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     private LauncherEnvironment? Current => Data.Environment(ElementCore.Data.EnvironmentId);
 
-    public string EnvironmentName => Current?.Name ?? "All services";
+    /// <summary>What it shows belongs to this card alone.</summary>
+    internal bool IsOwnList => ElementCore.Data.Own;
+
+    public string EnvironmentName => Current?.Name ?? (IsOwnList ? "This card" : "All services");
 
     public bool IsEmpty => _isLoaded && Rows.Count == 0 && Pick is null;
 
+    /// <summary>There are services to choose from, and the card has none yet.</summary>
+    public bool OffersChoice => IsEmpty && Data.Apps.Count > 0;
+
     public string EmptyText => Current is null || Data.Apps.Count == 0
         ? "Drop a folder, a program or a link here, or press + Add service."
-        : "No service in this environment yet. Drop one here, press + Add service, or choose from your services in the menu above.";
+        : "No service in this environment yet. Drop one here, press + Add service, or choose from your services.";
 
     public bool ShowsOutput => Output is not null;
 
-    public bool HasAlive => Rows.Any(r => r.IsAlive);
+    /// <summary>The services of this card; while they are chosen, the rows are all there are.</summary>
+    private IEnumerable<EnvironmentServiceRow> Mine => !IsChoosing ? Rows : Rows.Where(r => Current is null ? !IsOwnList : IsInEnvironment(r.App.Id));
+
+    public bool HasAlive => Mine.Any(r => r.IsAlive);
 
     public string CountText => Rows.Count(r => r.IsWatched) is var all and > 0 && !IsChoosing ? $"{Rows.Count(r => r.IsWatched && r.IsUp)} of {all} ready" : string.Empty;
 
@@ -184,7 +201,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         {
             if (SetProperty(ref _pick, value))
             {
-                Notify(nameof(HasPick), nameof(IsEmpty));
+                Notify(nameof(HasPick), nameof(IsEmpty), nameof(OffersChoice));
             }
         }
     }
@@ -233,13 +250,17 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
             LauncherEnvironment? current = Current;
             List<ActionDescriptor> choices =
             [
-                new("environment.all", "All services", CoreCommand(c => c.SetEnvironment(null), "Environment")) { IsChecked = current is null, Group = ActionGroups.Open },
-                .. Data.Environments.Select(e => new ActionDescriptor($"environment.{e.Id}", e.Name, CoreCommand(c => c.SetEnvironment(e.Id), "Environment")) { IsChecked = e.Id == current?.Id, Group = ActionGroups.Open }),
+                new("environment.all", "All services", CoreCommand(c => c.SetEnvironment(null), "Environment")) { IsChecked = current is null && !IsOwnList, Group = ActionGroups.Open, ToolTip = "The same on every card that shows it" },
+                .. Data.Environments.Select(e => new ActionDescriptor($"environment.{e.Id}", e.Name, new RelayCommand(() => Show(e.Id), onError: OnError)) { IsChecked = e.Id == current?.Id, Group = ActionGroups.Open }),
                 new("environment.new", "New Environment…", new AsyncRelayCommand(NewEnvironmentAsync, onError: OnError)) { Group = ActionGroups.Edit, IconKey = "IconPlus" }
             ];
+            if (current is not null || (IsOwnList && Data.Apps.Count > 0))
+            {
+                choices.Add(new("environment.choose", "Choose Its Services", ChooseServicesCommand) { Group = ActionGroups.Edit });
+            }
+
             if (current is not null)
             {
-                choices.Add(new("environment.choose", "Choose Its Services", new RelayCommand(() => IsChoosing = true, onError: OnError)) { Group = ActionGroups.Edit });
                 choices.Add(new("environment.rename", "Rename…", new AsyncRelayCommand(RenameEnvironmentAsync, onError: OnError)) { Group = ActionGroups.Edit, IconKey = "IconEdit" });
                 choices.Add(new("environment.copy", "Duplicate", new AsyncRelayCommand(CopyEnvironmentAsync, onError: OnError)) { Group = ActionGroups.Edit });
                 choices.Add(new("environment.delete", "Delete Environment…", new AsyncRelayCommand(DeleteEnvironmentAsync, onError: OnError)) { Group = ActionGroups.Edit, IsDestructive = true, IconKey = "IconTrash" });
@@ -252,16 +273,27 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     public override string? AiContextText => null;
 
-    protected override string ContentName => "its choice of environment";
+    protected override string ContentName => Current is null && !IsOwnList ? "its view of all services" : "its list of services";
 
-    protected override string? ClearNote => "Your environments and services aren't touched, and what runs goes on.";
+    protected override string? ClearNote => "Only this card is emptied: your services stay, other cards don't change, and what runs goes on.";
+
+    protected override void StopWork()
+    {
+        base.StopWork();
+        _newList = null;
+        (Output, Pick, Notice) = (null, null, string.Empty);
+        _picks.Clear();
+    }
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
     {
         base.ContributeActions(actions, context);
         actions.Add("environment.startAll", "Start All Services", StartAllCommand, ActionGroups.Element, 0, ActionPlacement.ContextMenu, iconKey: "IconPlay");
-        actions.Add("environment.stopAll", "Stop All Services", StopAllCommand, ActionGroups.Element, 1, ActionPlacement.ContextMenu);
+        actions.Add("environment.stopAll", "Stop All Services", StopAllCommand, ActionGroups.Element, 1, ActionPlacement.ContextMenu, toolTip: StopAllText);
     }
+
+    /// <summary>A service is one program, however many cards show it.</summary>
+    public static string StopAllText => "Stops the services of this card. One that another card shows too stops there as well: it is the same program.";
 
     protected override void OnCoreReloaded()
     {
@@ -269,6 +301,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         {
             IsChoosing = false;
             Refresh();
+            _ = BringCopyAsync();
         }
         else if (!_isLoading && _runner is not null && Catalog is not null)
         {
@@ -459,7 +492,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         {
             row.Notice = "Stop it first.";
         }
-        else if (await ConfirmAsync($"Delete {row.Name}?", "Its setup is deleted, also in every environment. Its folder and files stay.", "Delete", DialogTone.Danger))
+        else if (await ConfirmAsync($"Delete {row.Name}?", "Its setup is deleted, and it goes from every card and environment. Its folder and files stay.", "Delete", DialogTone.Danger))
         {
             await Catalog.DeleteAppAsync(row.App.Id);
         }
@@ -510,8 +543,12 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         if (Current is { } environment && isIn != IsInEnvironment(row.App.Id))
         {
             Save(row, () => isIn
-                ? Catalog.SaveEnvironmentAsync(environment with { Apps = [.. environment.Apps, new LauncherEnvironmentApp(row.App.Id)] })
+                ? Catalog.PutInAsync([row.App.Id], environment.Id)
                 : Catalog.ChangePlaceAsync(environment.Id, row.App.Id, _ => null));
+        }
+        else if (Current is null && IsOwnList && isIn)
+        {
+            Save(row, () => InListAsync((list, name) => Catalog.PutInAsync([row.App.Id], list!.Value, name)));
         }
     }
 
@@ -534,6 +571,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         try
         {
             await Task.Run(() => _runner!.LoadAsync());
+            await BringCopyAsync();
             await DeliveryBus.RunOnUiAsync(() =>
             {
                 _isLoaded = true;
@@ -568,7 +606,9 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         }
 
         LauncherData data = Data;
-        List<LauncherApp> apps = Current is { } environment && !IsChoosing ? [.. environment.Apps.Select(a => data.App(a.AppId)).OfType<LauncherApp>()] : [.. data.Apps];
+        List<LauncherApp> apps = IsChoosing ? [.. data.Apps]
+            : Current is { } environment ? [.. environment.Apps.Select(a => data.App(a.AppId)).OfType<LauncherApp>()]
+            : IsOwnList ? [] : [.. data.Apps];
         for (int i = 0; i < apps.Count; i++)
         {
             int at = -1;
@@ -594,14 +634,14 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
             Rows.RemoveAt(Rows.Count - 1);
         }
 
-        Notify(nameof(EnvironmentName), nameof(EnvironmentChoices), nameof(IsEmpty), nameof(EmptyText));
+        Notify(nameof(EnvironmentName), nameof(EnvironmentChoices), nameof(IsEmpty), nameof(OffersChoice), nameof(EmptyText));
         AfterStatus();
     }
 
     private void AfterStatus()
     {
         RefreshCount();
-        if (!HasAlive)
+        if (!Rows.Any(r => r.IsAlive))
         {
             _ticking?.Dispose();
             _ticking = null;
@@ -636,9 +676,9 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     private async Task StartAllAsync()
     {
-        IReadOnlyList<LauncherEnvironmentApp> places = Current?.Apps ?? [.. Data.Apps.Select(a => new LauncherEnvironmentApp(a.Id))];
+        IReadOnlyList<LauncherEnvironmentApp> places = Current?.Apps ?? (IsOwnList ? [] : [.. Data.Apps.Select(a => new LauncherEnvironmentApp(a.Id))]);
         int toStart = Rows.Count(r => !r.IsAlive);
-        if (Current is null && toStart > ManyServices
+        if (Current is null && !IsOwnList && toStart > ManyServices
             && !await ConfirmAsync($"Start {toStart} services?", "This starts everything in the list. An environment starts only the services you choose for it.", "Start all", DialogTone.Info))
         {
             return;
@@ -649,15 +689,16 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     private async Task StopAllAsync()
     {
-        if (await MayEndAsync([.. Rows.Where(r => r.IsAlive)]))
+        EnvironmentServiceRow[] mine = [.. Mine];
+        if (await MayEndAsync([.. mine.Where(r => r.IsAlive)]))
         {
-            Notice = string.Join('\n', await _runner!.StopAllAsync([.. Rows.Select(r => r.App.Id)]));
+            Notice = string.Join('\n', await _runner!.StopAllAsync([.. mine.Select(r => r.App.Id)]));
         }
     }
 
     private async Task RestartAllAsync()
     {
-        EnvironmentServiceRow[] alive = [.. Rows.Where(r => r.IsAlive)];
+        EnvironmentServiceRow[] alive = [.. Mine.Where(r => r.IsAlive)];
         if (alive.Length > 0 && await MayEndAsync(alive))
         {
             Report(await _runner!.RestartAllAsync([.. alive.Select(r => r.App.Id)], BoardId));
@@ -724,7 +765,8 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         }
 
         HashSet<Guid> before = [.. Rows.Select(r => r.App.Id)];
-        IReadOnlyList<Guid> ids = await Catalog.AddAppsAsync(apps, Current?.Id);
+        IReadOnlyList<Guid> ids = [];
+        await InListAsync(async (list, name) => ids = await Catalog.AddAppsAsync(apps, list, newName: name));
         Refresh();
         foreach (EnvironmentServiceRow row in Rows.Where(r => ids.Contains(r.App.Id) && !before.Contains(r.App.Id)))
         {
@@ -733,6 +775,51 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
         string known = string.Join(", ", Rows.Where(r => ids.Contains(r.App.Id) && before.Contains(r.App.Id)).Select(r => r.Name));
         return known.Length == 0 ? [] : [$"Already here: {known}"];
+    }
+
+    /// <summary>Adds to the environment that the card shows. The first service of a card's own list makes one.</summary>
+    /// <param name="add">Gets the environment, null for all services, and the name for one that has to be made.</param>
+    private async Task InListAsync(Func<Guid?, string?, Task> add)
+    {
+        await BringCopyAsync();
+        if (Current is not null || !IsOwnList)
+        {
+            await add(Current?.Id, null);
+            return;
+        }
+
+        Guid list = _newList ??= Guid.NewGuid();
+        await add(list, string.IsNullOrWhiteSpace(Title) || Title == Definition.NewTitle ? Definition.DisplayName : Title);
+        if (_newList == list) // else another add has shown it, or the card was cleared meanwhile
+        {
+            _newList = null;
+            await ApplyAsync(c => c.SetOwn(list), reload: false);
+            Refresh();
+        }
+    }
+
+    /// <summary>A copied card gets its own copy of the list, once.</summary>
+    private async Task BringCopyAsync()
+    {
+        try
+        {
+            if (ElementCore.Data is { Own: true, CopyOf: { } from, EnvironmentId: { } own })
+            {
+                await Catalog.CopyEnvironmentAsync(from, own);
+            }
+        }
+        catch (Exception ex)
+        {
+            OnError(ex);
+        }
+    }
+
+    private void Show(Guid environment)
+    {
+        if (environment != Current?.Id) // the card's own list stays its own
+        {
+            Saving = ApplyAsync(c => c.SetEnvironment(environment));
+        }
     }
 
     private async Task FinishPickAsync(Func<EnvironmentPick, IReadOnlyList<LauncherApp>> chosen)
@@ -749,7 +836,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         if (await AskNameAsync("New Environment", string.Empty) is { } name)
         {
             LauncherEnvironment made = await Catalog.SaveEnvironmentAsync(new LauncherEnvironment { Name = name });
-            await ApplyAsync(c => c.SetEnvironment(made.Id));
+            await ApplyAsync(c => c.SetOwn(made.Id));
             IsChoosing = Data.Apps.Count > 0;
         }
     }
@@ -767,16 +854,26 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         if (Current is { } environment)
         {
             LauncherEnvironment copy = await Catalog.SaveEnvironmentAsync(environment with { Id = Guid.NewGuid(), Name = $"{environment.Name} copy", ImportKey = null });
-            await ApplyAsync(c => c.SetEnvironment(copy.Id));
+            await ApplyAsync(c => c.SetOwn(copy.Id));
         }
     }
 
     private async Task DeleteEnvironmentAsync()
     {
-        if (Current is { } environment && await ConfirmAsync($"Delete {environment.Name}?", "Its services stay in the list of all services, and what runs goes on.", "Delete", DialogTone.Danger))
+        if (Current is { } environment && await ConfirmAsync($"Delete {environment.Name}?", "It goes from every card that shows it. Its services stay in the list of all services, and what runs goes on.", "Delete", DialogTone.Danger))
         {
             await Catalog.DeleteEnvironmentAsync(environment.Id);
-            await ApplyAsync(c => c.SetEnvironment(null));
+            await ApplyAsync(c =>
+            {
+                if (IsOwnList)
+                {
+                    c.SetOwn(null);
+                }
+                else
+                {
+                    c.SetEnvironment(null);
+                }
+            });
         }
     }
 

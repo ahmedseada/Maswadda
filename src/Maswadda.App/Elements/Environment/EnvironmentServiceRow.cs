@@ -440,10 +440,10 @@ public sealed class EnvironmentServiceRow : ObservableObject
         {
             menu.Add(new ActionDescriptor("service.run", "Start with This Environment", new RelayCommand(() => _owner.ChangePlace(this, p => p with { Run = !p.Run }))) { Group = ActionGroups.Card, IsChecked = place.Run });
             menu.Add(new ActionDescriptor("service.openIde", "Open in IDE with This Environment", new RelayCommand(() => _owner.ChangePlace(this, p => p with { OpenInIde = !p.OpenInIde }))) { Group = ActionGroups.Card, Order = 1, IsChecked = place.OpenInIde });
-            menu.Add("service.remove", $"Remove from {_owner.EnvironmentName}", RemoveCommand, ActionGroups.Danger, 0, toolTip: "It stays in the list of all services");
+            menu.Add("service.remove", _owner.IsOwnList ? "Remove from This Card" : $"Remove from {_owner.EnvironmentName}", RemoveCommand, ActionGroups.Danger, 0, toolTip: "It stays in the list of all services, and goes on when it runs");
         }
 
-        menu.Add(new ActionDescriptor("service.delete", "Delete Service…", DeleteCommand) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash" });
+        menu.Add(new ActionDescriptor("service.delete", "Delete Service…", DeleteCommand) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash", ToolTip = "From every card" });
         return menu.Build();
     }
 

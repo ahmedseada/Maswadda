@@ -55,7 +55,7 @@ public sealed class EnvironmentCommands(MainViewModel main, LauncherCatalog cata
     }
 
     private async Task StopAllAsync() =>
-        Report("Environment", await runner.StopAllAsync([.. catalog.Data.Apps.Where(a => runner.StatusOf(a.Id).IsAlive).Select(a => a.Id)]), "Every service is stopped.");
+        Report("Environment", await runner.StopAllAsync([.. catalog.Data.Apps.Select(a => a.Id)]), "Every service is stopped.");
 
     private void Report(string title, IReadOnlyList<string> problems, string done) =>
         notifications.Publish(title, problems.Count == 0 ? done : string.Join('\n', problems), problems.Count == 0 ? ToastSeverity.Success : ToastSeverity.Warning, NotificationCategory.Feature);

@@ -36,8 +36,9 @@ public sealed class LauncherRunner(
     private readonly ConcurrentDictionary<Guid, bool> _beingStarted = new();
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly SemaphoreSlim _checking = new(1, 1);
-    private readonly Lock _launchGate = new();
-    private CancellationTokenSource _launches = new();
+
+    /// <summary>The launches that are going on.</summary>
+    private readonly ConcurrentDictionary<Launch, bool> _launches = new();
     private Timer? _timer;
     private bool _isLoaded;
     private bool _isDisposed;
@@ -95,14 +96,17 @@ public sealed class LauncherRunner(
     /// <summary>Starts an app. One that already runs stays as it is: there is never a second copy.</summary>
     /// <param name="boardId">The pad whose variables fill the {{names}}.</param>
     /// <returns>Null when it started or already ran; otherwise what is wrong.</returns>
-    public async Task<string?> StartAsync(Guid appId, Guid boardId, CancellationToken ct = default)
+    public Task<string?> StartAsync(Guid appId, Guid boardId, CancellationToken ct = default) => StartAsync(appId, boardId, null, ct);
+
+    private async Task<string?> StartAsync(Guid appId, Guid boardId, Launch? launch, CancellationToken ct)
     {
         await LoadAsync(ct).ConfigureAwait(false);
         SemaphoreSlim gate = _appGates.GetOrAdd(appId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (StatusOf(appId).IsAlive)
+            // Asked again here: a stop that came between has had its turn already, and would miss this start.
+            if (StatusOf(appId).IsAlive || launch?.Leaves(appId) == true)
             {
                 return null;
             }
@@ -158,42 +162,45 @@ public sealed class LauncherRunner(
     {
         ArgumentNullException.ThrowIfNull(places);
         await LoadAsync(ct).ConfigureAwait(false);
-        CancellationTokenSource linked;
-        lock (_launchGate)
-        {
-            linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _launches.Token);
-        }
-
-        using (linked)
+        var launch = new Launch();
+        _launches[launch] = true;
+        try
         {
             List<string> problems = [];
             int started = 0;
             List<(LauncherApp App, LauncherEnvironmentApp Place)> apps =
                 [.. places.Select(p => (App: catalog.Data.App(p.AppId)!, Place: p)).Where(p => p.App is not null)];
-            foreach ((LauncherApp app, _) in apps.Where(a => a.Place.OpenInIde))
+            foreach ((LauncherApp app, _) in apps.Where(a => a.Place.OpenInIde && !launch.Leaves(a.App.Id)))
             {
-                Note(app, await OpenInIdeAsync(app.Id, boardId, linked.Token).ConfigureAwait(false));
+                Note(app, await OpenInIdeAsync(app.Id, boardId, ct).ConfigureAwait(false));
             }
 
             List<LauncherApp> toRun = [.. apps.Where(a => a.Place.Run && !StatusOf(a.App.Id).IsAlive).Select(a => a.App)];
+            bool wasCancelled = false;
             for (int i = 0; i < toRun.Count; i++)
             {
-                if (linked.IsCancellationRequested)
+                if (ct.IsCancellationRequested)
                 {
                     return new LauncherLaunchResult(started, problems, WasCancelled: true);
                 }
 
+                if (launch.Leaves(toRun[i].Id))
+                {
+                    wasCancelled = true;
+                    continue;
+                }
+
                 // Not with the token: a start that is cut in the middle would leave an app that nobody waits for.
-                string? problem = await StartAsync(toRun[i].Id, boardId, CancellationToken.None).ConfigureAwait(false);
+                string? problem = await StartAsync(toRun[i].Id, boardId, launch, CancellationToken.None).ConfigureAwait(false);
                 Note(toRun[i], problem);
-                started += problem is null ? 1 : 0;
-                while (i < toRun.Count - 1 && !linked.IsCancellationRequested && StatusOf(toRun[i].Id).State == LauncherState.Starting)
+                started += problem is null && !launch.Leaves(toRun[i].Id) ? 1 : 0;
+                while (toRun.Skip(i + 1).Any(a => !launch.Leaves(a.Id)) && !ct.IsCancellationRequested && StatusOf(toRun[i].Id).State == LauncherState.Starting)
                 {
                     await Task.Delay(100, CancellationToken.None).ConfigureAwait(false);
                 }
             }
 
-            return new LauncherLaunchResult(started, problems, WasCancelled: false);
+            return new LauncherLaunchResult(started, problems, wasCancelled);
 
             void Note(LauncherApp app, string? problem)
             {
@@ -202,6 +209,10 @@ public sealed class LauncherRunner(
                     problems.Add($"{app.Name}: {problem}");
                 }
             }
+        }
+        finally
+        {
+            _launches.TryRemove(launch, out _);
         }
     }
 
@@ -214,19 +225,16 @@ public sealed class LauncherRunner(
             : await LaunchAsync([.. appIds.Select(id => new LauncherEnvironmentApp(id))], boardId, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Ends these apps, and every launch that is still going on.</summary>
+    /// <summary>Ends these apps, and leaves them out of every launch that is still going on. The other apps of a launch go on.</summary>
     /// <returns>One line per app that could not be stopped.</returns>
     public async Task<IReadOnlyList<string>> StopAllAsync(IReadOnlyList<Guid> appIds, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(appIds);
-        CancellationTokenSource launches;
-        lock (_launchGate)
+        foreach (Launch launch in _launches.Keys)
         {
-            launches = _launches;
-            _launches = new CancellationTokenSource();
+            launch.Leave(appIds);
         }
 
-        await launches.CancelAsync().ConfigureAwait(false);
         string?[] problems = await Task.WhenAll(appIds.Select(async id => await StopAsync(id, ct).ConfigureAwait(false) is { } problem ? $"{catalog.Data.App(id)?.Name}: {problem}" : null)).ConfigureAwait(false);
         return [.. problems.OfType<string>()];
     }
@@ -279,7 +287,6 @@ public sealed class LauncherRunner(
     {
         _isDisposed = true;
         _timer?.Dispose();
-        _launches.Dispose();
     }
 
     private async Task<string?> StartAsync(LauncherApp app, Guid boardId, CancellationToken ct)
@@ -501,6 +508,22 @@ public sealed class LauncherRunner(
         foreach (LauncherRun old in (await repository.GetRunsAsync(appId, KeptRuns * 4).ConfigureAwait(false)).Skip(KeptRuns).Where(r => r.Outcome != LauncherOutcome.None))
         {
             processes.DeleteFiles(old.Id);
+        }
+    }
+
+    /// <summary>One launch, and which of its apps were stopped before it came to them.</summary>
+    private sealed class Launch
+    {
+        private readonly ConcurrentDictionary<Guid, bool> _left = new();
+
+        public bool Leaves(Guid appId) => _left.ContainsKey(appId);
+
+        public void Leave(IEnumerable<Guid> appIds)
+        {
+            foreach (Guid id in appIds)
+            {
+                _left[id] = true;
+            }
         }
     }
 

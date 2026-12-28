@@ -388,6 +388,16 @@ server's name ssh still reads options, so what runs after connecting stands behi
 (`SshElementCore.Mark` has the card's id). `SshTalk` guesses the state from ssh's words, for show only. Of the `.ssh` folder only `config` is
 read, only when the list is opened, and only its names.
 
+## Environment
+
+- The card stores which environment it shows, never services: `environmentId`, and `own` for a list of its own. A new card and a
+  cleared one are `own` without an id. The first service makes the environment (`InListAsync`), so empty cards leave none behind.
+  A card without `own` is from before or was switched on purpose: no id is all services, the same on every card.
+- Clear, "Remove from This Card", Start all, Stop all and Restart are for the services of one card. "Delete Service…" is the only
+  thing that deletes one. A service is one program, so stopping it shows on every card that has it.
+- `CardGraphRewriter` gives a copied card a new environment id and `copyOf`; the copy makes its environment when it is opened.
+- `LauncherRunner.StopAllAsync` leaves the apps it stops out of the launches going on. The other apps of a launch go on.
+
 ## Test Server
 
 Runs a published folder with the user's own nginx in a `TestServerBox` (Infrastructure): a Windows AppContainer without any permission,

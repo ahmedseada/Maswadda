@@ -297,6 +297,10 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
             if (request.Copy)
             {
                 PointAtCopies(moved, idMap, now);
+                if (moved.ItemType == CanvasItemType.Environment)
+                {
+                    moved.UpdateText(EnvironmentElementCore.TextOfCopy(moved.TextContent), now);
+                }
             }
 
             upserts.Add(moved);
