@@ -553,10 +553,12 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         double height = SystemParameters.PrimaryScreenHeight;
         if (atEdge)
         {
-            // The caret ends 40 from the right and from the bottom.
+            // The caret ends 40 from the right and from the bottom. The zoom moves it only with the next layout.
+            window.UpdateLayout();
             Point caret = window.PointFromScreen(box.PointToScreen(box.GetRectFromCharacterIndex(0).BottomRight));
-            window.Left = width - caret.X - 40;
-            window.Top = height - caret.Y - 40;
+            Point corner = window.PointFromScreen(new Point(0, 0)); // the window's frame is not in what PointFromScreen gives
+            window.Left += width - 40 - (caret.X - corner.X);
+            window.Top += height - 40 - (caret.Y - corner.Y);
         }
 
         await HiddenDesktop.SettleAsync();
@@ -566,6 +568,14 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         Point end = list.PointToScreen(new Point(list.ActualWidth, list.ActualHeight));
         output.WriteLine($"list {start} to {end}, screen {width} x {height}");
         Matrix device = PresentationSource.FromVisual(window)!.CompositionTarget!.TransformToDevice;
+        Point typed = box.PointToScreen(box.GetRectFromCharacterIndex(0).BottomRight);
+        if (atEdge)
+        {
+            // With the caret off this screen, the list would rightly be on another one, if the computer has one.
+            Assert.InRange(typed.X, ((width - 40) * device.M11) - 3, ((width - 40) * device.M11) + 3);
+            Assert.InRange(typed.Y, ((height - 40) * device.M22) - 3, ((height - 40) * device.M22) + 3);
+        }
+
         Assert.True(start.X >= -1 && start.Y >= -1 && end.X <= (width * device.M11) + 1 && end.Y <= (height * device.M22) + 1);
         Assert.True(list.ActualHeight > 40);
         if (!atEdge)
@@ -707,6 +717,10 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
     private async Task TypeInAll(CanvasItemViewModel card, ResourceDictionary resources, Dictionary<string, bool> found)
     {
         (Window window, ElementChrome chrome) = await Show(card, resources);
+
+        // The header's buttons have their template only on a card in use. Made visible without it, their place would show the
+        // whole body a second time, with boxes that go away at the first focus and that no user ever sees.
+        card.IsSelected = true;
         for (int pass = 0; pass < 4; pass++)
         {
             ShowEverything(chrome);
