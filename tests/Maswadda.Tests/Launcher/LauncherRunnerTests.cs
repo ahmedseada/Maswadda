@@ -58,6 +58,62 @@ public sealed class LauncherRunnerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AServiceWhoseHostIsSlowToStart_IsNotTakenForEnded_WhileAnotherRuns()
+    {
+        await SlowHostsAsync();
+        LauncherApp first = await AddAsync("First", $"echo Now listening on: x & {LongPing}");
+        LauncherApp second = await AddAsync("Second", LongPing);
+        LauncherApp third = await AddAsync("Third", LongPing);
+        var ended = new System.Collections.Concurrent.ConcurrentBag<Guid>();
+        Runner.StatusChanged += id =>
+        {
+            if (!Runner.StatusOf(id).IsAlive)
+            {
+                ended.Add(id);
+            }
+        };
+        Assert.Null(await Runner.StartAsync(first.Id, Guid.Empty));
+        Assert.All(await Task.WhenAll(Runner.StartAsync(second.Id, Guid.Empty), Runner.StartAsync(third.Id, Guid.Empty)), Assert.Null);
+        Assert.Empty(ended);
+        Assert.All([first, second, third], a => Assert.True(Runner.StatusOf(a.Id).IsAlive));
+        Assert.Empty(await Runner.StopAllAsync([first.Id, second.Id, third.Id]));
+        Assert.All([first, second, third], a => Assert.Equal(LauncherOutcome.Stopped, Runner.StatusOf(a.Id).Run!.Outcome));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AServiceThatWasTakenForEnded_ButRuns_IsFoundAgain(bool byStart)
+    {
+        LauncherApp app = await AddAsync("Server", LongPing);
+        Assert.Null(await Runner.StartAsync(app.Id, Guid.Empty));
+        LauncherRun run = Runner.StatusOf(app.Id).Run!;
+        await _provider.DisposeAsync();
+
+        await InitializeAsync();
+        ILauncherRepository repository = _provider.GetRequiredService<ILauncherRepository>();
+        if (byStart)
+        {
+            // This Maswadda loads first and sees no run of it, so only the start finds out.
+            LauncherRun later = run with { Id = Guid.NewGuid(), StartedAt = run.StartedAt.AddSeconds(5), EndedAt = run.StartedAt.AddSeconds(5), Outcome = LauncherOutcome.NotStarted };
+            await repository.SaveRunAsync(later);
+        }
+
+        await repository.SaveRunAsync(run with { Outcome = LauncherOutcome.Unknown, EndedAt = run.StartedAt.AddSeconds(1) });
+        await Runner.LoadAsync();
+        if (byStart)
+        {
+            Assert.False(Runner.StatusOf(app.Id).IsAlive);
+            Assert.Null(await Runner.StartAsync(app.Id, Guid.Empty));
+        }
+
+        Assert.Equal((true, run.Id, null), (Runner.StatusOf(app.Id).IsAlive, Runner.StatusOf(app.Id).Run!.Id, Runner.StatusOf(app.Id).Run!.EndedAt));
+        Assert.Equal(LauncherOutcome.None, (await repository.GetRunsAsync(app.Id)).Single(r => r.Id == run.Id).Outcome);
+        Assert.Null(await Runner.StopAsync(app.Id));
+        Assert.Equal(LauncherOutcome.Stopped, _folder.Processes.Read(run.Id).Outcome);
+    }
+
+    [Fact]
     public async Task ALaterMaswadda_FindsWhatRuns_AndHowTheRestEnded()
     {
         LauncherApp server = await AddAsync("Server", LongPing);
@@ -106,6 +162,33 @@ public sealed class LauncherRunnerTests : IAsyncLifetime
         LauncherApp gone = await Catalog.SaveAppAsync(new LauncherApp { Name = "Gone", Path = Path.Combine(_folder.Work, "gone"), StartCommand = "x" });
         Assert.Contains("gone", await Runner.StartAsync(gone.Id, Guid.Empty), StringComparison.Ordinal);
         Assert.False(Runner.StatusOf(gone.Id).IsAlive);
+    }
+
+    /// <summary>Real hosts that write their first state only after Maswadda has looked at the running services a few times.</summary>
+    private async Task SlowHostsAsync()
+    {
+        await _provider.DisposeAsync();
+        _provider = new ServiceCollection().AddLogging().AddMaswaddaInfrastructure(_folder.Options).AddSingleton<ILauncherProcessPort>(new SlowHosts(_folder.Processes)).BuildServiceProvider();
+        await Catalog.LoadAsync();
+    }
+
+    private sealed class SlowHosts(ILauncherProcessPort real) : ILauncherProcessPort
+    {
+        public async Task<LauncherStartResult> StartAsync(LauncherStart start, CancellationToken ct = default)
+        {
+            await Task.Delay(1_500, ct);
+            return await real.StartAsync(start, ct);
+        }
+
+        public LauncherRunState Read(Guid runId) => real.Read(runId);
+
+        public Task StopAsync(Guid runId, CancellationToken ct = default) => real.StopAsync(runId, ct);
+
+        public ILauncherOutput OpenOutput(Guid runId) => real.OpenOutput(runId);
+
+        public void DeleteFiles(Guid runId) => real.DeleteFiles(runId);
+
+        public void OpenProgram(string program, string argument, string folder) => real.OpenProgram(program, argument, folder);
     }
 
     private static bool IsPing(int id)

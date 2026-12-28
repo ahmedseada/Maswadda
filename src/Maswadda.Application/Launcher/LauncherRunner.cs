@@ -31,6 +31,9 @@ public sealed class LauncherRunner(
     private readonly ConcurrentDictionary<Guid, LauncherAppStatus> _status = new();
     private readonly ConcurrentDictionary<Guid, IReadOnlyList<int>> _processIds = new();
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _appGates = new();
+
+    /// <summary>Runs whose host has not answered yet. Until then there is no state to read, and that must not look like an end.</summary>
+    private readonly ConcurrentDictionary<Guid, bool> _beingStarted = new();
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly SemaphoreSlim _checking = new(1, 1);
     private readonly Lock _launchGate = new();
@@ -73,7 +76,7 @@ public sealed class LauncherRunner(
                 {
                     await ApplyAsync(run, processes.Read(run.Id)).ConfigureAwait(false);
                 }
-                else
+                else if (!await FindAgainAsync(run).ConfigureAwait(false))
                 {
                     _status[run.AppId] = Ended(run);
                 }
@@ -307,6 +310,7 @@ public sealed class LauncherRunner(
 
         // Written first: if Maswadda ends right after the start, the next one still knows the run.
         await repository.SaveRunAsync(run, ct).ConfigureAwait(false);
+        _beingStarted[run.Id] = true;
         SetStatus(run.AppId, new LauncherAppStatus(LauncherState.Starting, run));
         LauncherStartResult result;
         try
@@ -318,6 +322,10 @@ public sealed class LauncherRunner(
             // The kind only: the message could name something of the plan.
             _logger.LogWarning("Starting the app {AppId} failed ({Error}).", app.Id, ex.GetType().Name);
             result = new LauncherStartResult(false, Problem: ex is LauncherException ? ex.Message : "Its host program could not be started.");
+        }
+        finally
+        {
+            _beingStarted.TryRemove(run.Id, out _);
         }
 
         if (!result.Ok)
@@ -333,21 +341,37 @@ public sealed class LauncherRunner(
         return null;
     }
 
-    /// <summary>Another Maswadda started this app meanwhile: show and control that run.</summary>
+    /// <summary>It runs, but not as far as this Maswadda knew: another one started it, or it was taken for ended. Show and control that run.</summary>
     private async Task<bool> AdoptAsync(Guid appId, CancellationToken ct)
     {
-        foreach (LauncherRun other in (await repository.GetCurrentRunsAsync(ct).ConfigureAwait(false)).Where(r => r.AppId == appId && r.Outcome == LauncherOutcome.None))
+        foreach (LauncherRun other in await repository.GetRunsAsync(appId, KeptRuns * 4, ct).ConfigureAwait(false))
         {
-            LauncherRunState now = processes.Read(other.Id);
-            if (now.Outcome == LauncherOutcome.None)
+            if (await FindAgainAsync(other).ConfigureAwait(false))
             {
-                await ApplyAsync(other, now).ConfigureAwait(false);
                 Watch();
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>Takes up a run without a known end, when its host says that it goes on.</summary>
+    private async Task<bool> FindAgainAsync(LauncherRun run)
+    {
+        if (run.Outcome is not (LauncherOutcome.None or LauncherOutcome.Unknown) || processes.Read(run.Id) is not { Outcome: LauncherOutcome.None } now)
+        {
+            return false;
+        }
+
+        LauncherRun alive = run with { Outcome = LauncherOutcome.None, EndedAt = null, ExitCode = null };
+        if (alive != run)
+        {
+            await repository.SaveRunAsync(alive, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await ApplyAsync(alive, now).ConfigureAwait(false);
+        return true;
     }
 
     private async Task<Dictionary<string, string>> EnvironmentOfAsync(LauncherApp app, bool isProject, Guid boardId, CancellationToken ct)
@@ -403,7 +427,7 @@ public sealed class LauncherRunner(
     {
         try
         {
-            foreach (LauncherAppStatus status in _status.Values.Where(s => s.IsAlive))
+            foreach (LauncherAppStatus status in _status.Values.Where(s => s.IsAlive && !_beingStarted.ContainsKey(s.Run!.Id)))
             {
                 await CheckAsync(status.Run!, CancellationToken.None).ConfigureAwait(false);
             }
