@@ -386,6 +386,25 @@ public sealed class SettingsPageAndTasksDashboardTests : IDisposable
         Assert.Equal(0, after.OpenCount);
     }
 
+    [Fact]
+    public async Task TaskDashboard_TicksATaskInAPhase_AndOffersNoStepsUnderIt()
+    {
+        await using ServiceProvider sp = await BuildProviderAsync(new MaswaddaStorageOptions { DataDirectory = _tempRoot });
+        ICanvasItemRepository items = sp.GetRequiredService<ICanvasItemRepository>();
+        TaskDashboardService dashboard = sp.GetRequiredService<TaskDashboardService>();
+        Board pad = await sp.GetRequiredService<BoardWorkspaceService>().CreateBoardAsync("Pad");
+        CanvasItem card = CanvasItem.Create(pad.Id, CanvasItemType.Phases, "App", CanvasRect.Create(0, 0, 500, 280), StorageMode.Inline, DateTimeOffset.UtcNow, textContent: "[done] Plan\n   [x] Ask\nBuild\n   [ ] Code\n   [ ] Try");
+        await items.SaveBatchAsync([card]);
+
+        TaskEntry code = Assert.Single((await dashboard.LoadAsync()).Pads).Tasks.Single(t => t.Text == "Code");
+        Assert.Equal((CanvasItemType.Phases, "App"), (code.ItemType, code.CardTitle));
+        Assert.False(Maswadda.App.Proposals.TaskStepsProposal.IsFor(code));
+        Assert.True(Maswadda.App.Proposals.TaskStepsProposal.IsFor(code with { ItemType = CanvasItemType.TaskList }));
+        Assert.NotNull(await dashboard.SetDoneAsync(code, done: true));
+        Assert.Equal("1. [done] Plan\n   [x] Ask\n2. [now] Build\n   [x] Code\n   [ ] Try", Maswadda.Application.Elements.PhasesElementCore.Load((await items.GetByIdAsync(card.Id))!.TextContent).ToPlainText());
+        Assert.Null(await dashboard.SetDoneAsync(code with { RowIndex = 9 }, done: true));
+    }
+
     // ------------------------------------------------------------------ canvas backgrounds
 
     [Fact]

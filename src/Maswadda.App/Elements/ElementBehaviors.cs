@@ -12,6 +12,7 @@ namespace Maswadda.App.Elements;
 /// <item><c>FocusWhenVisible</c>: focuses an editor (caret at the end) when it becomes visible.</item>
 /// <item><c>FimShortcut</c>: Ctrl+Space runs fill-in-the-middle at the caret.</item>
 /// <item><c>LostFocusCommand</c>: runs a command when the control loses focus.</item>
+/// <item><c>GotFocusCommand</c>: runs a command when the control gets the keyboard.</item>
 /// <item><c>ReactPickerOnClick</c>: a button that opens the owner's reaction picker (the "React" action's choices).</item>
 /// </list>
 /// </summary>
@@ -28,6 +29,10 @@ public static partial class ElementBehaviors
 
     public static readonly DependencyProperty LostFocusCommandProperty = DependencyProperty.RegisterAttached(
         "LostFocusCommand", typeof(ICommand), typeof(ElementBehaviors), new PropertyMetadata(null, OnLostFocusCommandChanged));
+
+    /// <summary>Runs a command with the data context when the control gets the keyboard; when a click gives it, once the button is up.</summary>
+    public static readonly DependencyProperty GotFocusCommandProperty = DependencyProperty.RegisterAttached(
+        "GotFocusCommand", typeof(ICommand), typeof(ElementBehaviors), new PropertyMetadata(null, OnGotFocusCommandChanged));
 
     public static readonly DependencyProperty ReactPickerOnClickProperty = DependencyProperty.RegisterAttached(
         "ReactPickerOnClick", typeof(bool), typeof(ElementBehaviors), new PropertyMetadata(false, OnReactPickerOnClickChanged));
@@ -289,6 +294,48 @@ public static partial class ElementBehaviors
         Actions.ActionMenuBuilder.Populate(menu, owner.BuildReactAction().Children);
         menu.IsOpen = true;
         e.Handled = true;
+    }
+
+    public static ICommand? GetGotFocusCommand(DependencyObject d) => (ICommand?)d.GetValue(GotFocusCommandProperty);
+
+    public static void SetGotFocusCommand(DependencyObject d, ICommand? value) => d.SetValue(GotFocusCommandProperty, value);
+
+    private static void OnGotFocusCommandChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UIElement element)
+        {
+            return;
+        }
+
+        element.GotKeyboardFocus -= OnCommandGotFocus;
+        if (e.NewValue is ICommand)
+        {
+            element.GotKeyboardFocus += OnCommandGotFocus;
+        }
+    }
+
+    private static void OnCommandGotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        var element = (FrameworkElement)sender;
+        if (Mouse.LeftButton != MouseButtonState.Pressed)
+        {
+            Run();
+            return;
+        }
+
+        // A list that moves under a pressed button would select text.
+        element.LostMouseCapture += OnReleased;
+
+        void OnReleased(object released, MouseEventArgs args)
+        {
+            element.LostMouseCapture -= OnReleased;
+            if (element.IsKeyboardFocusWithin)
+            {
+                Run();
+            }
+        }
+
+        void Run() => GetGotFocusCommand(element)?.Execute(element.DataContext);
     }
 
     private static void OnLostFocusCommandChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

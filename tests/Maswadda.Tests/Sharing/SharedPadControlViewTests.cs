@@ -161,6 +161,27 @@ public sealed class SharedPadControlViewTests
     });
 
     [Fact]
+    public void APhasesCard_IsTickedByAGuestWithTheRight_AndByNoOther() => ElementScreen.OnUi(async () =>
+    {
+        const string Phases = """{"phases":[{"id":"a","text":"Plan","tasks":[{"text":"Ask"},{"text":"Write"}]},{"id":"b","text":"Build","tasks":[]}],"current":0,"view":"Auto"}""";
+        CanvasItem card = null!;
+        await using ShareFixture owner = await ShareFixture.CreateAsync(before: async f => card = await f.AddAsync("App", CanvasItemType.Phases, Phases));
+        await using SharedPadViewModel view = await EnterAsync(owner, _ => { });
+        var shown = (PhasesElementViewModel)Shown(view, "App");
+        Assert.Equal(["Ask", "Write"], shown.Tasks.Select(t => t.Text));
+        await ((AsyncRelayCommand)shown.ToggleTaskCommand).ExecuteAsync(shown.Tasks[0]);
+        await SavedAsync(view);
+        string ticked = (await owner.Items.GetByIdAsync(card.Id))!.TextContent!;
+        Assert.Contains("\"done\":true", ticked, StringComparison.Ordinal);
+
+        owner.Share.SetRight(owner.Share.People.Single().Id, ShareRight.Preview);
+        await ShareFixture.Until(() => !view.MayEdit, "the guest still has control");
+        await ((AsyncRelayCommand)shown.NextCommand).ExecuteAsync(null);
+        await Task.Delay(100);
+        Assert.Equal(ticked, (await owner.Items.GetByIdAsync(card.Id))!.TextContent);
+    });
+
+    [Fact]
     public void WhatAGuestTypes_IsNeverLostSilently() => ElementScreen.OnUi(async () =>
     {
         CanvasItem note = null!, other = null!;

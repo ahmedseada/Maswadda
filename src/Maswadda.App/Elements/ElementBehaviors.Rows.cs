@@ -15,7 +15,7 @@ namespace Maswadda.App.Elements;
 /// <item><c>RowEditing</c>: the keyboard of every row editor of Bullets, Task List and Tree View: Enter adds a row
 /// (splitting at the caret), Backspace on an empty row removes it, Tab / Shift+Tab indent / outdent, Up / Down move
 /// between rows, Alt+Up / Alt+Down move the row, Ctrl+Enter ticks a task. Edits are saved at once. What a key does is up to the
-/// card (<see cref="IRowKeys"/>); Assumptions and Steps use it too, and take several pasted lines as rows.</item>
+/// card (<see cref="IRowKeys"/>); Assumptions, Steps and Phases use it too, and take several pasted lines as rows.</item>
 /// <item><c>ActionsMenuOnClick</c>: a button that opens a menu of <see cref="ActionDescriptor"/>s (the bullet
 /// "Marker ▾" choices), rendered by <see cref="ActionMenuBuilder"/> like every other menu.</item>
 /// </list>
@@ -40,12 +40,22 @@ public static partial class ElementBehaviors
     {
         if (d is ItemsControl host && e.NewValue is { } item)
         {
-            host.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            ShowLater(DispatcherPriority.Loaded);
+
+            void ShowLater(DispatcherPriority when) => host.Dispatcher.BeginInvoke(when, () =>
             {
-                if (ReferenceEquals(GetShownItem(host), item) && host.IsLoaded)
+                if (!ReferenceEquals(GetShownItem(host), item) || !host.IsLoaded)
                 {
-                    ShowItem(host, item)?.BringIntoView();
+                    return;
                 }
+
+                if (host is GradualList list && list.IsWaiting(item))
+                {
+                    ShowLater(DispatcherPriority.Background); // its rows still come, a few at a time
+                    return;
+                }
+
+                ShowItem(host, item)?.BringIntoView();
             });
         }
     }
@@ -213,7 +223,8 @@ public static partial class ElementBehaviors
 
         hosts[0].Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if (hosts.Select(h => ShowItem(h, row)).FirstOrDefault(c => c is not null) is { } container &&
+            if ((hosts.Select(h => ShowItem(h, row)).FirstOrDefault(c => c is not null)
+                 ?? ListsBeside(hosts[^1]).Select(h => ShowItem(h, row)).FirstOrDefault(c => c is not null)) is { } container &&
                 FindRowEditor(container) is { } editor)
             {
                 editor.Focus();
@@ -226,6 +237,7 @@ public static partial class ElementBehaviors
     private static FrameworkElement? ShowItem(ItemsControl host, object item)
     {
         (host as StepFlow)?.FillAll();
+        (host as GradualList)?.FillUpTo(item);
         int index = 0;
         while (index < host.Items.Count && !ReferenceEquals(host.Items[index], item) && (host.Items[index] as IRowGroup)?.Rows.Contains(item) != true)
         {
@@ -269,6 +281,36 @@ public static partial class ElementBehaviors
         }
 
         return null;
+    }
+
+    /// <summary>The card's other lists that follow a shown row, such as the tasks under the phases.</summary>
+    private static IEnumerable<ItemsControl> ListsBeside(DependencyObject host)
+    {
+        DependencyObject? card = host;
+        while (card is not null and not ElementChrome)
+        {
+            card = VisualTreeHelper.GetParent(card);
+        }
+
+        return card is null ? [] : Lists(card).Where(l => l != host && l.IsVisible).ToList();
+
+        static IEnumerable<ItemsControl> Lists(DependencyObject root)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                if (child is ItemsControl list && DependencyPropertyHelper.GetValueSource(list, ShownItemProperty).BaseValueSource != BaseValueSource.Default)
+                {
+                    yield return list;
+                    continue;
+                }
+
+                foreach (ItemsControl inner in Lists(child))
+                {
+                    yield return inner;
+                }
+            }
+        }
     }
 
     /// <summary>The lists the box is in, the nearest first.</summary>

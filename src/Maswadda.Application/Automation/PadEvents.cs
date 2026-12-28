@@ -29,7 +29,7 @@ public static class PadEvents
     public static (string Title, string Text)? Of(CanvasChangeSet change, Guid padId, EventKind kind, Guid? card = null, string? row = null, Func<CanvasItem, bool>? counts = null)
     {
         ArgumentNullException.ThrowIfNull(change);
-        if (kind is not (EventKind.CardAdded or EventKind.CardChanged or EventKind.CardDeleted or EventKind.TaskTicked or EventKind.ListDone))
+        if (kind is not (EventKind.CardAdded or EventKind.CardChanged or EventKind.CardDeleted or EventKind.TaskTicked or EventKind.ListDone or EventKind.PhaseStarted or EventKind.PhaseFinished))
         {
             return null;
         }
@@ -43,8 +43,13 @@ public static class PadEvents
             EventKind.CardDeleted => Cards([.. before.Values.Where(b => !after.ContainsKey(b.Id))], "deleted"),
             EventKind.CardChanged => Cards([.. both.Where(p => Differs(p.Before, p.After)).Select(p => p.After)], "changed"),
             EventKind.TaskTicked => Ticked([.. both.SelectMany(p => NewlyDone(p.Before, p.After)).Where(label => row is null || label.Trim() == row)]),
+            EventKind.PhaseStarted => Phases([.. PhaseMoves().SelectMany(m => m.Started)], "started"),
+            EventKind.PhaseFinished => Phases([.. PhaseMoves().SelectMany(m => m.Finished)], "finished"),
             _ => ListsDone([.. both.Where(p => IsDone(p.After) && !IsDone(p.Before)).Select(p => p.After)])
         };
+
+        IEnumerable<PhaseMoves> PhaseMoves() => both.Where(p => p.Before.ItemType == CanvasItemType.Phases && p.After.ItemType == CanvasItemType.Phases)
+            .Select(p => PhasesElementCore.Moves(p.Before.TextContent, p.After.TextContent));
 
         bool IsMeant(CanvasItem item) => item.BoardId == padId && Counts(item) && (card is null || item.Id == card) && counts?.Invoke(item) != false;
     }
@@ -69,6 +74,13 @@ public static class PadEvents
         _ => ($"{labels.Count} tasks ticked", string.Join('\n', labels.Take(MaxNamed)))
     };
 
+    private static (string, string)? Phases(IReadOnlyList<string> names, string what) => names.Count switch
+    {
+        0 => null,
+        1 => (names[0].Trim().Length == 0 ? $"A phase {what}" : $"“{Short(names[0])}” {what}", names[0]),
+        _ => ($"{names.Count} phases {what}", string.Join('\n', names.Take(MaxNamed)))
+    };
+
     private static (string, string)? ListsDone(IReadOnlyList<CanvasItem> lists) => lists.Count switch
     {
         0 => null,
@@ -83,11 +95,11 @@ public static class PadEvents
             yield return after.Title;
         }
 
-        if (after.ItemType == CanvasItemType.TaskList && before.ItemType == CanvasItemType.TaskList && after.TextContent != before.TextContent)
+        if (after.ItemType is CanvasItemType.TaskList or CanvasItemType.Phases && before.ItemType == after.ItemType && after.TextContent != before.TextContent)
         {
             // Rows have no ids: a row counts when its words were there before and more of them are done now.
-            Dictionary<string, int> doneBefore = TaskListText.Parse(before.TextContent).Where(r => r.IsDone).GroupBy(r => r.Text).ToDictionary(g => g.Key, g => g.Count());
-            foreach (var group in TaskListText.Parse(after.TextContent).Where(r => r.IsDone && r.Text.Trim().Length > 0).GroupBy(r => r.Text))
+            Dictionary<string, int> doneBefore = Tasks(before).Where(r => r.IsDone).GroupBy(r => r.Text).ToDictionary(g => g.Key, g => g.Count());
+            foreach (var group in Tasks(after).Where(r => r.IsDone && r.Text.Trim().Length > 0).GroupBy(r => r.Text))
             {
                 if (group.Count() > doneBefore.GetValueOrDefault(group.Key))
                 {
@@ -96,6 +108,9 @@ public static class PadEvents
             }
         }
     }
+
+    private static IReadOnlyList<TaskListRow> Tasks(CanvasItem card) =>
+        card.ItemType == CanvasItemType.Phases ? PhasesElementCore.TasksIn(card.TextContent) : TaskListText.Parse(card.TextContent);
 
     private static bool IsDone(CanvasItem item) =>
         item.ItemType == CanvasItemType.TaskList && TaskListText.Parse(item.TextContent).Where(r => r.Text.Trim().Length > 0).ToList() is { Count: > 0 } rows && rows.All(r => r.IsDone);

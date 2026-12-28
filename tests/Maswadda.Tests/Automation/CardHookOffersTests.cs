@@ -97,14 +97,15 @@ public sealed class CardHookOffersTests
     public void WhatIsLeftOut_IsThisListAndNoMore()
     {
         Assert.Equal(
-            [EventKind.CardAdded, EventKind.CardDeleted, EventKind.ListDone, EventKind.TimerEnds, EventKind.ReminderDue],
+            [EventKind.CardAdded, EventKind.CardDeleted, EventKind.ListDone, EventKind.PhaseStarted, EventKind.PhaseFinished, EventKind.TimerEnds, EventKind.ReminderDue],
             Enum.GetValues<EventKind>().Where(k => CardHookOffers.WhyNot(k, HookPlace.Own, CanvasItemType.Text, false) is not null));
         Assert.Equal(
-            [EventKind.CardAdded, EventKind.CardChanged, EventKind.CardDeleted, EventKind.ListDone, EventKind.TimerEnds, EventKind.ReminderDue],
+            [EventKind.CardAdded, EventKind.CardChanged, EventKind.CardDeleted, EventKind.ListDone, EventKind.PhaseStarted, EventKind.PhaseFinished, EventKind.TimerEnds, EventKind.ReminderDue],
             Enum.GetValues<EventKind>().Where(k => CardHookOffers.WhyNot(k, HookPlace.Own, CanvasItemType.TaskList, true) is not null));
         Assert.All(Enum.GetValues<EventKind>(), k => Assert.Null(CardHookOffers.WhyNot(k, HookPlace.Pad, CanvasItemType.Text, false)));
         Assert.Equal([HookAction.None, HookAction.TickWorked], Enum.GetValues<HookAction>().Where(a => CardHookOffers.WhyNot(a, CanvasItemType.Text, EventKind.Every) is not null));
         Assert.Equal([HookAction.None, HookAction.Summarize, HookAction.Translate, HookAction.Tag], Enum.GetValues<HookAction>().Where(a => CardHookOffers.WhyNot(a, CanvasItemType.Secret, EventKind.AgentFinished) is not null));
+        Assert.All(new[] { EventKind.PhaseStarted, EventKind.PhaseFinished }, k => Assert.Null(CardHookOffers.WhyNot(k, HookPlace.Own, CanvasItemType.Phases, false)));
         Assert.Empty(CardHookOffers.Events(CanvasItemType.Hook, false));
         Assert.Empty(CardHookOffers.Events(CanvasItemType.BulletList, true));
     }
@@ -126,14 +127,16 @@ public sealed class CardHookOffersTests
         });
         await File.WriteAllTextAsync(Path.Combine(folder.Path, "there.txt"), "x");
         CanvasItem card = await r.F.AddAsync(isTask ? CanvasItemType.TaskList : CanvasItemType.Text, "Mine", isTask ? Two : "x");
-        CanvasItem other = await r.F.AddAsync(CanvasItemType.TaskList, "Other", "[ ] Three");
+        CanvasItem other = kind is EventKind.PhaseStarted or EventKind.PhaseFinished
+            ? await r.F.AddAsync(CanvasItemType.Phases, "Other", "Plan\nBuild")
+            : await r.F.AddAsync(CanvasItemType.TaskList, "Other", "[ ] Three");
         HookEventOffer offer = CardHookOffers.Events(card.ItemType, isTask).First(o => o.Kind == kind);
         CardHook hook = await r.DefineAsync(card, Hook(kind, HookAction.Notify, d => d with
         {
             Folder = EventElementCore.IsFiles(kind) ? folder.Path : git?.Path ?? string.Empty, Repository = EventElementCore.IsRepository(kind) ? GitHubKit.Tools.WebAddress : string.Empty, Minutes = 5
         }) with { About = offer.About, Row = isTask ? "Two" : null });
         Assert.Equal(offer.About, hook.About);
-        Assert.Equal(kind is EventKind.CardAdded or EventKind.CardChanged or EventKind.CardDeleted or EventKind.TaskTicked or EventKind.ListDone ? 0 : 1, r.F.Engine.Watching);
+        Assert.Equal(kind is EventKind.CardAdded or EventKind.CardChanged or EventKind.CardDeleted or EventKind.TaskTicked or EventKind.ListDone or EventKind.PhaseStarted or EventKind.PhaseFinished ? 0 : 1, r.F.Engine.Watching);
 
         CanvasItem about = offer.About is HookPlace.Own or HookPlace.WholeCard ? card : other;
         switch (kind)
@@ -152,6 +155,9 @@ public sealed class CardHookOffersTests
                 break;
             case EventKind.TaskTicked or EventKind.ListDone:
                 await r.F.ChangeAsync(about, c => c.UpdateText(c.TextContent!.Replace("[ ]", "[x]", StringComparison.Ordinal), DateTimeOffset.UtcNow));
+                break;
+            case EventKind.PhaseStarted or EventKind.PhaseFinished:
+                await r.F.ChangeAsync(other, c => c.UpdateText("[done] Plan\n[now] Build", DateTimeOffset.UtcNow));
                 break;
             case EventKind.AtTime or EventKind.Every:
                 r.F.Clock.Advance(TimeSpan.FromDays(1));

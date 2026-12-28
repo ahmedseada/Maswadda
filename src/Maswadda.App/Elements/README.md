@@ -449,15 +449,20 @@ nothing is asked until `Retry-After`. A message is sent once; without an answer 
 the user sends it again. The card stores `ChatId` and `Name`; drafts and messages on their way are in `TeamsOutboxes`, in memory.
 `TeamsText` turns HTML into text and links: never show a message as HTML or load a picture of it.
 
-## Assumptions and Steps
+## Assumptions, Steps and Phases
 
-Two lists on one base (`TextRows/`): `TextRowsCore<TData, TRow>` holds the rows (a text and an optional second line) and
+Three lists on one base (`TextRows/`): `TextRowsCore<TData, TRow>` holds the rows (a text and an optional second line) and
 `TextRowsElementViewModel` the keys, paste, drag and undo. A new card of short texts starts from these two.
+`PlacedRowsCore` adds the row somebody is at (Steps, Phases).
 
 - The row keys in `ElementBehaviors.Rows.cs` ask `IRowKeys`, which the list cards have too. Do not write a second set of keys.
 - **Steps** is one type with a mode in its data. Element search offers Process and Stepper apart (`SearchedAs`); the current step is kept
   in both modes.
 - `StepFlow` draws lines of boxes, a few at a time and only those in sight. A row is put in sight with `RowToShow`.
+- **Phases** has a second list in each row: `PhaseTasks` is a `TextRowsCore` too, and `EditRowOf`, `PasteIntoRowOf` and `DropIn` give its rows
+  the same keys, paste and drag. Only the tasks of one phase have views and are drawn.
+- `GradualList` is a list whose new rows come a few at a time, behind input. Use it when a card can show dozens of text boxes at once.
+- A move of the place is an event (`PhasesElementCore.Moves`, by the phases' IDs); undo, Clear and removing a phase are not.
 
 ## Request Chain
 

@@ -17,6 +17,10 @@ public enum EventKind
     TaskTicked,
     ListDone,
 
+    /// <summary>The user went on to a phase of a Phases card, or on from one.</summary>
+    PhaseStarted,
+    PhaseFinished,
+
     AtTime,
     Every,
     TimerEnds,
@@ -126,6 +130,8 @@ public sealed class EventElementCore : ElementCoreBase<EventElementData>
         EventKind.CardDeleted => "a card is deleted",
         EventKind.TaskTicked => "a task is ticked",
         EventKind.ListDone => "the last task of a list is done",
+        EventKind.PhaseStarted => "a phase is started",
+        EventKind.PhaseFinished => "a phase is finished",
         EventKind.AtTime => "the time is",
         EventKind.Every => "it is time again, every",
         EventKind.TimerEnds => "a timer ends",

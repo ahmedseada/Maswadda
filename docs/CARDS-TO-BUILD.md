@@ -33,6 +33,32 @@ Needs:
 
 Tests use a pretend server only, never Microsoft's.
 
+## Phases
+
+Agreed on 28 December 2026. Built.
+
+The big stages of a project in a row, with the current one marked: Plan, Design, Build, Test, Launch.
+
+- **A phase:** a name, its own short task list, and a first and last day if wanted.
+- **Progress:** "3 of 5" and a small bar for each phase, and one bar for all of them.
+- **Moving on:** when all tasks of the current phase are done, the card offers "Next phase". It never moves by itself.
+- **Late:** a phase after its last day with work left turns amber and says "late".
+- **Views:** a row, or a list on a narrow card. The right-click menu has the choice.
+- **Hooks:** "a phase is started" and "a phase is finished" in "When…" and on Event cards.
+- **Tasks:** they are in the task panel and its counts, and can be ticked there.
+- **Not yet:** the days of a phase in the calendar and agenda, and sending one phase to an agent. The whole card can be sent.
+
+## Panel
+
+Agreed on 28 December 2026. Not built yet.
+
+A titled box that really holds other cards.
+
+- **In and out:** drag a card in or out.
+- **Together:** the panel moves, folds and arranges its cards.
+- **Layout:** free, columns or a grid.
+- **Delete:** deleting the panel leaves its cards on the pad.
+
 ## SSH
 
 Added 27 December 2026.

@@ -1,0 +1,442 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements"
+                    xmlns:emoji="clr-namespace:Maswadda.App.Emoji"
+                    xmlns:behaviors="clr-namespace:Maswadda.App.Behaviors">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Lists/ListElement.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/TextRows/TextRows.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Slider/menu icon: three stages pointing onward, over their bar. -->
+    <Geometry x:Key="IconElementPhases">M 1.5,3.5 L 4.3,3.5 L 6,6 L 4.3,8.5 L 1.5,8.5 M 6.5,3.5 L 9,3.5 L 10.7,6 L 9,8.5 L 6.5,8.5 M 11.2,3.5 L 13,3.5 L 14.7,6 L 13,8.5 L 11.2,8.5 M 1.5,12.2 L 14.5,12.2</Geometry>
+
+    <!-- The bar of a phase: accent, green when it is full, amber when the phase is late. -->
+    <Style x:Key="PhaseBarStyle" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+        <Setter Property="Maximum" Value="1"/>
+        <Setter Property="Height" Value="3"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="Background" Value="{DynamicResource ScrollThumbBrush}"/>
+        <Style.Triggers>
+            <Trigger Property="Value" Value="1">
+                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+            </Trigger>
+            <DataTrigger Binding="{Binding IsLate, FallbackValue=False}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The faint second line of a phase; amber when it is late. -->
+    <Style x:Key="PhaseFactStyle" TargetType="TextBlock" BasedOn="{StaticResource ElementMutedTextStyle}">
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsLate}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                <Setter Property="Opacity" Value="1"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The days of a phase, a click away from the calendar. Without days the word is there with the mouse or the keyboard. -->
+    <Style x:Key="PhaseDaysButtonStyle" TargetType="Button">
+        <Setter Property="Command" Value="{Binding (elements:ElementChrome.Owner).OpenDatesCommand, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
+        <Setter Property="ToolTip" Value="{Binding DaysToolTip}"/>
+        <Setter Property="AutomationProperties.Name" Value="Dates of this phase"/>
+        <Setter Property="Foreground" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Panel}}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent">
+                        <TextBlock x:Name="Words" Text="{Binding Days}" Style="{StaticResource PhaseFactStyle}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Words" Property="TextDecorations" Value="Underline"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Words" Property="TextDecorations" Value="Underline"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Days}" Value="">
+                            <Setter TargetName="Words" Property="Text" Value="+ dates"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Days}" Value="">
+                <Setter Property="Opacity" Value="0"/>
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Days}" Value=""/>
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DockPanel}}" Value="True"/>
+                    <Condition Binding="{Binding (elements:ElementChrome.Owner).HasPhases, RelativeSource={RelativeSource Self}}" Value="True"/>
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Opacity" Value="1"/>
+            </MultiDataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Days}" Value=""/>
+                    <Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=DockPanel}}" Value="True"/>
+                    <Condition Binding="{Binding (elements:ElementChrome.Owner).HasPhases, RelativeSource={RelativeSource Self}}" Value="True"/>
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Opacity" Value="1"/>
+            </MultiDataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- "3 of 5", with "late" in words: the colour alone would not tell everybody. -->
+    <DataTemplate x:Key="PhaseCountTemplate" DataType="{x:Type elements:PhaseRowViewModel}">
+        <TextBlock Style="{StaticResource PhaseFactStyle}">
+            <Run Text="{Binding Count, Mode=OneWay}"/><Run x:Name="Late" Text=""/>
+        </TextBlock>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsLate}" Value="True">
+                <Setter TargetName="Late" Property="Text" Value=" · late"/>
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsLate}" Value="True"/>
+                    <Condition Binding="{Binding Count}" Value=""/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Late" Property="Text" Value="late"/>
+            </MultiDataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <Style x:Key="PhaseNameStyle" TargetType="TextBox" BasedOn="{StaticResource TextRowEditorStyle}">
+        <Setter Property="ToolTip" Value="Enter: new phase · Ctrl+Enter: new task in it · Alt+↑/↓: move"/>
+        <Setter Property="elements:ElementBehaviors.GotFocusCommand" Value="{Binding (elements:ElementChrome.Owner).ShowCommand, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="behaviors:VoiceDictation.ShowMic" Value="False"/>
+        <Setter Property="emoji:EmojiButton.Show" Value="False"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                <Setter Property="FontWeight" Value="Bold"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <DataTemplate x:Key="PhaseGripTemplate">
+        <elements:RowGrip Style="{StaticResource ListRowGripStyle}" Opacity="0.6"/>
+    </DataTemplate>
+
+    <!-- ===== Row view: a phase as a column, pointing at the next one ===== -->
+    <DataTemplate x:Key="PhaseColumnTemplate" DataType="{x:Type elements:PhaseRowViewModel}">
+        <DockPanel x:Name="Column" Style="{StaticResource TextRowContainerStyle}" behaviors:DragReorder.Orientation="Horizontal">
+            <DockPanel.Width>
+                <MultiBinding Converter="{x:Static elements:ShareOfWidthConverter.Instance}" ConverterParameter="92">
+                    <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                    <Binding Path="(elements:ElementChrome.Owner).Rows.Count" RelativeSource="{RelativeSource Self}"/>
+                </MultiBinding>
+            </DockPanel.Width>
+            <Path x:Name="Onward" DockPanel.Dock="Right" Data="M 0,0 L 4,4.5 L 0,9" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  VerticalAlignment="Top" Margin="1,11,3,0"/>
+            <Border x:Name="Box" CornerRadius="6" Padding="4,3,4,5" BorderThickness="1" BorderBrush="Transparent" Background="Transparent">
+                <DockPanel LastChildFill="False">
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button x:Name="RemoveButton" DockPanel.Dock="Right" Style="{StaticResource TextRowRemoveButtonStyle}" Padding="2,0" ToolTip="Remove this phase"/>
+                        <TextBlock x:Name="Tick" DockPanel.Dock="Left" Text="✓" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" Margin="1,3,0,0" Visibility="Collapsed"/>
+                        <Grid>
+                            <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PhaseNameStyle}"/>
+                            <TextBlock Text="{Binding (elements:ElementChrome.Owner).RowHint, RelativeSource={RelativeSource Self}}" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                        </Grid>
+                    </DockPanel>
+                    <ProgressBar x:Name="Bar" DockPanel.Dock="Top" Value="{Binding Progress, Mode=OneWay}" Style="{StaticResource PhaseBarStyle}" Margin="4,2,4,3" AutomationProperties.Name="Progress of this phase"/>
+                    <ContentControl x:Name="Facts" DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PhaseCountTemplate}" Focusable="False" Margin="4,0"/>
+                    <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="4,0,0,0">
+                        <ContentControl x:Name="Grip" DockPanel.Dock="Right" ContentTemplate="{StaticResource PhaseGripTemplate}" Content="{Binding}" Focusable="False" Visibility="Collapsed"/>
+                        <Button Style="{StaticResource PhaseDaysButtonStyle}"/>
+                    </DockPanel>
+                </DockPanel>
+            </Border>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding HasTasks}" Value="False"/>
+                    <Condition Binding="{Binding IsLate}" Value="False"/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Facts" Property="Visibility" Value="Collapsed"/>
+            </MultiDataTrigger>
+            <Trigger SourceName="Column" Property="IsMouseOver" Value="True">
+                <Setter TargetName="Grip" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <DataTrigger Binding="{Binding IsLast}" Value="True">
+                <Setter TargetName="Onward" Property="Visibility" Value="Hidden"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsShown}" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding (elements:ElementChrome.Owner).HasPhases, RelativeSource={RelativeSource Self}}" Value="False">
+                <Setter TargetName="Box" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="Box" Property="Background" Value="Transparent"/>
+                <Setter TargetName="Bar" Property="Visibility" Value="Hidden"/>
+                <Setter TargetName="RemoveButton" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Grip" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- A task of the phase that is shown, in both views. -->
+    <DataTemplate x:Key="PhaseTaskTemplate" DataType="{x:Type elements:PhaseTaskRowViewModel}">
+        <DockPanel Style="{StaticResource TextRowContainerStyle}">
+            <Button DockPanel.Dock="Right" Style="{StaticResource TextRowRemoveButtonStyle}" ToolTip="Remove this task"/>
+            <elements:RowGrip Style="{StaticResource ListRowGripStyle}"/>
+            <CheckBox x:Name="Tick" DockPanel.Dock="Left" IsChecked="{Binding IsDone, Mode=OneWay}"
+                      Command="{Binding (elements:ElementChrome.Owner).ToggleTaskCommand, RelativeSource={RelativeSource Self}}" CommandParameter="{Binding}"
+                      ToolTip="Mark done (Ctrl+Enter in the row)" AutomationProperties.Name="Task done" FlowDirection="LeftToRight" Width="17" Margin="0,0,4,0" VerticalAlignment="Center"/>
+            <Grid>
+                <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Task">
+                    <TextBox.Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource TextRowEditorStyle}">
+                            <Setter Property="ToolTip" Value="Enter: new task · Ctrl+Enter: done · Backspace on empty: remove · Alt+↑/↓: move"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                    <Setter Property="Opacity" Value="0.55"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                </TextBox>
+                <TextBlock Text="{Binding (elements:ElementChrome.Owner).TaskHint, RelativeSource={RelativeSource Self}}" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+            </Grid>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding HasBox}" Value="False">
+                <Setter TargetName="Tick" Property="Visibility" Value="Hidden"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Only the lines in sight are drawn. -->
+    <Style x:Key="PhaseLinesStyle" TargetType="elements:GradualList">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Standard"/>
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+        <Setter Property="VirtualizingPanel.CacheLengthUnit" Value="Item"/>
+        <Setter Property="VirtualizingPanel.CacheLength" Value="1"/>
+        <Setter Property="elements:ElementBehaviors.ShownItem" Value="{Binding RowToShow}"/>
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel/>
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="elements:GradualList">
+                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ItemsPresenter/>
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate x:Key="PhasesRowTemplate" DataType="{x:Type elements:PhasesElementViewModel}">
+        <DockPanel>
+            <elements:GradualList DockPanel.Dock="Top" Source="{Binding Rows}" ItemTemplate="{StaticResource PhaseColumnTemplate}" Focusable="False" elements:ElementBehaviors.ShownItem="{Binding RowToShow}"
+                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.ScrollUnit="Pixel" Margin="0,0,0,6">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="elements:GradualList">
+                        <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+            </elements:GradualList>
+            <elements:GradualList Source="{Binding Tasks}" ItemTemplate="{StaticResource PhaseTaskTemplate}" Style="{StaticResource PhaseLinesStyle}" Visibility="{Binding HasShown, Converter={StaticResource BoolToVisibility}}"/>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- ===== List view: the phases below each other, the tasks of one of them under it ===== -->
+    <DataTemplate x:Key="PhaseLineTemplate" DataType="{x:Type elements:PhaseRowViewModel}">
+        <DockPanel x:Name="Line" Style="{StaticResource TextRowContainerStyle}">
+            <Border x:Name="Box" CornerRadius="6" Padding="3,2,2,4" BorderThickness="1" BorderBrush="Transparent" Background="Transparent" Margin="0,0,0,2">
+                <DockPanel>
+                    <ProgressBar x:Name="Bar" DockPanel.Dock="Bottom" Value="{Binding Progress, Mode=OneWay}" Style="{StaticResource PhaseBarStyle}" Margin="19,2,6,0" AutomationProperties.Name="Progress of this phase"/>
+                    <DockPanel DockPanel.Dock="Bottom" x:Name="Facts" Margin="19,0,4,0">
+                        <ContentControl DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource PhaseCountTemplate}" Focusable="False" Margin="6,0,0,0"/>
+                        <Button Style="{StaticResource PhaseDaysButtonStyle}"/>
+                    </DockPanel>
+                    <Button x:Name="RemoveButton" DockPanel.Dock="Right" Style="{StaticResource TextRowRemoveButtonStyle}" ToolTip="Remove this phase"/>
+                    <elements:RowGrip x:Name="Grip" Style="{StaticResource ListRowGripStyle}"/>
+                    <TextBlock x:Name="Tick" DockPanel.Dock="Left" Text="✓" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" Margin="0,3,1,0" Visibility="Collapsed"/>
+                    <Grid>
+                        <TextBox x:Name="Editor" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PhaseNameStyle}"/>
+                        <TextBlock Text="{Binding (elements:ElementChrome.Owner).RowHint, RelativeSource={RelativeSource Self}}" Tag="{Binding ElementName=Editor}" Style="{StaticResource ElementHintStyle}"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsShown}" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding (elements:ElementChrome.Owner).HasPhases, RelativeSource={RelativeSource Self}}" Value="False">
+                <Setter TargetName="Box" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="Box" Property="Background" Value="Transparent"/>
+                <Setter TargetName="Bar" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Facts" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="RemoveButton" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Grip" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="PhasesListTemplate" DataType="{x:Type elements:PhasesElementViewModel}">
+        <elements:GradualList Source="{Binding Lines}" Style="{StaticResource PhaseLinesStyle}">
+            <elements:GradualList.Resources>
+                <DataTemplate DataType="{x:Type elements:PhaseRowViewModel}">
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PhaseLineTemplate}" Focusable="False"/>
+                </DataTemplate>
+                <DataTemplate DataType="{x:Type elements:PhaseTaskRowViewModel}">
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PhaseTaskTemplate}" Focusable="False" Margin="10,0,0,2"/>
+                </DataTemplate>
+            </elements:GradualList.Resources>
+        </elements:GradualList>
+    </DataTemplate>
+
+    <!-- ===== The days of one phase: they take the place of the phases, so nothing hangs over the card ===== -->
+    <Style x:Key="PhaseDayChoiceStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+        <Setter Property="Command" Value="{Binding ChooseDayCommand}"/>
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0,0,0,3"/>
+    </Style>
+
+    <DataTemplate x:Key="PhaseDatesTemplate" DataType="{x:Type elements:PhasesElementViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <WrapPanel>
+                <WrapPanel.InputBindings>
+                    <KeyBinding Key="Escape" Command="{Binding CloseDatesCommand}"/>
+                </WrapPanel.InputBindings>
+                <StackPanel x:Name="Choices" Width="130" Margin="0,0,10,4">
+                    <DockPanel Margin="0,0,0,4">
+                        <Button DockPanel.Dock="Right" Content="Done" Command="{Binding CloseDatesCommand}" Style="{StaticResource ElementInlineButtonStyle}" VerticalAlignment="Top" ToolTip="Back to the phases (Esc)"/>
+                        <TextBlock Text="{Binding DatesOf.Text}" Style="{StaticResource ElementPrimaryTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="6,2,0,2"/>
+                    </DockPanel>
+                    <WrapPanel>
+                        <Button x:Name="Start" Content="{Binding StartText}" CommandParameter="Start" Style="{StaticResource PhaseDayChoiceStyle}" ToolTip="Choose the first day"/>
+                        <Button x:Name="End" Content="{Binding EndText}" CommandParameter="End" Style="{StaticResource PhaseDayChoiceStyle}" ToolTip="Choose the last day"/>
+                        <Button Content="No date" Command="{Binding NoDayCommand}" Style="{StaticResource ElementInlineButtonStyle}" Opacity="0.75" ToolTip="Takes the marked day away" Margin="0,0,0,3"/>
+                    </WrapPanel>
+                </StackPanel>
+                <elements:CardCalendar Style="{StaticResource {x:Type Calendar}}" SelectedDate="{Binding ChosenDay}" DisplayDate="{Binding CalendarMonth, Mode=OneWay}"
+                                       Language="{x:Static elements:CalendarCardViewModel.ScreenLanguage}" HorizontalAlignment="Left" AutomationProperties.Name="Day"/>
+            </WrapPanel>
+        </ScrollViewer>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Grid}}" Value="False">
+                <Setter TargetName="Choices" Property="Width" Value="215"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsStartDay}" Value="True">
+                <Setter TargetName="Start" Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+                <Setter TargetName="Start" Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsEndDay}" Value="True">
+                <Setter TargetName="End" Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+                <Setter TargetName="End" Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- Until the width is known: drawing one view and then the other would take twice as long. -->
+    <DataTemplate x:Key="PhasesNoTemplate"/>
+
+    <!-- Body: the whole bar, the phases, and what can be done, which is there with the mouse or the keyboard. -->
+    <DataTemplate DataType="{x:Type elements:PhasesElementViewModel}">
+        <Grid x:Name="Root" FlowDirection="{Binding Direction}" Background="Transparent">
+            <Grid.Tag>
+                <MultiBinding Converter="{x:Static elements:PhasesInARowConverter.Instance}">
+                    <Binding Path="View"/>
+                    <Binding Path="ActualWidth" RelativeSource="{RelativeSource Self}"/>
+                </MultiBinding>
+            </Grid.Tag>
+            <DockPanel x:Name="Phases">
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,4,7" ToolTip="{Binding OverallToolTip}" Background="Transparent" Visibility="{Binding HasPhases, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding OverallText}" FlowDirection="LeftToRight" Style="{StaticResource ElementMutedTextStyle}" Margin="8,0,0,0"/>
+                    <ProgressBar Value="{Binding Overall, Mode=OneWay}" Style="{StaticResource PhaseBarStyle}" Height="5" VerticalAlignment="Center" AutomationProperties.Name="Progress of all phases"/>
+                </DockPanel>
+                <DockPanel DockPanel.Dock="Bottom" LastChildFill="False" Margin="0,4,0,0" Visibility="{Binding HasPhases, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel x:Name="Adds" Orientation="Horizontal" Opacity="0">
+                        <Button Content="+ Add task" Command="{Binding AddTaskCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="To the phase that is shown (or press Enter in a task)"
+                                Visibility="{Binding HasShown, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Style="{StaticResource TextRowAddButtonStyle}"/>
+                    </StackPanel>
+                    <Button x:Name="Next" DockPanel.Dock="Right" Content="{Binding NextLabel}" Command="{Binding NextCommand}" Style="{StaticResource ElementInlineButtonStyle}" Opacity="0" ToolTip="This phase is finished"
+                            Visibility="{Binding IsFinished, Converter={StaticResource InverseBoolToVisibility}}"/>
+                    <Button x:Name="Restart" DockPanel.Dock="Right" Content="Start again" Command="{Binding RestartCommand}" Style="{StaticResource ElementInlineButtonStyle}" Opacity="0" ToolTip="Back to the first phase; the ticks stay"
+                            Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}"/>
+                </DockPanel>
+                <TextBlock x:Name="AllDone" DockPanel.Dock="Bottom" Text="✓ All phases are done" Style="{StaticResource ElementPrimaryTextStyle}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="SemiBold" Margin="0,4,0,0" Visibility="Collapsed"/>
+                <ContentControl x:Name="View" Content="{Binding}" ContentTemplate="{StaticResource PhasesNoTemplate}" Focusable="False"/>
+            </DockPanel>
+            <ContentControl x:Name="Dates" Focusable="False" Visibility="Collapsed"/>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Tag, ElementName=Root}" Value="True">
+                <Setter TargetName="View" Property="ContentTemplate" Value="{StaticResource PhasesRowTemplate}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tag, ElementName=Root}" Value="False">
+                <Setter TargetName="View" Property="ContentTemplate" Value="{StaticResource PhasesListTemplate}"/>
+            </DataTrigger>
+            <Trigger SourceName="Root" Property="IsMouseOver" Value="True">
+                <Setter TargetName="Adds" Property="Opacity" Value="0.85"/>
+                <Setter TargetName="Next" Property="Opacity" Value="0.85"/>
+                <Setter TargetName="Restart" Property="Opacity" Value="0.85"/>
+            </Trigger>
+            <Trigger SourceName="Root" Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="Adds" Property="Opacity" Value="0.85"/>
+                <Setter TargetName="Next" Property="Opacity" Value="0.85"/>
+                <Setter TargetName="Restart" Property="Opacity" Value="0.85"/>
+            </Trigger>
+            <DataTrigger Binding="{Binding IsReady}" Value="True">
+                <Setter TargetName="Next" Property="Opacity" Value="1"/>
+                <Setter TargetName="Next" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                <Setter TargetName="Next" Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsFinished}" Value="True">
+                <Setter TargetName="AllDone" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsChoosingDates}" Value="True">
+                <Setter TargetName="Phases" Property="Visibility" Value="Hidden"/>
+                <Setter TargetName="Dates" Property="Content" Value="{Binding}"/>
+                <Setter TargetName="Dates" Property="ContentTemplate" Value="{StaticResource PhaseDatesTemplate}"/>
+                <Setter TargetName="Dates" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

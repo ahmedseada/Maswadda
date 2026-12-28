@@ -125,7 +125,7 @@ public sealed class EventElementViewModel(ElementDefinition definition, CanvasIt
     {
         return
         [
-            Group("On This Pad", EventKind.CardAdded, EventKind.CardChanged, EventKind.CardDeleted, EventKind.TaskTicked, EventKind.ListDone),
+            Group("On This Pad", EventKind.CardAdded, EventKind.CardChanged, EventKind.CardDeleted, EventKind.TaskTicked, EventKind.ListDone, EventKind.PhaseStarted, EventKind.PhaseFinished),
             Group("At a Time", EventKind.AtTime, EventKind.Every, EventKind.TimerEnds, EventKind.ReminderDue),
             Group("From an Agent", EventKind.AgentFinished),
             Group("In a Folder", EventKind.FileNew, EventKind.FileChanged),

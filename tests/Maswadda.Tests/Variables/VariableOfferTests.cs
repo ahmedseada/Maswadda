@@ -340,6 +340,7 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
     [InlineData(CanvasItemType.TreeView)]
     [InlineData(CanvasItemType.Assumptions)]
     [InlineData(CanvasItemType.Steps)]
+    [InlineData(CanvasItemType.Phases)]
     [InlineData(CanvasItemType.Table)]
     [InlineData(CanvasItemType.Contact)]
     [InlineData(CanvasItemType.Reminder)]

@@ -56,6 +56,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
     {
         CanvasItemType.Assumptions => AssumptionsElementCore.Load(item.TextContent).ToPlainText(),
         CanvasItemType.Steps => StepsElementCore.Load(item.TextContent).ToPlainText(),
+        CanvasItemType.Phases => PhasesElementCore.Load(item.TextContent).ToPlainText(),
         _ => null
     };
 
@@ -91,6 +92,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
                 return ExplainErrorElementCore.Load(content).ToPlainText();
             case CanvasItemType.Assumptions:
             case CanvasItemType.Steps:
+            case CanvasItemType.Phases:
                 return RowsText(item)!;
             case CanvasItemType.Event:
                 return EventElementCore.Load(content).ToPlainText();

@@ -45,6 +45,36 @@ public sealed class EventSourceTests
     }
 
     [Fact]
+    public async Task APhase_StartsAndFinishes_WhenTheUserGoesOn_AndNotByUndoOrAnythingElse()
+    {
+        await using AutomationFixture f = await AutomationFixture.CreateAsync();
+        Dictionary<EventKind, CanvasItem> events = [];
+        foreach (EventKind kind in new[] { EventKind.PhaseStarted, EventKind.PhaseFinished, EventKind.TaskTicked })
+        {
+            events[kind] = await f.AddEventAsync(kind);
+            await f.Engine.SwitchOnAsync(events[kind]);
+        }
+
+        CanvasItem card = await f.AddAsync(CanvasItemType.Phases, "App", Phases("""{"text":"Draw"}""", 0));
+        await f.ChangeAsync(card, c => c.UpdateText(Phases("""{"text":"Draw","done":true}""", 0), f.Clock.UtcNow)); // all tasks done is not finished
+        await f.ChangeAsync(card, c => c.UpdateText(Phases("""{"text":"Draw","done":true}""", 1), f.Clock.UtcNow));
+        await f.UntilAsync(events[EventKind.PhaseStarted], 1);
+        await f.History.UndoAsync();
+        await f.History.RedoAsync();
+        await f.ChangeAsync(card, c => c.UpdateText(Phases("""{"text":"Draw","done":true}""", 0), f.Clock.UtcNow)); // going back
+        await f.ChangeAsync(card, c => c.UpdateText(Phases("""{"text":"Draw","done":true}""", 3), f.Clock.UtcNow));
+        await f.UntilAsync(events[EventKind.PhaseFinished], 2);
+        await f.QuietAsync();
+        Assert.Equal(["“Build” started"], Texts(EventKind.PhaseStarted));
+        Assert.Equal(["3 phases finished", "“Plan” finished"], Texts(EventKind.PhaseFinished).Order(StringComparer.Ordinal));
+        Assert.Equal(["“Draw” ticked"], Texts(EventKind.TaskTicked));
+
+        IEnumerable<string> Texts(EventKind kind) => f.Happened(events[kind]).Select(h => h.Text);
+        static string Phases(string task, int current) =>
+            $$"""{"phases":[{"id":"a","text":"Plan","tasks":[{{task}}]},{"id":"b","text":"Build"},{"id":"c","text":"Launch"}],"current":{{current}},"view":"Auto"}""";
+    }
+
+    [Fact]
     public async Task ManyCardsInOneStep_AreOneEvent_AndUndoAndGuestsAreNone()
     {
         await using AutomationFixture f = await AutomationFixture.CreateAsync();

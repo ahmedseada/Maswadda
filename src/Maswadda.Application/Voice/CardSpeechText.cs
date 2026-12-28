@@ -25,7 +25,7 @@ public static partial class CardSpeechText
     private static readonly HashSet<string> GenericTitles = new(StringComparer.OrdinalIgnoreCase)
     {
         "Untitled", "Text Note", "Note", "New Note", "Text", "Bullet List", "List", "Task List", "Checklist", "Tree View",
-        "Code", "Code Snippet", "Table", "Frame", "Section", "Callout", "Markdown", "Image", "Link", "Assumptions", "Steps", "Process", "Stepper"
+        "Code", "Code Snippet", "Table", "Frame", "Section", "Callout", "Markdown", "Image", "Link", "Assumptions", "Steps", "Process", "Stepper", "Phases"
     };
 
     /// <summary>The speech for <paramref name="card"/>, or null when there is nothing to say (Secret, empty card).</summary>
@@ -60,6 +60,7 @@ public static partial class CardSpeechText
             CanvasItemType.TreeView => DescribeOutline(title, CardStructure.OutlineNodes(card.Text), ar),
             CanvasItemType.Assumptions => DescribeAssumptions(title, AssumptionsElementCore.Load(card.Text), ar),
             CanvasItemType.Steps => DescribeSteps(title, StepsElementCore.Load(card.Text), ar),
+            CanvasItemType.Phases => DescribePhases(title, PhasesElementCore.Load(card.Text), ar),
             CanvasItemType.Table => DescribeTable(title, CardStructure.Table(card.Text), ar),
             CanvasItemType.Link or CanvasItemType.EmbedBrowser => DescribeLink(card, ar),
             CanvasItemType.Image => Join(Label(ar ? "صورة" : "Image", card.Title), plain),
@@ -213,6 +214,7 @@ public static partial class CardSpeechText
     {
         CanvasItemType.Assumptions => string.Join('\n', AssumptionsElementCore.Load(card.Text).Filled.Select(r => Sentence(r.Text, r.Note))),
         CanvasItemType.Steps => string.Join('\n', StepsElementCore.Load(card.Text).Filled.Select(r => Sentence(r.Text, r.Note))),
+        CanvasItemType.Phases => string.Join('\n', PhasesElementCore.Load(card.Text).Filled.SelectMany(p => p.SavedTasks.Select(t => t.Text).Prepend(p.Text))),
         _ => null
     };
 
@@ -235,6 +237,25 @@ public static partial class CardSpeechText
             : core.Current is not { } now ? (ar ? "كلها منجزة." : "All done.")
             : (ar ? "الآن: " : "Now: ") + Sentence(now.Text, null);
         return Join(title, count, place, ReadRows([.. steps.Select(s => Sentence(s.Text, s.Note))], ar));
+    }
+
+    private static string DescribePhases(string title, PhasesElementCore core, bool ar)
+    {
+        IReadOnlyList<Phase> phases = core.Filled;
+        if (phases.Count == 0)
+        {
+            return title;
+        }
+
+        string names = ReadRows([.. phases.Select(p => p.Text)], ar);
+        if (core.Current is not { } now)
+        {
+            return Join(title, ar ? "كل المراحل منجزة." : "All phases are done.", names);
+        }
+
+        int at = phases.Count(core.IsDone) + 1;
+        string place = ar ? $"المرحلة {at} من {phases.Count}، {now.Text}." : $"Phase {at} of {phases.Count}, {now.Text}.";
+        return Join(title, place, DescribeTasks(string.Empty, [.. now.SavedTasks.Select(t => new TaskRow(t.Text, t.Done))], ar), (ar ? "كل المراحل: " : "All phases: ") + names);
     }
 
     private static string Sentence(string text, string? note) => note is null ? text : $"{text}: {note}";
