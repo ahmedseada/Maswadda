@@ -139,6 +139,12 @@ public sealed class SqliteSchemaMigrator
                 columns: [("is_quick_word", "INTEGER NOT NULL DEFAULT 0")],
                 ct);
         }
+
+        if (!appliedVersions.Contains(EnvironmentCardLists.MigrationVersion))
+        {
+            await EnvironmentCardLists.ApplyAsync(connection, ct);
+            _logger.LogInformation("Applied SQLite schema migration v{Version} at {DatabasePath}", EnvironmentCardLists.MigrationVersion, _options.DatabasePath);
+        }
     }
 
     /// <summary>

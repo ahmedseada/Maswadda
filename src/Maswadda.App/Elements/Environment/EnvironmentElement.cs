@@ -251,7 +251,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
             List<ActionDescriptor> choices =
             [
                 new("environment.all", "All services", CoreCommand(c => c.SetEnvironment(null), "Environment")) { IsChecked = current is null && !IsOwnList, Group = ActionGroups.Open, ToolTip = "The same on every card that shows it" },
-                .. Data.Environments.Select(e => new ActionDescriptor($"environment.{e.Id}", e.Name, new RelayCommand(() => Show(e.Id), onError: OnError)) { IsChecked = e.Id == current?.Id, Group = ActionGroups.Open }),
+                .. Data.Environments.Select(e => new ActionDescriptor($"environment.{e.Id}", e.Name, new RelayCommand(() => Show(e.Id), onError: OnError)) { IsChecked = e.Id == current?.Id, Group = ActionGroups.Open, ToolTip = e.Id == current?.Id && IsOwnList ? "The list of this card" : "One list on every card that shows it: a change here shows there too" }),
                 new("environment.new", "New Environment…", new AsyncRelayCommand(NewEnvironmentAsync, onError: OnError)) { Group = ActionGroups.Edit, IconKey = "IconPlus" }
             ];
             if (current is not null || (IsOwnList && Data.Apps.Count > 0))
