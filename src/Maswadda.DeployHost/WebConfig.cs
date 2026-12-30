@@ -75,7 +75,7 @@ internal static partial class WebConfig
         // And of several apps in one pool only one could run there.
         module.SetAttributeValue("hostingModel", OutOfProcess);
         module.SetAttributeValue("stdoutLogEnabled", "true");
-        
+
         // The name of the version is in the name of the file: a file of this name shows that IIS started this version and no other.
         module.SetAttributeValue("stdoutLogFile", Path.Combine(logs, "stdout-" + Path.GetFileName(folder)));
         ForgetRewriteRules(server, hasRewrite && isBelow);
