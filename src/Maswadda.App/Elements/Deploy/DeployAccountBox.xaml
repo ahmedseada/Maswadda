@@ -1,0 +1,16 @@
+<UserControl x:Class="Maswadda.App.Elements.DeployAccountBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <StackPanel>
+        <TextBlock Text="Runs as" Margin="0,0,0,4"/>
+        <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" AutomationProperties.Name="Runs as"/>
+        <StackPanel Visibility="{Binding NeedsName, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Account" Margin="0,10,0,4"/>
+            <TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" MaxLength="256" FlowDirection="LeftToRight" ToolTip="DOMAIN\name, or DOMAIN\name$ for a managed one without a password" AutomationProperties.Name="Name of the account"/>
+            <TextBlock Text="Password" Margin="0,10,0,4"/>
+            <PasswordBox x:Name="Secret" MaxLength="256" Padding="6,4" Background="{DynamicResource SurfaceSubtleBrush}" Foreground="{DynamicResource TextPrimaryBrush}" CaretBrush="{DynamicResource TextPrimaryBrush}"
+                         BorderBrush="{DynamicResource BorderSubtleBrush}" ToolTip="It goes to IIS and is never kept in the card" AutomationProperties.Name="Password"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

@@ -450,6 +450,7 @@ public static partial class CardFills
         [CanvasItemType.Chat] = "it is a conversation with a model itself",
         [CanvasItemType.ExplainError] = "its text is an error that was pasted, and its answer is a model's already",
         [CanvasItemType.Environment] = "it only shows which environment is chosen",
+        [CanvasItemType.Deploy] = "it holds published files, and only the user puts something on a server",
         [CanvasItemType.Panel] = "it holds other cards, and each of them is filled by itself"
     }.ToFrozenDictionary();
 

@@ -1,0 +1,516 @@
+using System.Windows;
+using Maswadda.App.AppWindows;
+using Maswadda.App.ViewModels;
+using Maswadda.Application.Deploy;
+using Maswadda.Application.Elements;
+
+namespace Maswadda.App.Elements;
+
+/// <summary>Where a project goes.</summary>
+/// <param name="Account">Whom its pool runs as, with the password of the moment; null leaves the pool as it is or as IIS makes one.</param>
+public sealed record DeployPlace(DeployTarget Target, IisAccount? Account);
+
+/// <summary>What the small IIS window was filled in with.</summary>
+public sealed record DeployForm(string Name, string Pool, IReadOnlyList<IisBinding> Bindings, IisAccount? Account);
+
+/// <summary>The windows of the Deploy card. Tests put their own answers in place of them.</summary>
+public interface IDeployWindows
+{
+    /// <summary>Null when the user cancels.</summary>
+    Task<DeployPlace?> AskPlaceAsync(DeployPlaceViewModel question);
+
+    /// <summary>Null when the user cancels.</summary>
+    Task<DeployForm?> AskFormAsync(DeployFormViewModel question);
+}
+
+public sealed class DeployWindows : IDeployWindows
+{
+    public Task<DeployPlace?> AskPlaceAsync(DeployPlaceViewModel question) => AskAsync(new DeployPlaceWindow(question), () => question.Result);
+
+    public Task<DeployForm?> AskFormAsync(DeployFormViewModel question) => AskAsync(new DeployFormWindow(question), () => question.Result);
+
+    private static Task<T?> AskAsync<T>(Window window, Func<T?> result)
+        where T : class
+    {
+        var closed = new TaskCompletionSource<T?>();
+        if (AppWindowsHost.Front() is { IsVisible: true } owner)
+        {
+            window.Owner = owner;
+        }
+
+        window.Closed += (_, _) => closed.TrySetResult(result());
+        window.Show();
+        window.Activate();
+        return closed.Task;
+    }
+}
+
+/// <summary>One kind of account a pool can run as.</summary>
+public sealed record DeployIdentityChoice(IisIdentity Identity, string Label)
+{
+    public static IReadOnlyList<DeployIdentityChoice> All { get; } =
+    [
+        new(IisIdentity.ApplicationPool, "The pool's own account"),
+        new(IisIdentity.ServiceAccount, "A service account"),
+        new(IisIdentity.NetworkService, "Network Service"),
+        new(IisIdentity.LocalService, "Local Service"),
+        new(IisIdentity.LocalSystem, "Local System (may do everything)")
+    ];
+
+    public static string LabelOf(IisIdentity identity) => All.First(c => c.Identity == identity).Label;
+
+    public override string ToString() => Label;
+}
+
+/// <summary>The account in both windows. A password is never in it: the window reads its box once, and empties it.</summary>
+public sealed class DeployAccountViewModel : ObservableObject
+{
+    private DeployIdentityChoice _choice;
+    private string _userName;
+
+    public DeployAccountViewModel(IisIdentity identity = IisIdentity.ApplicationPool, string userName = "")
+    {
+        _choice = Choices.First(c => c.Identity == identity);
+        _userName = userName;
+    }
+
+    public IReadOnlyList<DeployIdentityChoice> Choices => DeployIdentityChoice.All;
+
+    public DeployIdentityChoice Choice
+    {
+        get => _choice;
+        set
+        {
+            if (value is not null && SetProperty(ref _choice, value))
+            {
+                OnPropertyChanged(nameof(NeedsName));
+            }
+        }
+    }
+
+    public bool NeedsName => Choice.Identity == IisIdentity.ServiceAccount;
+
+    public string UserName
+    {
+        get => _userName;
+        set => SetProperty(ref _userName, value ?? string.Empty);
+    }
+
+    /// <summary>Why the account can't be used so; null when it can.</summary>
+    internal string? Problem(bool hasPassword) =>
+        !NeedsName ? null
+        : UserName.Trim().Length == 0 ? "Type the name of the service account, for example CORP\\svc-shop."
+        : !hasPassword && !UserName.Trim().EndsWith('$') ? "Type the password of the service account. The card never keeps it."
+        : null;
+
+    internal IisAccount With(string password) =>
+        NeedsName ? new IisAccount(IisIdentity.ServiceAccount, UserName.Trim(), UserName.Trim().EndsWith('$') ? string.Empty : password) : new IisAccount(Choice.Identity);
+}
+
+public enum DeployPlaceKind
+{
+    OwnSite,
+    DefaultSite,
+    OtherSite
+}
+
+/// <summary>Before the first deploy on a computer: where a project goes, in which pool, and as whom.</summary>
+public sealed class DeployPlaceViewModel : ObservableObject
+{
+    private readonly IisPicture _picture;
+    private readonly DeployTarget? _now;
+    private readonly bool _isThere;
+    private DeployPlaceKind _kind;
+    private string _siteName;
+    private string _port;
+    private string _hostName;
+    private string _path;
+    private string? _otherSite;
+    private string _pool;
+    private string? _problem;
+
+    /// <param name="now">Where it is, or where the card remembers it was on another computer.</param>
+    /// <param name="account">What the card remembers of that pool.</param>
+    /// <param name="isThere">It is deployed at <paramref name="now"/> on this computer.</param>
+    public DeployPlaceViewModel(string project, IisPicture picture, DeployTarget? now, DeployPoolAccount? account, bool isThere)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        (Project, _picture, _now, _isThere) = (project, picture, now, isThere);
+        OtherSites = [.. picture.Sites.Where(s => !DeployPlaces.Same(s.Name, DeployPlaces.DefaultSite)).Select(s => s.Name)];
+        HasDefaultSite = picture.Sites.Any(s => DeployPlaces.Same(s.Name, DeployPlaces.DefaultSite));
+        string own = DeployPlaces.NameFrom(project);
+        Pools = [now?.Pool ?? own, .. picture.Pools.Select(p => p.Name).Where(n => !DeployPlaces.Same(n, now?.Pool ?? own))];
+        _pool = Pools[0];
+        _siteName = own;
+        _port = $"{DeployPlaces.FreePort(picture)}";
+        _hostName = string.Empty;
+        _path = DeployPlaces.PathFrom(project);
+        _otherSite = OtherSites.FirstOrDefault();
+        if (now is not null)
+        {
+            if (now.Path == "/")
+            {
+                (_siteName, _port, _hostName) = (now.Site, now.Port > 0 ? $"{now.Port}" : _port, now.HostName);
+            }
+            else if (DeployPlaces.Same(now.Site, DeployPlaces.DefaultSite))
+            {
+                (_kind, _path) = (DeployPlaceKind.DefaultSite, now.Path);
+            }
+            else if (OtherSites.FirstOrDefault(s => DeployPlaces.Same(s, now.Site)) is { } site)
+            {
+                (_kind, _path, _otherSite) = (DeployPlaceKind.OtherSite, now.Path, site);
+            }
+            else
+            {
+                (_kind, _path) = (HasDefaultSite ? DeployPlaceKind.DefaultSite : DeployPlaceKind.OwnSite, now.Path); // its website is not on this computer
+            }
+        }
+
+        Account = new DeployAccountViewModel(account?.Identity ?? IisIdentity.ApplicationPool, account?.UserName ?? string.Empty);
+        Account.PropertyChanged += (_, _) => Problem = null;
+    }
+
+    public string Project { get; }
+
+    public string Title => _isThere ? $"Move {Project}" : $"Deploy {Project}";
+
+    public string OkText => _isThere ? "Move" : "Deploy";
+
+    /// <summary>What a move does to the place it leaves.</summary>
+    public string MoveText => _isThere ? "The old place in IIS is removed first, with the older versions there. The card keeps its own files." : string.Empty;
+
+    public IReadOnlyList<string> OtherSites { get; }
+
+    public bool HasDefaultSite { get; }
+
+    public bool HasOtherSites => OtherSites.Count > 0;
+
+    public bool IsOwnSite
+    {
+        get => _kind == DeployPlaceKind.OwnSite;
+        set => Take(value, DeployPlaceKind.OwnSite);
+    }
+
+    public bool IsDefaultSite
+    {
+        get => _kind == DeployPlaceKind.DefaultSite;
+        set => Take(value, DeployPlaceKind.DefaultSite);
+    }
+
+    public bool IsOtherSite
+    {
+        get => _kind == DeployPlaceKind.OtherSite;
+        set => Take(value, DeployPlaceKind.OtherSite);
+    }
+
+    public bool HasPath => !IsOwnSite;
+
+    public string SiteName
+    {
+        get => _siteName;
+        set => Set(ref _siteName, value);
+    }
+
+    public string Port
+    {
+        get => _port;
+        set => Set(ref _port, value);
+    }
+
+    public string HostName
+    {
+        get => _hostName;
+        set => Set(ref _hostName, value);
+    }
+
+    /// <summary>"/shop", or "/shop/api" for a project in the group shop.</summary>
+    public string Path
+    {
+        get => _path;
+        set => Set(ref _path, value);
+    }
+
+    public string? OtherSite
+    {
+        get => _otherSite;
+        set => Set(ref _otherSite!, value!);
+    }
+
+    /// <summary>The project's own one first; a pool that is there already can be shared.</summary>
+    public IReadOnlyList<string> Pools { get; }
+
+    /// <summary>One of <see cref="Pools"/>, or a new name.</summary>
+    public string Pool
+    {
+        get => _pool;
+        set
+        {
+            Set(ref _pool, value);
+            OnPropertyChanged(nameof(IsNewPool));
+            OnPropertyChanged(nameof(PoolText));
+        }
+    }
+
+    public bool IsNewPool => PoolNow is null;
+
+    /// <summary>What is known of a pool that is there: its account is changed in the IIS view, because others can use it too.</summary>
+    public string PoolText => PoolNow is not { } pool ? string.Empty
+        : $"Runs as {DeployFormViewModel.AccountText(pool).ToLowerInvariantFirst()}{(pool.Uses.Count > 0 ? $", shared with {string.Join(", ", pool.Uses.Take(3))}{(pool.Uses.Count > 3 ? "…" : string.Empty)}" : string.Empty)}. Change its account in the IIS view.";
+
+    public DeployAccountViewModel Account { get; }
+
+    /// <summary>What a browser on this computer opens then.</summary>
+    public string Address => IsOwnSite
+        ? DeployPlaces.PortFrom(Port) is { } port && DeployPlaces.IsHostName(HostName) ? DeployPlaces.AddressOf([new IisBinding("http", "*", port, HostName.Trim())], "/") : string.Empty
+        : SiteNow is { } site ? DeployPlaces.AddressOf(site.Bindings, DeployPlaces.CleanPath(Path)) : string.Empty;
+
+    public string? Problem
+    {
+        get => _problem;
+        private set => SetProperty(ref _problem, value);
+    }
+
+    public DeployPlace? Result { get; private set; }
+
+    private string SiteText => IsOwnSite ? SiteName.Trim() : IsDefaultSite ? DeployPlaces.DefaultSite : OtherSite ?? string.Empty;
+
+    private IisSite? SiteNow => _picture.Sites.FirstOrDefault(s => DeployPlaces.Same(s.Name, SiteText));
+
+    private IisPool? PoolNow => _picture.Pools.FirstOrDefault(p => DeployPlaces.Same(p.Name, Pool.Trim()));
+
+    /// <summary>Takes the choices when they can be used. False says why in <see cref="Problem"/>.</summary>
+    public bool Accept(string password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        Problem = FindProblem() ?? DeployPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0) : null);
+        if (Problem is not null)
+        {
+            return false;
+        }
+
+        IisBinding? first = SiteNow?.Bindings.Count > 0 ? SiteNow.Bindings[0] : null;
+        DeployTarget target = IsOwnSite
+            ? new DeployTarget(SiteText, "/", DeployPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
+            : new DeployTarget(SiteText, DeployPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
+        Result = new DeployPlace(target, IsNewPool ? Account.With(password) : null);
+        return true;
+    }
+
+    private string? FindProblem()
+    {
+        if (IsOwnSite)
+        {
+            // Its own website from before can be there already: then it goes on in it.
+            string? except = _isThere && _now is { Path: "/" } ? _now.Site : null;
+            return DeployPlaces.ProblemOfName(SiteName, "The website")
+                ?? (DeployPlaces.PortFrom(Port) is not { } port ? "A port is a number from 1 to 65535."
+                : !DeployPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
+                : SiteNow is { } same && !DeployPlaces.Same(same.Name, except) ? $"There is a website “{same.Name}” already. Choose another name, or a path under it."
+                : DeployPlaces.SiteAt(_picture, port, HostName, except) is { } other ? $"“{other.Name}” already answers there. Choose another port or host name."
+                : null);
+        }
+
+        if (SiteNow is not { } site)
+        {
+            return "Choose a website.";
+        }
+
+        string path = DeployPlaces.CleanPath(Path);
+        bool isWhereItIs = _isThere && _now is not null && DeployPlaces.Same(_now.Site, site.Name) && DeployPlaces.Same(_now.Path, path);
+        return DeployPlaces.ProblemOfPath(path)
+            ?? (!isWhereItIs && site.Applications.Any(a => DeployPlaces.Same(a.Path, path)) ? $"There is something at {path} already. Choose another path." : null);
+    }
+
+    private void Take(bool isChosen, DeployPlaceKind kind)
+    {
+        if (isChosen && _kind != kind)
+        {
+            _kind = kind;
+            Problem = null;
+            OnPropertyChanged(string.Empty);
+        }
+    }
+
+    private void Set(ref string field, string? value)
+    {
+        if (field != value)
+        {
+            field = value ?? string.Empty;
+            Problem = null;
+            OnPropertyChanged(string.Empty);
+        }
+    }
+}
+
+public enum DeployFormKind
+{
+    Site,
+    Pool,
+    Account,
+    Bindings
+}
+
+/// <summary>The one small window of the IIS view; which of its fields show depends on <see cref="Kind"/>.</summary>
+public sealed class DeployFormViewModel : ObservableObject
+{
+    private readonly IisPicture _picture;
+    private readonly IisSite? _site;
+    private string _name;
+    private string _port;
+    private string _hostName = string.Empty;
+    private string _pool;
+    private string _bindings;
+    private string? _problem;
+
+    public DeployFormViewModel(DeployFormKind kind, IisPicture picture, IisSite? site = null, IisPool? pool = null)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        (Kind, _picture, _site) = (kind, picture, site);
+        _name = site?.Name ?? pool?.Name ?? string.Empty;
+        _port = $"{DeployPlaces.FreePort(picture)}";
+        Pools = [.. picture.Pools.Select(p => p.Name)];
+        _pool = string.Empty;
+        _bindings = DeployPlaces.BindingsText(site?.Bindings ?? []);
+        Account = new DeployAccountViewModel(pool?.Identity ?? IisIdentity.ApplicationPool, pool?.UserName ?? string.Empty);
+        Account.PropertyChanged += (_, _) => Problem = null;
+    }
+
+    public DeployFormKind Kind { get; }
+
+    public string Title => Kind switch
+    {
+        DeployFormKind.Site => "New website",
+        DeployFormKind.Pool => "New application pool",
+        DeployFormKind.Account => $"Account of {Name}",
+        _ => $"Addresses of {Name}"
+    };
+
+    public string OkText => Kind is DeployFormKind.Site or DeployFormKind.Pool ? "Create" : "Change";
+
+    public bool HasName => Kind is DeployFormKind.Site or DeployFormKind.Pool;
+
+    public bool HasAddress => Kind == DeployFormKind.Site;
+
+    public bool HasAccount => Kind is DeployFormKind.Pool or DeployFormKind.Account;
+
+    public bool HasBindings => Kind == DeployFormKind.Bindings;
+
+    public string Name
+    {
+        get => _name;
+        set => Set(ref _name, value);
+    }
+
+    public string Port
+    {
+        get => _port;
+        set => Set(ref _port, value);
+    }
+
+    public string HostName
+    {
+        get => _hostName;
+        set => Set(ref _hostName, value);
+    }
+
+    public IReadOnlyList<string> Pools { get; }
+
+    /// <summary>Empty for a new one with the website's name.</summary>
+    public string Pool
+    {
+        get => _pool;
+        set => Set(ref _pool, value);
+    }
+
+    /// <summary>One per line: a port, or a name and a port.</summary>
+    public string Bindings
+    {
+        get => _bindings;
+        set => Set(ref _bindings, value);
+    }
+
+    public string BindingsHint
+    {
+        get
+        {
+            int others = _site?.Bindings.Count(b => b.Protocol != "http") ?? 0;
+            return "One per line: a port such as 8080, or a name and a port such as shop.example.com:80." + (others == 0 ? string.Empty : $" {others} with a certificate or another protocol stay as they are.");
+        }
+    }
+
+    public DeployAccountViewModel Account { get; }
+
+    public string? Problem
+    {
+        get => _problem;
+        private set => SetProperty(ref _problem, value);
+    }
+
+    public DeployForm? Result { get; private set; }
+
+    /// <summary>"The pool's own account", or the name of a service account.</summary>
+    public static string AccountText(IisPool pool)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        return pool.Identity == IisIdentity.ServiceAccount ? pool.UserName : DeployIdentityChoice.LabelOf(pool.Identity);
+    }
+
+    public bool Accept(string password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        IReadOnlyList<IisBinding> bindings = [];
+        string name = Name.Trim();
+        string pool = Pool.Trim().Length == 0 ? DeployPlaces.NameFrom(name) : Pool.Trim();
+        string? problem = null;
+        switch (Kind)
+        {
+            case DeployFormKind.Site:
+                int port = DeployPlaces.PortFrom(Port) ?? 0;
+                bindings = [new IisBinding("http", "*", port, HostName.Trim())];
+                problem = DeployPlaces.ProblemOfName(name, "The website")
+                    ?? (_picture.Sites.Any(s => DeployPlaces.Same(s.Name, name)) ? $"There is a website “{name}” already."
+                    : port == 0 ? "A port is a number from 1 to 65535."
+                    : !DeployPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
+                    : DeployPlaces.SiteAt(_picture, port, HostName) is { } other ? $"“{other.Name}” already answers there. Choose another port or host name."
+                    : DeployPlaces.ProblemOfName(pool, "The application pool"));
+                break;
+            case DeployFormKind.Pool:
+                problem = DeployPlaces.ProblemOfName(name, "The application pool")
+                    ?? (_picture.Pools.Any(p => DeployPlaces.Same(p.Name, name)) ? $"There is an application pool “{name}” already." : Account.Problem(password.Length > 0));
+                break;
+            case DeployFormKind.Account:
+                problem = Account.Problem(password.Length > 0);
+                break;
+            default:
+                bindings = DeployPlaces.BindingsFrom(Bindings, _site?.Bindings ?? [], out problem) ?? [];
+                problem ??= bindings.Where(b => b.Protocol == "http").Select(b => (Binding: b, Other: DeployPlaces.SiteAt(_picture, b.Port, b.HostName, name))).FirstOrDefault(b => b.Other is not null) is { Other: { } taken } at
+                    ? $"“{taken.Name}” already answers at {(at.Binding.HostName.Length > 0 ? at.Binding.HostName : "port")} {at.Binding.Port}." : null;
+                break;
+        }
+
+        Problem = problem;
+        if (problem is not null)
+        {
+            return false;
+        }
+
+        Result = new DeployForm(name, pool, bindings, HasAccount ? Account.With(password) : null);
+        return true;
+    }
+
+    private void Set(ref string field, string? value)
+    {
+        if (field != value)
+        {
+            field = value ?? string.Empty;
+            Problem = null;
+            OnPropertyChanged(string.Empty);
+        }
+    }
+}
+
+internal static class DeployTexts
+{
+    /// <summary>A label inside a sentence; a name such as CORP\svc keeps its letters.</summary>
+    public static string ToLowerInvariantFirst(this string text) => text.StartsWith("The ", StringComparison.Ordinal) ? $"t{text[1..]}" : text;
+}

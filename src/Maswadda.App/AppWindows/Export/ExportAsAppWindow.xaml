@@ -94,6 +94,8 @@
                         <ItemsControl ItemsSource="{Binding WithLess}" ItemTemplate="{StaticResource CardLine}" Focusable="False"/>
                     </StackPanel>
                     <TextBlock Text="{Binding FilesText}" Style="{StaticResource OptionalHint}"/>
+                    <TextBlock Text="{Binding DeployedText}" Style="{StaticResource OptionalHint}" Foreground="{DynamicResource WarningBrush}"/>
+                    <TextBlock Text="{Binding AdministratorText}" Style="{StaticResource OptionalHint}"/>
                     <TextBlock Text="{Binding GapsText}" Style="{StaticResource OptionalHint}"/>
                     <TextBlock Text="{Binding SecretsText}" Style="{StaticResource OptionalHint}"/>
                     <TextBlock Text="AI features need their models on that PC." Style="{StaticResource OptionalHint}"/>

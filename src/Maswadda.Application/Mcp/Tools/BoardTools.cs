@@ -87,7 +87,7 @@ public sealed record CardView(
 
     public static CardView From(CanvasItem item, int? previewLength = null)
     {
-        string? text = item.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Command or CanvasItemType.McpTool or CanvasItemType.Event or CanvasItemType.Hook or CanvasItemType.AgenticCode or CanvasItemType.Terminal or CanvasItemType.RequestChain or CanvasItemType.ExplainError or CanvasItemType.TestServer or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.TodoFinder or CanvasItemType.LoadTest ? null : CardGraph.DefaultCardPlainTextProvider.Readable(item);
+        string? text = item.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Command or CanvasItemType.McpTool or CanvasItemType.Event or CanvasItemType.Hook or CanvasItemType.AgenticCode or CanvasItemType.Terminal or CanvasItemType.RequestChain or CanvasItemType.ExplainError or CanvasItemType.TestServer or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.TodoFinder or CanvasItemType.LoadTest or CanvasItemType.Deploy ? null : CardGraph.DefaultCardPlainTextProvider.Readable(item);
         if (text is not null && previewLength is { } max && text.Length > max)
         {
             text = text[..max] + "…";
@@ -438,7 +438,7 @@ public sealed class BoardExportTool(
         Dictionary<Guid, CanvasItem> byId = snapshot.Items.ToDictionary(i => i.Id);
         List<BoardRasterCard> cards = [.. snapshot.Items.OrderBy(i => i.ItemType != CanvasItemType.Panel).Select(i => new BoardRasterCard(
             i.Title,
-            i.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Command or CanvasItemType.McpTool or CanvasItemType.Event or CanvasItemType.Hook or CanvasItemType.AgenticCode or CanvasItemType.Terminal or CanvasItemType.RequestChain or CanvasItemType.ExplainError or CanvasItemType.TestServer or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.TodoFinder or CanvasItemType.LoadTest ? string.Empty : CardGraph.DefaultCardPlainTextProvider.Readable(i) ?? string.Empty,
+            i.ItemType is CanvasItemType.Secret or CanvasItemType.Mail or CanvasItemType.Database or CanvasItemType.Environment or CanvasItemType.Chat or CanvasItemType.ClipboardShelf or CanvasItemType.Command or CanvasItemType.McpTool or CanvasItemType.Event or CanvasItemType.Hook or CanvasItemType.AgenticCode or CanvasItemType.Terminal or CanvasItemType.RequestChain or CanvasItemType.ExplainError or CanvasItemType.TestServer or CanvasItemType.Ssh or CanvasItemType.TeamsChat or CanvasItemType.TodoFinder or CanvasItemType.LoadTest or CanvasItemType.Deploy ? string.Empty : CardGraph.DefaultCardPlainTextProvider.Readable(i) ?? string.Empty,
             i.Bounds.X - minX,
             i.Bounds.Y - minY,
             i.Bounds.Width,

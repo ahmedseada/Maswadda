@@ -57,6 +57,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
         CanvasItemType.Assumptions => AssumptionsElementCore.Load(item.TextContent).ToPlainText(),
         CanvasItemType.Steps => StepsElementCore.Load(item.TextContent).ToPlainText(),
         CanvasItemType.Phases => PhasesElementCore.Load(item.TextContent).ToPlainText(),
+        CanvasItemType.Deploy => DeployElementCore.Load(item.TextContent).ToPlainText(), // the names, without folders and accounts
         CanvasItemType.Panel => string.Empty, // how it arranges is nothing to read
         _ => null
     };
@@ -95,6 +96,7 @@ public sealed class DefaultCardPlainTextProvider : ICardPlainTextProvider
             case CanvasItemType.Assumptions:
             case CanvasItemType.Steps:
             case CanvasItemType.Phases:
+            case CanvasItemType.Deploy:
                 return RowsText(item)!;
             case CanvasItemType.Event:
                 return EventElementCore.Load(content).ToPlainText();

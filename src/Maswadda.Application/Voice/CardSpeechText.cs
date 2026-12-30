@@ -97,6 +97,7 @@ public static partial class CardSpeechText
             CanvasItemType.Ssh => Label(ar ? "خادم" : "Server", card.Title),
             CanvasItemType.TeamsChat => Label(ar ? "محادثة تيمز" : "Teams chat", card.Title),
             CanvasItemType.TodoFinder => Label(ar ? "باحث المهام" : "TODO finder", card.Title),
+            CanvasItemType.Deploy => Label(ar ? "نشر" : "Deploy", card.Title),
             CanvasItemType.LoadTest => Label(ar ? "اختبار الحمل" : "Load test", card.Title),
             CanvasItemType.Event => Label(ar ? "حدث" : "Event", card.Title),
             CanvasItemType.Hook => Label(ar ? "خطّاف" : "Hook", card.Title),

@@ -320,6 +320,10 @@ public sealed class CardGraphRewriter : ICardGraphRewriter
                 {
                     moved.UpdateText(EnvironmentElementCore.TextOfCopy(moved.TextContent), now);
                 }
+                else if (moved.ItemType == CanvasItemType.Deploy)
+                {
+                    moved.UpdateText(DeployElementCore.TextOfCopy(item.Id, moved.TextContent), now);
+                }
             }
 
             upserts.Add(moved);

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Maswadda.Application.Calendar;
+using Maswadda.Application.Deploy;
 using Maswadda.Application.Elements;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -20,6 +21,11 @@ public static partial class SharedCards
     public const int MaxCardBytes = 1024 * 1024;
     public const int MaxFileBytes = 20 * 1024 * 1024;
     public const string HiddenText = "Hidden by the owner";
+
+    /// <summary>The only placeholder with a text: the names of the projects and how each one is.</summary>
+    public const string DeployKind = "Deploy";
+
+    private const int MaxDeployText = 4000;
 
     private const int MaxTitle = 300;
     private const int MaxText = MaxCardBytes;
@@ -80,6 +86,7 @@ public static partial class SharedCards
         [CanvasItemType.LoadTest] = "Load test",
         [CanvasItemType.Event] = "Event",
         [CanvasItemType.Hook] = "Hook",
+        [CanvasItemType.Deploy] = DeployKind,
         [CanvasItemType.AgenticCode] = "Agentic code",
         [CanvasItemType.Calendar] = "Calendar",
         [CanvasItemType.Agenda] = "Agenda",
@@ -132,7 +139,7 @@ public static partial class SharedCards
             Kind = open ? item.ItemType.ToString() : SharedCard.Hidden,
             Of = open ? null : OnlyTitle.GetValueOrDefault(item.ItemType) ?? OnlyKind.GetValueOrDefault(item.ItemType) ?? "Card",
             Title = open || OnlyTitle.ContainsKey(item.ItemType) ? item.Title : null,
-            Text = open ? item.TextContent : null,
+            Text = open ? item.TextContent : item.ItemType == CanvasItemType.Deploy ? DeployText(item) : null,
             X = item.Bounds.X,
             Y = item.Bounds.Y,
             W = item.Bounds.Width,
@@ -177,7 +184,7 @@ public static partial class SharedCards
         }
 
         CanvasItemType? type = TypeOf(card);
-        string? text = type is { } known ? CleanText(known, card.Text, onPad) : null;
+        string? text = type is { } known ? CleanText(known, card.Text, onPad) : card.Of == DeployKind ? CleanDeployText(card.Text) : null;
         bool lost = type is not null && text is null && !string.IsNullOrWhiteSpace(card.Text);
         if (lost)
         {
@@ -223,6 +230,13 @@ public static partial class SharedCards
             File = type is { } withFile && HasFile(withFile) ? Clean(card.File) : null
         };
     }
+
+    /// <summary>"Shop: Running", one project per line. No folder, address, account, version or log is in it.</summary>
+    private static string? DeployText(CanvasItem item) =>
+        NullIfEmpty(string.Join('\n', DeployElementCore.Load(item.TextContent).Data.Projects.Select(p => DeployStates.Of(p.Id) is { } state ? $"{p.Name}: {DeployStates.WordFor(state)}" : p.Name)));
+
+    private static string? CleanDeployText(string? text) =>
+        NullIfEmpty(string.Join('\n', (text is { Length: > MaxDeployText } ? text[..MaxDeployText] : text ?? string.Empty).Split('\n').Select(l => OutsideText.Clean(l, 150)).Where(l => l.Length > 0)));
 
     public static SharedFile? Clean(SharedFile? file) =>
         file is { Tag: { Length: > 0 and <= 64 } tag } && tag.All(char.IsAsciiLetterOrDigit)
@@ -298,7 +312,7 @@ public static partial class SharedCards
             boardId,
             type ?? CanvasItemType.Text,
             (type is null ? (card.Title is null || card.Title == card.Of ? card.Of : $"{card.Of}: {card.Title}") : card.Title) ?? string.Empty,
-            type is null ? HiddenText : card.Text,
+            type is null ? card.Text ?? HiddenText : card.Text,
             storedFile is null ? StorageMode.Inline : StorageMode.VaultManaged,
             storedFile,
             card.File?.Name,

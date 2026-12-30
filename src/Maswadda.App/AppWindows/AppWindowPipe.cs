@@ -25,13 +25,21 @@ public static class AppWindowPipe
     /// </summary>
     public static EventWaitHandle? TryBeFirst(string dataDirectory)
     {
-        var mark = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\" + NameFor("Running", dataDirectory), out bool isFirst);
-        if (isFirst)
+        try
         {
-            return mark;
+            var mark = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\" + NameFor("Running", dataDirectory), out bool isFirst);
+            if (isFirst)
+            {
+                return mark;
+            }
+
+            mark.Dispose();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // An exported app that runs as administrator has it, and this start is an ordinary one.
         }
 
-        mark.Dispose();
         return null;
     }
 
