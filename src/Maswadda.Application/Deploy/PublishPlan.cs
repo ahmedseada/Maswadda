@@ -215,7 +215,7 @@ public sealed partial record PublishPlan(PublishTool Tool, string Name, DeployKi
             {
                 if (IsPlainName(configuration.Name))
                 {
-                    ways.Add(new PublishWay(configuration.Name, Outputs: OutputsOf(configuration.Value) ?? OutputsOf(options)));
+                    ways.Add(new PublishWay(configuration.Name, Outputs: OutputsOf(configuration.Value) ?? OutputsOf(options) ?? OutputsOfTarget(targets, project.Name, configuration.Value)));
                 }
             }
 
@@ -226,6 +226,18 @@ public sealed partial record PublishPlan(PublishTool Tool, string Name, DeployKi
         }
 
         return apps;
+
+        // Some builders, such as Native Federation, only wrap another target of the project: "shop:esbuild:staging".
+        IReadOnlyList<string>? OutputsOfTarget(JsonElement targets, string project, JsonElement configuration)
+        {
+            if (configuration.ValueKind != JsonValueKind.Object || Text(configuration, "target")?.Split(':') is not [var of, var name, ..] parts || of != project || Part(targets, name) is not { } target)
+            {
+                return null;
+            }
+
+            JsonElement? chosen = parts.Length > 2 && Part(target, "configurations") is { } all ? Part(all, parts[2]) : null;
+            return OutputsOf(chosen) ?? OutputsOf(Part(target, "options"));
+        }
 
         // "dist/shop", or { "base": "dist/shop", "browser": "" }.
         IReadOnlyList<string>? OutputsOf(JsonElement? settings) =>

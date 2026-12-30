@@ -207,13 +207,29 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
             return found;
         }
 
-        List<string> others = [.. Directory.EnumerateDirectories(folder).Where(d => Path.GetFileName(d) is not ("node_modules" or "src" or "public") && !Path.GetFileName(d).StartsWith('.'))
-            .SelectMany(d => Directory.EnumerateDirectories(d).Prepend(d)).Where(IsNew)];
+        // As deep as dist/staging/browser. A page inside a website that was found is a part of it.
+        List<string> others = [];
+        Look(folder, 3);
         return others.Count == 1 ? others[0]
             : others.Count > 1 ? throw new DeployException($"The build made several websites: {string.Join(", ", others.Take(5).Select(o => Path.GetRelativePath(folder, o)))}. Set the output folder of the build, then publish again.")
             : likely.Any(l => File.Exists(Path.Combine(l, "index.csr.html")) || Directory.Exists(Path.Combine(Path.GetDirectoryName(l)!, "server")))
                 ? throw new DeployException("This build needs a Node.js server for its pages. Only a website of plain files can be published: turn off server rendering, or prerender the pages.")
             : throw new DeployException("The build ended without an error, but it wrote no website: no new index.html was found, for example in dist, build or out.");
+
+        void Look(string at, int levels)
+        {
+            foreach (string below in Directory.EnumerateDirectories(at).Where(d => Path.GetFileName(d) != "node_modules" && !Path.GetFileName(d).StartsWith('.') && (at != folder || Path.GetFileName(d) is not ("src" or "public"))))
+            {
+                if (IsNew(below))
+                {
+                    others.Add(below);
+                }
+                else if (levels > 1)
+                {
+                    Look(below, levels - 1);
+                }
+            }
+        }
 
         // A folder with a package.json is a source, not a result.
         bool IsNew(string at) => File.Exists(Path.Combine(at, "index.html")) && File.GetLastWriteTimeUtc(Path.Combine(at, "index.html")) >= started && !File.Exists(Path.Combine(at, "package.json"));

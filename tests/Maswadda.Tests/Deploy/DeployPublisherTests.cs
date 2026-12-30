@@ -63,6 +63,30 @@ public sealed class DeployPublisherTests : IDisposable
     }
 
     [Fact]
+    public async Task Angular_BehindAWrapper_IsFoundWhereTheOtherTargetWritesIt()
+    {
+        string folder = _folder.AddAngular("web", output: "dist/test-server/browser");
+        _folder.Add("web/angular.json", """
+            { "projects": { "shop": { "projectType": "application", "root": "", "architect": {
+              "build": { "builder": "@angular-architects/native-federation:build", "options": {}, "configurations": { "production": { "target": "shop:esbuild:production" }, "test-server": { "target": "shop:esbuild:test-server" } } },
+              "esbuild": { "builder": "@angular/build:application", "options": {}, "configurations": { "production": {}, "test-server": { "outputPath": "dist/test-server" } } } } } } }
+            """);
+        Assert.Equal(Path.Combine(folder, "dist", "test-server", "browser"), PublishPlan.For(folder).Ways.Single(w => w.Environment == "test-server").Outputs![0]);
+        Assert.Equal(Path.Combine(folder, "dist", "shop", "browser"), PublishPlan.For(folder).Ways.Single(w => w.Environment == "production").Outputs![0]);
+        Assert.Contains(@"Copying dist\test-server\browser", await _folder.PublishAsync(folder, "test-server", "web"));
+        Assert.StartsWith("ng build shop --configuration test-server", await File.ReadAllTextAsync(Path.Combine(_folder.New("web"), "index.html")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AResultNobodyNamed_IsFoundThreeFoldersDeep()
+    {
+        string folder = _folder.AddAngular("web", output: "dist/elsewhere/browser");
+        _folder.Add("web/dist/older/browser/index.html");
+        File.SetLastWriteTimeUtc(Path.Combine(folder, "dist", "older", "browser", "index.html"), DateTime.UtcNow.AddHours(-1));
+        Assert.Contains(@"Copying dist\elsewhere\browser", await _folder.PublishAsync(folder, "staging", "web"));
+    }
+
+    [Fact]
     public async Task WhatIsMissing_IsSaid()
     {
         string folder = _folder.AddAngular("web");
