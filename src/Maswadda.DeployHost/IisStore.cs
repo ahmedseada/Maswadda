@@ -122,6 +122,24 @@ internal sealed class IisStore : IIisStore
         With(server => _ = PoolOf(server, name).Recycle());
     }
 
+    public IReadOnlyList<Worker> Workers(string pool)
+    {
+        int[] ids = With(server =>
+        {
+            try
+            {
+                return PoolOf(server, pool).WorkerProcesses.Select(w => w.ProcessId).ToArray();
+            }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException or NotImplementedException)
+            {
+                return []; // IIS has not heard of the pool yet, or it runs none
+            }
+        });
+        return [.. ids.Select(WorkerProcesses.Find).OfType<Worker>()];
+    }
+
+    public bool Lives(Worker worker) => WorkerProcesses.Find(worker.Id)?.Started == worker.Started;
+
     public void StartSite(string name)
     {
         StartIis();
@@ -159,7 +177,7 @@ internal sealed class IisStore : IIisStore
         ProcessModelIdentityType.LocalSystem => IisIdentity.LocalSystem,
         ProcessModelIdentityType.SpecificUser => IisIdentity.ServiceAccount,
         _ => IisIdentity.ApplicationPool
-    }, pool.ProcessModel.IdentityType == ProcessModelIdentityType.SpecificUser ? pool.ProcessModel.UserName : string.Empty);
+    }, pool.ProcessModel.IdentityType == ProcessModelIdentityType.SpecificUser ? pool.ProcessModel.UserName : string.Empty, (int)pool.ProcessModel.MaxProcesses);
 
     private static IisRunState StateOf(Func<ObjectState> read)
     {

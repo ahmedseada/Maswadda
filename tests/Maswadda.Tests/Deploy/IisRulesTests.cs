@@ -121,7 +121,7 @@ public sealed class IisRulesTests : IDisposable
         XElement server = XDocument.Load(Path.Combine(folder, "web.config")).Descendants("system.webServer").Single();
         Assert.Equal(("location", "false"), (server.Parent!.Name.LocalName, server.Parent.Attribute("inheritInChildApplications")!.Value));
         Assert.Equal(["remove", "add"], server.Element("handlers")!.Elements().Select(e => e.Name.LocalName));
-        Assert.Equal(("true", @"C:\logs\stdout"), (server.Element("aspNetCore")!.Attribute("stdoutLogEnabled")!.Value, server.Element("aspNetCore")!.Attribute("stdoutLogFile")!.Value));
+        Assert.Equal(("true", @"C:\logs\stdout-" + Path.GetFileName(folder)), (server.Element("aspNetCore")!.Attribute("stdoutLogEnabled")!.Value, server.Element("aspNetCore")!.Attribute("stdoutLogFile")!.Value));
         Assert.NotNull(server.Element("rewrite"));
 
         // Once more changes nothing: a version is prepared again when it is deployed again.
@@ -138,7 +138,7 @@ public sealed class IisRulesTests : IDisposable
         string before = File.ReadAllText(path).Replace("</system.webServer>", "  <!-- ours --><security><requestFiltering removeServerHeader=\"true\" /></security>\n</system.webServer>", StringComparison.Ordinal);
         File.WriteAllText(path, before);
         WebConfig.PrepareAspNetCore(folder, @"C:\logs", "/", hasRewrite: true);
-        string expected = before.Replace("stdoutLogEnabled=\"false\"", "stdoutLogEnabled=\"true\"", StringComparison.Ordinal).Replace(@".\logs\stdout", @"C:\logs\stdout", StringComparison.Ordinal).Replace("\"inprocess\"", "\"outofprocess\"", StringComparison.Ordinal);
+        string expected = before.Replace("stdoutLogEnabled=\"false\"", "stdoutLogEnabled=\"true\"", StringComparison.Ordinal).Replace(@".\logs\stdout", @"C:\logs\stdout-" + Path.GetFileName(folder), StringComparison.Ordinal).Replace("\"inprocess\"", "\"outofprocess\"", StringComparison.Ordinal);
         Assert.Equal(expected.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
 
         File.WriteAllText(path, before.Replace("<security>", "<rewrite /><security>", StringComparison.Ordinal));

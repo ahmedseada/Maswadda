@@ -10,19 +10,35 @@ namespace Maswadda.DeployHost;
 /// <param name="Code">0 when nothing answered.</param>
 /// <param name="Failure">The number of an error that IIS or its module gave instead of the app, such as "500.30".</param>
 /// <param name="Detail">The text of that error, only to tell its causes apart.</param>
-internal sealed record ProbeAnswer(int Code, string? Failure = null, string Detail = "", bool TimedOut = false);
+internal sealed record ProbeAnswer(int Code, string? Failure = null, string Detail = "", bool TimedOut = false)
+{
+    /// <summary>A <see cref="Failure"/> that the log told before IIS did; <see cref="Detail"/> is then the kind of exception.</summary>
+    public const string Ended = "ended";
+}
 
 internal interface IProbe
 {
-    Task<ProbeAnswer> AskAsync(IisBinding binding, Uri address, CancellationToken ct);
+    Task<ProbeAnswer> AskAsync(IisBinding binding, Uri address, TimeSpan patience, CancellationToken ct);
+
+    /// <summary>The start of a file that is given out as it is; null when there is no answer with 200.</summary>
+    Task<byte[]?> ReadAsync(IisBinding binding, Uri address, TimeSpan patience, CancellationToken ct);
 }
 
 /// <summary>Asks a project for its first page, always on this computer, with the port and host name that its website listens to.</summary>
-internal sealed partial class LoopbackProbe(TimeSpan patience) : IProbe
+internal sealed partial class LoopbackProbe : IProbe
 {
     private const int MostRead = 64 * 1024;
 
-    public async Task<ProbeAnswer> AskAsync(IisBinding binding, Uri address, CancellationToken ct)
+    public Task<ProbeAnswer> AskAsync(IisBinding binding, Uri address, TimeSpan patience, CancellationToken ct) => AskAsync(binding, address, patience, async (response, limit) =>
+    {
+        int code = (int)response.StatusCode;
+        return code < 500 ? new ProbeAnswer(code) : Judge(code, response.Headers.Server.ToString(), Encoding.UTF8.GetString(await StartOfAsync(response, limit).ConfigureAwait(false)));
+    }, timedOut => new ProbeAnswer(0, TimedOut: timedOut), ct);
+
+    public Task<byte[]?> ReadAsync(IisBinding binding, Uri address, TimeSpan patience, CancellationToken ct) => AskAsync(binding, address, patience,
+        async (response, limit) => response.StatusCode == HttpStatusCode.OK ? await StartOfAsync(response, limit).ConfigureAwait(false) : null, _ => null, ct);
+
+    private static async Task<T> AskAsync<T>(IisBinding binding, Uri address, TimeSpan patience, Func<HttpResponseMessage, CancellationToken, Task<T>> read, Func<bool, T> nothing, CancellationToken ct)
     {
         IPAddress to = IPAddress.TryParse(binding.Address.Trim('[', ']'), out IPAddress? own) && !own.Equals(IPAddress.Any) && !own.Equals(IPAddress.IPv6Any) ? own : IPAddress.Loopback;
         using var handler = new SocketsHttpHandler
@@ -56,22 +72,15 @@ internal sealed partial class LoopbackProbe(TimeSpan patience) : IProbe
             request.Headers.UserAgent.ParseAdd("Maswadda");
             request.Headers.Accept.ParseAdd("text/html, */*;q=0.5");
             using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
-            int code = (int)response.StatusCode;
-            if (code < 500)
-            {
-                return new ProbeAnswer(code);
-            }
-
-            string body = await StartOfAsync(response, limit.Token).ConfigureAwait(false);
-            return Judge(code, response.Headers.Server.ToString(), body);
+            return await read(response, limit.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return new ProbeAnswer(0, TimedOut: true);
+            return nothing(true);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
-            return new ProbeAnswer(0);
+            return nothing(false);
         }
     }
 
@@ -88,12 +97,12 @@ internal sealed partial class LoopbackProbe(TimeSpan patience) : IProbe
         return code == 503 && server.StartsWith("Microsoft-HTTPAPI", StringComparison.OrdinalIgnoreCase) ? new ProbeAnswer(code, "503", body) : new ProbeAnswer(code);
     }
 
-    private static async Task<string> StartOfAsync(HttpResponseMessage response, CancellationToken ct)
+    private static async Task<byte[]> StartOfAsync(HttpResponseMessage response, CancellationToken ct)
     {
         await using Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         byte[] start = new byte[MostRead];
         int read = await stream.ReadAtLeastAsync(start, MostRead, throwOnEndOfStream: false, ct).ConfigureAwait(false);
-        return Encoding.UTF8.GetString(start, 0, read);
+        return start[..read];
     }
 
     [GeneratedRegex(@"HTTP Error (?<code>5\d\d(\.\d+)?)")]

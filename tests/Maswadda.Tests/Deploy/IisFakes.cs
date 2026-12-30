@@ -8,6 +8,9 @@ namespace Maswadda.Tests.Deploy;
 internal sealed class FakeIis : IIisStore
 {
     private long _ids = 1;
+    private int _processes = 100;
+    private List<StoredSite> _before = [];
+    private List<StoredPool> _poolsBefore = [];
 
     public List<StoredSite> Sites { get; } = [];
 
@@ -23,6 +26,18 @@ internal sealed class FakeIis : IIisStore
 
     /// <summary>The name of a step, for example "CreateSite"; it fails once.</summary>
     public string? FailAt { get; set; }
+
+    /// <summary>The processes of each pool, as IIS counts them, with the applications that each of them knows.</summary>
+    public List<FakeWorker> Processes { get; } = [];
+
+    /// <summary>How often the state of a process is asked before an old one has ended.</summary>
+    public int OldLives { get; set; }
+
+    /// <summary>The next so many recycles start a process that still has the configuration from before.</summary>
+    public int Overtaken { get; set; }
+
+    /// <summary>What was asked while a process from before still lived.</summary>
+    public int AskedTooEarly { get; private set; }
 
     public FakeIis WithDefaultSite()
     {
@@ -44,6 +59,7 @@ internal sealed class FakeIis : IIisStore
     public void SetAccount(string pool, IisAccount account)
     {
         Do(nameof(SetAccount));
+        Remember();
         Change(pool, p => p with { Identity = account.Identity, UserName = account.UserName });
     }
 
@@ -75,6 +91,7 @@ internal sealed class FakeIis : IIisStore
     public void SetApplication(string site, string path, string pool, string folder)
     {
         Do(nameof(SetApplication));
+        Remember();
         Assert(Pools.Any(p => p.Name == pool));
         ChangeSite(site, s => s with { Applications = [.. s.Applications.Where(a => a.Path != path), new(path, pool, folder)] });
     }
@@ -95,10 +112,52 @@ internal sealed class FakeIis : IIisStore
     public void StopPool(string name)
     {
         Do(nameof(StopPool));
+        Processes.RemoveAll(w => w.Pool == name);
         Change(name, p => p with { State = IisRunState.Stopped });
     }
 
-    public void RecyclePool(string name) => Do(nameof(RecyclePool));
+    public void RecyclePool(string name)
+    {
+        Do(nameof(RecyclePool));
+        foreach (FakeWorker worker in Processes.Where(w => w.Pool == name && w.Left is null))
+        {
+            worker.Left = OldLives;
+        }
+
+        if (Overtaken > 0)
+        {
+            Overtaken--;
+            Start(name, _before);
+        }
+    }
+
+    public IReadOnlyList<Worker> Workers(string pool) => [.. Processes.Where(w => w.Pool == pool && !w.HasEnded).Select(w => w.Worker)];
+
+    public bool Lives(Worker worker) => Processes.Any(w => w.Worker == worker && !w.HasEnded && (w.Left is null || w.Left-- > 0));
+
+    /// <summary>A request: the oldest process that lives answers, as it does while IIS exchanges them.</summary>
+    public FakeWorker? Request(string site, string path)
+    {
+        if (Sites.Single(s => s.Name == site).At(path) is not { } application || Pools.Single(p => p.Name == application.Pool).State != IisRunState.Started)
+        {
+            return null;
+        }
+
+        if (Processes.Any(w => w.Pool == application.Pool && !w.HasEnded && w.Left is not null))
+        {
+            AskedTooEarly++;
+        }
+
+        return Processes.FirstOrDefault(w => w.Pool == application.Pool && !w.HasEnded) ?? Start(application.Pool, Sites);
+    }
+
+    private FakeWorker Start(string pool, IEnumerable<StoredSite> sites)
+    {
+        StoredPool stored = (sites == _before ? _poolsBefore : Pools).Single(p => p.Name == pool);
+        var started = new FakeWorker(pool, new Worker(++_processes, DateTimeOffset.UtcNow, new FakeAccounts().SidOf(pool, stored.Identity, stored.UserName) ?? new SecurityIdentifier("S-1-5-18")), [.. sites]);
+        Processes.Add(started);
+        return started;
+    }
 
     public void StartSite(string name)
     {
@@ -111,6 +170,8 @@ internal sealed class FakeIis : IIisStore
         Do(nameof(StopSite));
         ChangeSite(name, s => s with { State = IisRunState.Stopped });
     }
+
+    private void Remember() => (_before, _poolsBefore) = ([.. Sites], [.. Pools]);
 
     private static void Assert(bool isTrue)
     {
@@ -145,6 +206,17 @@ internal sealed class FakeIis : IIisStore
     }
 }
 
+/// <param name="Sites">The configuration that it began with.</param>
+internal sealed record FakeWorker(string Pool, Worker Worker, IReadOnlyList<StoredSite> Sites)
+{
+    /// <summary>Null while it is not told to end.</summary>
+    public int? Left { get; set; }
+
+    public bool HasEnded => Left < 0;
+
+    public string? FolderOf(string site, string path) => Sites.FirstOrDefault(s => s.Name == site)?.At(path)?.Folder;
+}
+
 internal sealed class FakeRights : IRights
 {
     public Dictionary<string, string[]> Readers { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -161,6 +233,8 @@ internal sealed class FakeRights : IRights
     }
 
     public void LetRead(string folder, IReadOnlyCollection<SecurityIdentifier> readers) => Readers[folder] = [.. readers.Select(r => r.Value)];
+
+    public void LetReadFile(string file, IReadOnlyCollection<SecurityIdentifier> readers) => Readers[file] = [.. readers.Select(r => r.Value)];
 
     public void LetLog(string folder, IReadOnlyCollection<SecurityIdentifier> writers) => Writers[folder] = [.. writers.Select(r => r.Value)];
 }
@@ -191,20 +265,82 @@ internal sealed class FakeCaller : IAsCaller
     public T Run<T>(Func<T> read) => read();
 }
 
-internal sealed class FakeProbe : IProbe
+/// <summary>Asks the processes of the <see cref="FakeIis"/>: a .NET app makes its output file, pages come from the folder that the process knows.</summary>
+internal sealed class FakeProbe(FakeIis iis) : IProbe
 {
+    /// <summary>What an app says that runs.</summary>
     public ProbeAnswer Answer { get; set; } = new(200);
+
+    /// <summary>What a .NET app prints when it starts.</summary>
+    public string Output { get; set; } = "info: Now listening on: http://localhost:5000\n";
+
+    /// <summary>The app never answers.</summary>
+    public bool Hangs { get; set; }
+
+    /// <summary>Another pool answers so many requests first, as long as IIS does not know the application.</summary>
+    public int ElsewhereFirst { get; set; }
 
     public List<Uri> Asked { get; } = [];
 
-    public Task<ProbeAnswer> AskAsync(IisBinding binding, Uri address, CancellationToken ct)
+    public async Task<ProbeAnswer> AskAsync(IisBinding binding, Uri address, TimeSpan patience, CancellationToken ct)
     {
         lock (Asked)
         {
             Asked.Add(address);
         }
 
-        return Task.FromResult(Answer);
+        if (ElsewhereFirst > 0)
+        {
+            ElsewhereFirst--;
+            return new ProbeAnswer(500, "500.19", "0x80070005");
+        }
+
+        if (Find(binding, address) is { } found && iis.Request(found.Site, found.Path) is { } worker && worker.FolderOf(found.Site, found.Path) is { } folder)
+        {
+            StartApp(folder, worker.Worker.Id);
+        }
+
+        if (Hangs)
+        {
+            await Task.WhenAny(Task.Delay(patience, ct));
+            ct.ThrowIfCancellationRequested();
+            return new ProbeAnswer(0, TimedOut: true);
+        }
+
+        return Answer;
+    }
+
+    public Task<byte[]?> ReadAsync(IisBinding binding, Uri address, TimeSpan patience, CancellationToken ct)
+    {
+        string? file = null;
+        if (Find(binding, address) is { } found && iis.Request(found.Site, found.Path)?.FolderOf(found.Site, found.Path) is { } folder)
+        {
+            string rest = address.AbsolutePath[(found.Path.TrimEnd('/').Length + 1)..];
+            file = Path.Combine(folder, rest.Length == 0 ? "index.html" : rest.Replace('/', '\\'));
+        }
+
+        return Task.FromResult(File.Exists(file) ? File.ReadAllBytes(file) : null);
+    }
+
+    private (string Site, string Path)? Find(IisBinding binding, Uri address) =>
+        (from site in iis.Sites
+         where site.Bindings.Contains(binding)
+         from application in site.Applications
+         where application.Path == "/" || (address.AbsolutePath + "/").StartsWith(application.Path + "/", StringComparison.OrdinalIgnoreCase)
+         orderby application.Path.Length descending
+         select ((string, string)?)(site.Name, application.Path)).FirstOrDefault();
+
+    private void StartApp(string folder, int process)
+    {
+        string config = Path.Combine(folder, "web.config");
+        if (File.Exists(config) && System.Xml.Linq.XDocument.Load(config).Descendants("aspNetCore").SingleOrDefault()?.Attribute("stdoutLogFile")?.Value is { } output && Path.IsPathRooted(output))
+        {
+            string file = $"{output}_20261230000000_{process}.log";
+            if (!File.Exists(file))
+            {
+                File.WriteAllText(file, Output);
+            }
+        }
     }
 }
 
@@ -223,6 +359,7 @@ internal sealed class IisWorkbench : IDisposable
     public IisWorkbench()
     {
         Places = new DeployPlaces(Path.Combine(Root, "Maswadda"), Path.Combine(Root, "Data", "Deploy"));
+        Probe = new FakeProbe(Iis);
         Work = NewWork();
         Work.Open();
     }
@@ -237,9 +374,12 @@ internal sealed class IisWorkbench : IDisposable
 
     public FakeAccounts Accounts { get; } = new();
 
-    public FakeProbe Probe { get; } = new();
+    public FakeProbe Probe { get; }
 
     public FakeEvents Events { get; } = new();
+
+    /// <summary>Short, but long enough for a busy computer.</summary>
+    public Patience Patience { get; set; } = new(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(5));
 
     public HashSet<int> TakenPorts { get; } = [];
 
@@ -280,5 +420,5 @@ internal sealed class IisWorkbench : IDisposable
 
     public void Dispose() => Directory.Delete(Root, recursive: true);
 
-    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, new FakeCaller(), Probe, Events, TimeProvider.System, TakenPorts.Contains);
+    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, new FakeCaller(), Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience);
 }

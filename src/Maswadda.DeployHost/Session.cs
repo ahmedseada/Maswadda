@@ -135,10 +135,10 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
                 work.CreatePool(c.Name, c.Account);
                 return null;
             case DeployCommand.SetPoolAccount c:
-                work.SetPoolAccount(c.Name, c.Account);
+                await work.SetPoolAccountAsync(c.Name, c.Account, ct).ConfigureAwait(false);
                 return null;
             case DeployCommand.ChangePool c:
-                work.ChangePool(c.Name, c.Action);
+                await work.ChangePoolAsync(c.Name, c.Action, ct).ConfigureAwait(false);
                 return null;
             case DeployCommand.CreateSite c:
                 work.CreateSite(c.Name, c.Binding, c.Pool);
@@ -150,7 +150,7 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
                 work.SetFolder(c.Site, c.Path, c.Folder);
                 return null;
             case DeployCommand.SetPoolOf c:
-                work.SetPoolOf(c.Site, c.Path, c.Pool);
+                await work.SetPoolOfAsync(c.Site, c.Path, c.Pool, ct).ConfigureAwait(false);
                 return null;
             case DeployCommand.ChangeSite c:
                 work.ChangeSite(c.Name, c.Action);

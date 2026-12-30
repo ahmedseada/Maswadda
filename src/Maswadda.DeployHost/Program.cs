@@ -33,12 +33,13 @@ try
         }
     }
 
-    var work = new IisWork(new IisStore(), DeployPlaces.OfThisComputer(), new WindowsRights(), new WindowsAccounts(), caller, new LoopbackProbe(TimeSpan.FromSeconds(10)), new WindowsEvents(), TimeProvider.System);
+    var work = new IisWork(new IisStore(), DeployPlaces.OfThisComputer(), new WindowsRights(), new WindowsAccounts(), caller, new LoopbackProbe(), new WindowsEvents(), TimeProvider.System);
     string? problem = null;
     try
     {
         if (Environment.IsPrivilegedProcess)
         {
+            WorkerProcesses.Prepare();
             work.Open();
         }
         else

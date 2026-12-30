@@ -126,7 +126,7 @@ internal sealed partial class IisWork
             : null;
     }
 
-    private async Task<DeployStatus> StatusOfAsync(InstalledEntry entry, StoredIis now, Made made, Lazy<IReadOnlyList<WindowsEvent>> recent, CancellationToken ct)
+    private async Task<DeployStatus> StatusOfAsync(InstalledEntry entry, StoredIis now, Made made, Lazy<IReadOnlyList<WindowsEvent>> recent, CancellationToken ct, ProbeAnswer? known = null)
     {
         DeployTarget target = entry.Project.Target;
         StoredSite? site = now.Site(target.Site);
@@ -175,7 +175,13 @@ internal sealed partial class IisWork
             return Say(DeployState.FailedToStart, "Its files are gone. Deploy it again.");
         }
 
-        ProbeAnswer answer = await probe.AskAsync(site.Bindings.First(b => b.Protocol == address.Scheme), address, ct).ConfigureAwait(false);
+        ProbeAnswer answer = known ?? await probe.AskAsync(site.Bindings.First(b => b.Protocol == address.Scheme), address, _patience.Status, ct).ConfigureAwait(false);
+        if (answer.TimedOut)
+        {
+            // IIS tries a broken app several times before it answers. Its log knows already.
+            answer = EndedAtStart(entry with { Project = entry.Project with { LiveVersion = live } }, clock.GetUtcNow() - TimeSpan.FromMinutes(5)) ?? answer;
+        }
+
         return answer switch
         {
             { Failure: { } failure } => Say(DeployState.FailedToStart, WhyNot(failure, answer.Detail, pool.Name, entry.Project.Kind, recent, made)),
@@ -204,6 +210,7 @@ internal sealed partial class IisWork
     /// <summary>What an error of IIS means. The numbers are those of Microsoft's list for the ASP.NET Core module.</summary>
     private static string WhyNot(string failure, string detail, string pool, DeployKind kind, Lazy<IReadOnlyList<WindowsEvent>> recent, Made made) => failure switch
     {
+        ProbeAnswer.Ended => $"The app ended while it started{(detail.Length > 0 ? $" ({detail})" : string.Empty)}. The log says why.",
         "500.19" when detail.Contains("0x80070005", StringComparison.OrdinalIgnoreCase) => "IIS may not read the web.config of this version (error 500.19).",
         "500.19" when detail.Contains("0x80070021", StringComparison.OrdinalIgnoreCase) => "This server does not allow a setting of its web.config: the setting is locked in IIS (error 500.19).",
         "500.19" when SameType().Match(WebUtility.HtmlDecode(detail)) is { Success: true } twice =>
