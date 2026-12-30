@@ -35,6 +35,7 @@ public sealed class ExportAsAppViewModel : ObservableObject
     private string? _problem;
     private string? _madeFolder;
     private bool _isComplete;
+    private bool _withSecretValues;
     private bool _isLoading = true;
     private bool _isExporting;
     private double _progress;
@@ -137,6 +138,22 @@ public sealed class ExportAsAppViewModel : ObservableObject
         : $"The published files go along unchanged, {AiGuidance.FormatBytes(deployed.Bytes)}. " + (deployed.Secrets.Count == 0
             ? "Settings files in them can hold passwords: give the app only to people who may see them."
             : $"Settings in them look like passwords or keys: {string.Join(", ", deployed.Secrets.Take(5))}{(deployed.Secrets.Count > 5 ? $" and {deployed.Secrets.Count - 5} more" : string.Empty)}. Give the app only to people who may see them.");
+
+    /// <summary>The environment variables of a Deploy card, by name.</summary>
+    public string? VariablesText => _plan is { Variables.Names: { Count: > 0 } names }
+        ? $"Environment variables go along as suggestions, with this PC's values and its name: {string.Join(", ", names)}." : null;
+
+    public bool HasSecretVariables => _plan is { Variables.Secrets.Count: > 0 };
+
+    public string? SecretVariablesText => _plan is { Variables.Secrets: { Count: > 0 } names }
+        ? $"Secret environment variables: {string.Join(", ", names)}. Without the tick only their names go along. With it, whoever has the app's files can read the values." : null;
+
+    /// <summary>Off until the user ticks it.</summary>
+    public bool WithSecretValues
+    {
+        get => _withSecretValues;
+        set => SetProperty(ref _withSecretValues, value);
+    }
 
     public string? AdministratorText => _plan?.AsksForAdministrator == true ? "Windows asks for an administrator when this app starts, because its Deploy card manages IIS." : null;
 
@@ -272,7 +289,7 @@ public sealed class ExportAsAppViewModel : ObservableObject
         _exporting = exporting;
         try
         {
-            MadeFolder = await _services.ExportAsync(_plan!, new ExportChoice(Name.Trim(), Folder, IsComplete), new Progress<double>(p => Progress = p), exporting.Token);
+            MadeFolder = await _services.ExportAsync(_plan!, new ExportChoice(Name.Trim(), Folder, IsComplete, HasSecretVariables && WithSecretValues), new Progress<double>(p => Progress = p), exporting.Token);
         }
         catch (OperationCanceledException) when (exporting.IsCancellationRequested)
         {

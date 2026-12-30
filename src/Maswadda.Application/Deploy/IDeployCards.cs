@@ -11,6 +11,10 @@ public interface IDeployCards
     /// <summary>The id of the card's project with this source, or a new id when the card has none yet.</summary>
     Task<Guid> ProjectIdAsync(Guid boardId, Guid cardId, string source, CancellationToken ct);
 
+    /// <summary>The environment variables that the project's build gets, see <see cref="PublishRequest.Variables"/>. It never asks.</summary>
+    /// <param name="project">As it would be added; one that is on the card already keeps what it has there.</param>
+    Task<IReadOnlyList<VariableChange>> BuildVariablesAsync(Guid cardId, DeployProject project, CancellationToken ct) => Task.FromResult<IReadOnlyList<VariableChange>>([]);
+
     /// <summary>Adds a version whose files are already there. A project with the same source is updated and keeps its id,
     /// its target and its other versions; otherwise <paramref name="project"/> is added.</summary>
     Task AddVersionAsync(Guid boardId, Guid cardId, DeployProject project, DeployVersion version, CancellationToken ct);

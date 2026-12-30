@@ -517,6 +517,13 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
 - **Nothing publishes or deploys by itself.** Adding opens `DeployAsk` in the card, and so does a project's first publish. Only its button
   acts, and a deploy follows a publish only when the button says so (`DeployAct`). Do not call a publish from a drop, a paste or a load.
 - Lists (`DeployList`) are parts of one card: a project has the id of its list, an empty id is the first one. Names are unique per list.
+- The environment variables of a card are not in its text but in `Deploy/<card>/variables.json` (`IVariableStore`), so no search, undo, share or
+  agent sees them. `IDeployVariables` is all that the card calls; `DeployVariableCard` is one list of the card for it, and keeps to that list
+  when the card shows another one. Every deploy calls `AskVariablesAsync` before its first publish, and `PutAsync` reads the values
+  (`ForDeployAsync`) when the version is there. Every publish passes `ForBuildAsync`; `PublishRuns` gets it from `IDeployCards`.
+- Values are kept under `DeployVariables.KeyOf(list)` ("" for the first list) and under the project's id. Whoever gives a project a new id tells it:
+  `KeepForAsync` for the same project (both ids then have the same values, for undo and redo), `CopyProjectsAsync` for a copy. Clear gives the
+  card a new list, so the old values are found only after an undo. `DeployVariableFiles` drops what nothing uses at the next start.
 - The publish folder is on the list or the project (`DeployElementCore.FolderFor`). `IPublishFolder` copies after the version is in the card,
   so its failure is a warning and never loses a version. Its path is left out of exports, shares, copies for agents and search
   (`WithoutFolders`), as `Source` is.

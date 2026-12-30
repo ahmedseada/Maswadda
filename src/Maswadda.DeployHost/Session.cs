@@ -155,6 +155,23 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
             case DeployCommand.ChangeSite c:
                 work.ChangeSite(c.Name, c.Action);
                 return null;
+            case DeployCommand.Variables c:
+                return work.Variables(c.Project);
+            case DeployCommand.RevealVariable c:
+                return work.Variable(c.Project, c.Name);
+            case DeployCommand.SetVariables c:
+                return await work.SetVariablesAsync(c.Project, c.Changes, ct).ConfigureAwait(false);
+            case DeployCommand.ComputerVariables:
+                return work.ComputerVariables();
+            case DeployCommand.SetComputerVariables c:
+                work.SetComputerVariables(c.Changes);
+                return null;
+            case DeployCommand.PutComputerVariableBack c:
+                work.PutComputerVariableBack(c.Name);
+                return null;
+            case DeployCommand.RestartIis:
+                work.RestartIis();
+                return null;
             default:
                 throw new DeployException("The helper does not know this.");
         }

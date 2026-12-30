@@ -23,11 +23,18 @@ namespace Maswadda.Application.Deploy;
 [JsonDerivedType(typeof(SetFolder), "set-folder")]
 [JsonDerivedType(typeof(SetPoolOf), "set-pool-of")]
 [JsonDerivedType(typeof(ChangeSite), "site")]
+[JsonDerivedType(typeof(Variables), "variables")]
+[JsonDerivedType(typeof(RevealVariable), "reveal-variable")]
+[JsonDerivedType(typeof(SetVariables), "set-variables")]
+[JsonDerivedType(typeof(ComputerVariables), "computer-variables")]
+[JsonDerivedType(typeof(SetComputerVariables), "set-computer-variables")]
+[JsonDerivedType(typeof(PutComputerVariableBack), "put-computer-variable-back")]
+[JsonDerivedType(typeof(RestartIis), "restart-iis")]
 public abstract record DeployCommand
 {
     /// <summary>Changes wait for each other; reading does not wait.</summary>
     [JsonIgnore]
-    public bool OnlyReads => this is Read or Installed or Status or Log;
+    public bool OnlyReads => this is Read or Installed or Status or Log or Variables or RevealVariable or ComputerVariables;
 
     public sealed record Read : DeployCommand;
 
@@ -60,6 +67,20 @@ public abstract record DeployCommand
     public sealed record SetPoolOf(string Site, string Path, string Pool) : DeployCommand;
 
     public sealed record ChangeSite(string Name, SiteAction Action) : DeployCommand;
+
+    public sealed record Variables(Guid Project) : DeployCommand;
+
+    public sealed record RevealVariable(Guid Project, string Name) : DeployCommand;
+
+    public sealed record SetVariables(Guid Project, IReadOnlyList<VariableChange> Changes) : DeployCommand;
+
+    public sealed record ComputerVariables : DeployCommand;
+
+    public sealed record SetComputerVariables(IReadOnlyList<VariableChange> Changes) : DeployCommand;
+
+    public sealed record PutComputerVariableBack(string Name) : DeployCommand;
+
+    public sealed record RestartIis : DeployCommand;
 }
 
 public enum PoolAction

@@ -114,15 +114,18 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     /// Adds a list and shows it. With <paramref name="from"/> it gets that list's projects, as new ones without versions and places: IIS
     /// never takes them for the first ones, and each can go elsewhere.
     /// </summary>
-    public void AddList(string name, Guid? from = null)
+    /// <returns>The old project of each new one.</returns>
+    public IReadOnlyDictionary<Guid, Guid> AddList(string name, Guid? from = null)
     {
         var list = new DeployList(Guid.NewGuid(), name);
+        (DeployProject New, Guid Old)[] copies = [.. from is { } old ? ProjectsOf(old).Where(p => p.Source.Length > 0).Select(p => (Again(p) with { List = list.Id }, p.Id)) : []];
         Data = Data with
         {
             Lists = [.. Lists, list],
             Shown = list.Id,
-            Projects = [.. Data.Projects, .. from is { } old ? ProjectsOf(old).Where(p => p.Source.Length > 0).Select(p => Again(p) with { List = list.Id }) : []]
+            Projects = [.. Data.Projects, .. copies.Select(c => c.New)]
         };
+        return copies.ToDictionary(c => c.New.Id, c => c.Old);
     }
 
     /// <summary>
@@ -179,6 +182,15 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
         : own.Length == 0 ? null
         : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(own)) is { Length: > 0 } above ? new DeployFolder(above, Path.GetFileName(Path.TrimEndingDirectorySeparator(own)))
         : new DeployFolder(own, DeployNames.FolderFrom(name));
+
+    /// <summary>
+    /// The text of a cleared card. Its list is a new one, so that the environment variables of the list before are not those of projects
+    /// that are added now; an undo brings the old list back, and its variables with it.
+    /// </summary>
+    public static string Cleared() => new DeployElementCore(new DeployElementData { Lists = [new DeployList(Guid.NewGuid(), FirstList)] }).Save();
+
+    /// <summary>Nothing on it is the user's.</summary>
+    public bool IsCleared => Data.Projects.Count == 0 && Data.Accounts.Count == 0 && Lists is [{ Name: FirstList, PublishFolder: "" }];
 
     /// <summary>The project whose files go to this folder already, or to one in it or around it.</summary>
     public DeployProject? UserOf(string folder, IReadOnlyCollection<Guid> except) =>

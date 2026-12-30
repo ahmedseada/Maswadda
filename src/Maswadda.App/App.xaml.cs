@@ -177,6 +177,7 @@ public partial class App : System.Windows.Application
             }
 
             _ = _serviceProvider.GetRequiredService<Elements.DeployRuns>().CleanUpAsync();
+            _ = _serviceProvider.GetRequiredService<Elements.DeployVariableFiles>().CleanUpAsync();
             if (exported is not null)
             {
                 _serviceProvider.GetService<ScheduledAlertService>()?.Start(); // timers and reminders; nothing else runs by itself
@@ -309,6 +310,12 @@ public partial class App : System.Windows.Application
         services.AddMaswaddaInfrastructure(MaswaddaStorageOptions.Default);
         Elements.CardWebView.DataFolder = System.IO.Path.Combine(MaswaddaStorageOptions.Default.DataDirectory, "WebView2");
         services.AddSingleton<Maswadda.Application.Deploy.IIisManager>(_ => new Maswadda.Infrastructure.Deploy.HelperIisManager(Maswadda.Infrastructure.Deploy.HelperFolder.Of(typeof(App).Assembly)));
+        services.AddSingleton(sp => (Maswadda.Application.Deploy.IIisVariables)sp.GetRequiredService<Maswadda.Application.Deploy.IIisManager>());
+        services.AddSingleton<Maswadda.Application.Deploy.IVariableStore, Maswadda.Infrastructure.Deploy.VariableStore>();
+        services.AddSingleton<Maswadda.Application.Deploy.IWindowsVariables, Maswadda.Infrastructure.Deploy.WindowsVariables>();
+        services.AddSingleton<Maswadda.Application.Deploy.VariableSetter>();
+        services.AddSingleton<Elements.DeployVariableFiles>();
+        services.AddSingleton<Maswadda.Application.Deploy.IDeployVariables>(sp => new Elements.DeployVariableWindows(sp.GetRequiredService<Maswadda.Application.Deploy.VariableSetter>()));
         services.AddSingleton<Maswadda.Application.Deploy.IPublishFolder, Maswadda.Infrastructure.Deploy.PublishFolder>();
         services.AddMaswaddaIdrakAi();
         services.AddMaswaddaMcpApp();

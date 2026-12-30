@@ -100,7 +100,13 @@ public sealed partial class DeployElementViewModel
             return;
         }
 
-        await ApplyAsync(core => core.AddList(name, from?.Id));
+        IReadOnlyDictionary<Guid, Guid> oldProjectOf = new Dictionary<Guid, Guid>();
+        Guid made = default;
+        await ApplyAsync(core => (oldProjectOf, made) = (core.AddList(name, from?.Id), core.Current.Id));
+        if (from is not null)
+        {
+            await CopyVariablesAsync(oldProjectOf, from.Id, made);
+        }
     }
 
     private async Task RenameListAsync()
@@ -280,9 +286,10 @@ public sealed partial class DeployElementViewModel
     internal async Task DuplicateAsync(DeployRow row, Guid? list = null)
     {
         Guid to = list ?? row.Project.List;
+        DeployProject copy = DeployElementCore.Again(row.Project) with { List = to };
+        await CopyVariablesAsync(new Dictionary<Guid, Guid> { [copy.Id] = row.Project.Id });
         await ApplyAsync(core =>
         {
-            DeployProject copy = DeployElementCore.Again(row.Project) with { List = to };
             core.Put(copy with { Name = DeployNames.Unique(core.IsUsed(copy.Name, to) ? $"{copy.Name} copy" : copy.Name, n => core.IsUsed(n, to)) });
             if (to == row.Project.List)
             {
@@ -395,6 +402,7 @@ public sealed partial class DeployElementViewModel
                 return;
             }
 
+            await (Variables?.KeepForAsync(Id, project.Id, twin.ProjectId) ?? Task.CompletedTask);
             await ApplyAsync(core => core.TakeOver(project.Id, twin));
             await RefreshAsync();
         }

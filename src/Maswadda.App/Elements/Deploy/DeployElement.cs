@@ -64,6 +64,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         DeployAllCommand = new AsyncRelayCommand(() => DeployAllAsync([.. Rows.Where(r => r.IsNewestNotLive)], publishes: false), () => CanUse && !_isBusy && Rows.Any(r => r.IsNewestNotLive && r.WhyNotDeploy is null), ex => Report("Deploy All", ex));
         MakeAddCommands();
         MakeListCommands();
+        MakeVariablesCommand();
         ShowProjectsCommand = new RelayCommand(() => ShowPart(null));
         ShowIisCommand = new RelayCommand(ShowIis, () => CanUse, ex => Report("IIS", ex));
         OpenIisPageCommand = new RelayCommand(() => Open(IisPage));
@@ -494,7 +495,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     private void NotifyRows()
     {
         Notify(nameof(CountText), nameof(HasInstalled), nameof(HasUp));
-        RaiseCanExecute(DeployAllCommand, AskAllCommand, StartAllCommand, StopAllCommand);
+        RaiseCanExecute(DeployAllCommand, AskAllCommand, StartAllCommand, StopAllCommand, VariablesCommand);
     }
 
     private void SetBusy(bool isBusy)
@@ -517,8 +518,9 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         Notice = null;
         return await runs.RunAsync(project.Id, DeployState.Publishing, async (run, ct) =>
         {
+            IReadOnlyList<VariableChange> variables = await BuildVariablesAsync(project, runs, ct).ConfigureAwait(false);
             DeployVersion version = await files.AddAsync(Id, project.Id, project.Environment,
-                (folder, stop) => publisher.PublishAsync(new PublishRequest(project.Source, project.Environment, folder), runs.ReportTo(project.Id, run), stop), ct).ConfigureAwait(false);
+                (folder, stop) => publisher.PublishAsync(new PublishRequest(project.Source, project.Environment, folder, variables), runs.ReportTo(project.Id, run), stop), ct).ConfigureAwait(false);
             await runs.ChangeAsync(Id, $"Publish {project.Name}", core => core.AddVersion(core.Find(project.Id) ?? project, version), CancellationToken.None).ConfigureAwait(false);
             if (await runs.PutInFolderAsync(Id, project.Id, version.Id, runs.ReportTo(project.Id, run), ct).ConfigureAwait(false) is { } problem)
             {
@@ -566,7 +568,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return;
         }
 
-        if (await AskPlaceAsync(row, askPlace) is not { } place)
+        if (await AskPlaceAsync(row, askPlace) is not { } place || !await AskVariablesAsync(row.Project))
         {
             return;
         }
@@ -588,7 +590,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     /// <summary>One version of the versions view, on the place where the project is.</summary>
     internal async Task DeployVersionAsync(DeployRow row, DeployVersion version)
     {
-        if (await ConnectAsync() && IsReady(row.Project) && await AskPlaceAsync(row, false) is { } place)
+        if (await ConnectAsync() && IsReady(row.Project) && await AskPlaceAsync(row, false) is { } place && await AskVariablesAsync(row.Project))
         {
             await PutAsync(row.Project, version, place);
         }
@@ -635,7 +637,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             direct.Add($"{row.Name}: {place.Target.Site}{(place.Target.Path == "/" ? string.Empty : place.Target.Path)}");
         }
 
-        if (all.Count == 0 || !await ConfirmAsync($"{DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy, builds: true)} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", string.Join('\n', direct), "Deploy", DialogTone.Info))
+        if (all.Count == 0 || !await ConfirmAsync($"{DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy, builds: true)} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", string.Join('\n', direct), "Deploy", DialogTone.Info)
+            || !await AskVariablesAsync([.. all.Select(a => a.Project)]))
         {
             return;
         }
@@ -757,7 +760,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
                     [.. own.Bindings.Where(b => b.Protocol != "http" || b.Port != old.Port || !IisPlaces.Same(b.HostName, old.HostName)), new IisBinding("http", "*", place.Target.Port, place.Target.HostName)], ct).ConfigureAwait(false);
             }
 
-            runs.Keep(project.Id, await iis.DeployAsync(new DeployRequest(project.Id, project.Name, project.Kind, version, from, place.Target), steps, ct).ConfigureAwait(false));
+            IReadOnlyList<VariableChange> variables = await DeployVariablesAsync(project, runs, ct).ConfigureAwait(false);
+            runs.Keep(project.Id, await iis.DeployAsync(new DeployRequest(project.Id, project.Name, project.Kind, version, from, place.Target, variables), steps, ct).ConfigureAwait(false));
         });
         await LookAfterAsync(DeployReach.OfProject(project.Id, before?.Target.Pool, place.Target.Pool));
         return isDone;
@@ -912,6 +916,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         if (Rows.Count > 0)
         {
             actions.Add("deploy.ask", "Publish or Deploy…", AskAllCommand, ActionGroups.Element, 1, Menu, toolTip: AskAllText, iconKey: "IconDeployUp");
+            actions.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Element, 8, Menu, toolTip: WhyNotVariables ?? "What the projects of this list read from the environment. A value here is for all of them.", iconKey: "IconSettings");
             actions.Add("deploy.all", "Deploy All New Versions…", DeployAllCommand, ActionGroups.Element, 2, Menu, toolTip: "Every project with a version that IIS does not run yet");
         }
 

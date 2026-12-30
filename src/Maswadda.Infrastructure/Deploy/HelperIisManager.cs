@@ -17,7 +17,7 @@ namespace Maswadda.Infrastructure.Deploy;
 /// asks the user once, when it starts, and not at all when Maswadda is an administrator already.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class HelperIisManager(HelperFolder helper) : IIisManager, IDisposable
+public sealed class HelperIisManager(HelperFolder helper) : IIisManager, IIisVariables, IDisposable
 {
     private const int RefusedByUser = 1223;
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(60);
@@ -103,6 +103,24 @@ public sealed class HelperIisManager(HelperFolder helper) : IIisManager, IDispos
     public Task StopSiteAsync(string name, CancellationToken ct = default) => DoAsync(new DeployCommand.ChangeSite(name, SiteAction.Stop), ct);
 
     public Task DeleteSiteAsync(string name, CancellationToken ct = default) => DoAsync(new DeployCommand.ChangeSite(name, SiteAction.Delete), ct);
+
+    public async Task<IReadOnlyList<IisVariable>> GetVariablesAsync(Guid projectId, CancellationToken ct = default) =>
+        await AskAsync<IisVariable[]>(new DeployCommand.Variables(projectId), null, ct).ConfigureAwait(false);
+
+    public async Task<string?> RevealVariableAsync(Guid projectId, string name, CancellationToken ct = default) =>
+        (await (_connection ?? throw NotConnected()).AskAsync(new DeployCommand.RevealVariable(projectId, name), null, ct).ConfigureAwait(false))?.GetString();
+
+    public Task<VariableResult> SetVariablesAsync(Guid projectId, IReadOnlyList<VariableChange> changes, CancellationToken ct = default) =>
+        AskAsync<VariableResult>(new DeployCommand.SetVariables(projectId, changes), null, ct);
+
+    public Task SetComputerVariablesAsync(IReadOnlyList<VariableChange> changes, CancellationToken ct = default) => DoAsync(new DeployCommand.SetComputerVariables(changes), ct);
+
+    public async Task<IReadOnlyList<ComputerVariable>> GetComputerVariablesAsync(CancellationToken ct = default) =>
+        await AskAsync<ComputerVariable[]>(new DeployCommand.ComputerVariables(), null, ct).ConfigureAwait(false);
+
+    public Task PutComputerVariableBackAsync(string name, CancellationToken ct = default) => DoAsync(new DeployCommand.PutComputerVariableBack(name), ct);
+
+    public Task RestartIisAsync(CancellationToken ct = default) => DoAsync(new DeployCommand.RestartIis(), ct);
 
     public void Dispose()
     {

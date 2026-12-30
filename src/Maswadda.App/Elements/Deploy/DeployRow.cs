@@ -43,6 +43,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         PlaceCommand = Command(() => _installed is null ? card.ChoosePlaceAsync(this) : card.DeployAsync(this, askPlace: true), () => WhyNotPlace is null, "Place");
         AccountCommand = Command(() => card.ChangeAccountAsync(_installed!.Target.Pool), () => WhyNotInIis is null, "Account");
         SourceCommand = Command(() => card.ChangeSourceAsync(this), () => WhyNotNow is null, "Project Folder");
+        VariablesCommand = Command(() => card.ShowVariablesAsync(Project.Id), () => card.WhyNotVariables is null, "Environment Variables");
         CopyToFolderCommand = Command(() => card.CopyToFolderAsync(this), () => WhyNotCopied is null, "Copy to the Publish Folder");
         OpenFolderCommand = Command(() => card.OpenFolderAsync(DeployNames.FolderOfSource(Project.Source)), () => HasSource, "Open Folder");
         CopyPathCommand = new RelayCommand(() => card.Copy(Project.Source, "The path"), () => HasSource);
@@ -82,6 +83,9 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     public ICommand AccountCommand { get; }
 
     public ICommand SourceCommand { get; }
+
+    /// <summary>What it reads from the environment.</summary>
+    public ICommand VariablesCommand { get; }
 
     public ICommand CopyToFolderCommand { get; }
 
@@ -232,6 +236,8 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         : null;
 
     public string? WhyNotRemoved => WhyNotNow;
+
+    public string VariablesTip => _card.WhyNotVariables ?? "What it reads from the environment, and the values it gets";
 
     public string RemoveTip => WhyNotRemoved ?? "Remove from this card";
 
@@ -417,6 +423,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         menu.Add("deploy.log", "Log", LogCommand, ActionGroups.Element, 3);
         menu.Add("deploy.versions", "Versions", VersionsCommand, ActionGroups.Element, 4, toolTip: "Goes back to an older one, or deletes it");
         menu.Add("deploy.setup", IsExpanded ? "Close Setup" : "Set Up", ToggleSetupCommand, ActionGroups.Edit, 0, iconKey: "IconSettings", toolTip: "Name, environment, publish folder, place and account");
+        menu.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Edit, 0, toolTip: VariablesTip);
         menu.Add(new ActionDescriptor("deploy.rename", "Rename", RenameCommand) { Group = ActionGroups.Edit, Order = 1, IconKey = "IconEdit", ToolTip = "Its publish folder too. IIS keeps its names." });
         menu.Add("deploy.place", _installed is null ? "Choose Place…" : "Move…", PlaceCommand, ActionGroups.Edit, 2, toolTip: WhyNotPlace ?? PlaceText);
         if (HasSource)
@@ -449,6 +456,12 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         return menu.Build();
     }
 
+    internal void UpdateVariables()
+    {
+        OnPropertyChanged(nameof(VariablesTip));
+        NotifyCommands(VariablesCommand);
+    }
+
     internal void Update(DeployProject project, DeployRuns? runs)
     {
         (Project, _run, _status, _installed, _isConnected) = (project, runs?.Find(project.Id), runs?.StatusOf(project.Id), runs?.InstalledOf(project.Id), runs?.IsConnected == true);
@@ -456,7 +469,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         OnPropertyChanged(string.Empty);
         foreach (ICommand command in new[]
         {
-            AskCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, LogCommand, VersionsCommand, ReasonCommand, PlaceCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand
+            AskCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, LogCommand, VersionsCommand, ReasonCommand, PlaceCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
         })
         {
             (command as RelayCommand)?.NotifyCanExecuteChanged();

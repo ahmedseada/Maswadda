@@ -139,6 +139,7 @@
                     <Button Content="Folder" Command="{Binding OpenFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Opens the project's folder" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}"/>
                     <Button Content="Duplicate" Command="{Binding DuplicateCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="The same project once more, for another place" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}"/>
                     <Button Content="New version…" Command="{Binding UpdateCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="From a folder that is published already" Visibility="{Binding HasSource, Converter={StaticResource InverseBoolToVisibility}}"/>
+                    <Button Content="Variables…" Command="{Binding VariablesCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding VariablesTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Environment variables"/>
                     <Button Content="Remove…" Command="{Binding RemoveCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding RemoveTip}" ToolTipService.ShowOnDisabled="True"/>
                 </WrapPanel>
             </StackPanel>

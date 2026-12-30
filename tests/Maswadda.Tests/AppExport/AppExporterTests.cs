@@ -262,6 +262,40 @@ public sealed class AppExporterTests : IAsyncLifetime
         Assert.DoesNotContain("PlantedFolder", exported.TextContent, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADeployCard_TakesTheVariablesItsProjectsRead_AndSecretsOnlyWithTheTick(bool withSecrets)
+    {
+        const string secret = "planted-secret-of-a-variable", other = "planted-private-value";
+        using var bench = new Deploy.VariableBench();
+        Guid shop = bench.App("Shop", false, "SHOP_KEY", "SHOP_COLOR", "SHOP_TOKEN");
+        bench.Windows.OfUser["SHOP_KEY"] = secret;
+        bench.Windows.OfUser["SHOP_COLOR"] = "planted-blue";
+        bench.Windows.OfUser["NOT_READ"] = other;
+        CanvasItem card = await AddAsync(CanvasItemType.Deploy, "Server", new DeployElementCore(new DeployElementData { Projects = [new DeployProject { Id = shop, Name = "Shop", Source = bench.Projects[0].Source }] }).Save());
+        AppExporter exporter = ActivatorUtilities.CreateInstance<AppExporter>(_h.Services, _h.Workspace, (IDateTimeProvider)_h.Clock, (Func<ProgramFiles>)StandIns, (Func<string, string?>)(_ => null), (IDeployFiles)new Deploy.PretendFiles(_root), bench.Setter);
+
+        ExportPlan plan = await exporter.PlanAsync(AppTarget.Card(card.Id));
+        Assert.Equal((["SHOP_COLOR"], ["SHOP_KEY"]), (plan.Variables.Names.ToArray(), plan.Variables.Secrets.ToArray()), new Names());
+
+        string made = await exporter.ExportAsync(plan, new ExportChoice("Server", Place, IsComplete: false, withSecrets), new AppWindowSettings { Name = "x" });
+        string[] files = [.. Directory.EnumerateFiles(made, "*", SearchOption.AllDirectories)];
+        Assert.Equal(withSecrets ? 1 : 0, files.Count(f => Holds(f, secret)));
+        Assert.Single(files, f => Holds(f, "planted-blue"));
+        Assert.DoesNotContain(files, f => Holds(f, other));
+
+        static bool Holds(string file, string text) =>
+            System.IO.File.ReadAllBytes(file).AsSpan() is var bytes && (bytes.IndexOf(System.Text.Encoding.UTF8.GetBytes(text)) >= 0 || bytes.IndexOf(System.Text.Encoding.Unicode.GetBytes(text)) >= 0);
+    }
+
+    private sealed class Names : IEqualityComparer<(string[], string[])>
+    {
+        public bool Equals((string[], string[]) x, (string[], string[]) y) => x.Item1.SequenceEqual(y.Item1) && x.Item2.SequenceEqual(y.Item2);
+
+        public int GetHashCode((string[], string[]) obj) => 0;
+    }
+
     private AppExporter Exporter() => ActivatorUtilities.CreateInstance<AppExporter>(_h.Services, _h.Workspace, (IDateTimeProvider)_h.Clock, (Func<ProgramFiles>)StandIns, (Func<string, string?>)(_ => null));
 
     private ProgramFiles StandIns()

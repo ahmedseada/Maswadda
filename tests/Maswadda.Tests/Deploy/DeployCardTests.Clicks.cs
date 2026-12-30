@@ -38,7 +38,7 @@ public sealed partial class DeployCardTests
         Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Log", true, "Log"), ("Versions", true, "Versions"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
         Assert.Equal(
         [
-            "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", "Log", "Versions", "Set Up", "Rename",
+            "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", "Log", "Versions", "Set Up", "Environment Variables…", "Rename",
             "Choose Place…", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Remove from This Card…"
         ], await MenuAsync(0));
 
@@ -628,9 +628,15 @@ public sealed partial class DeployCardTests
         await ChooseAsync(item);
         if (then is not null)
         {
-            MenuItem sub = null!;
-            await Eventually.TrueAsync(() => (sub = PresentationSource.CurrentSources.OfType<PresentationSource>().Select(s => s.RootVisual).OfType<DependencyObject>().SelectMany(SmallCard.In<MenuItem>).FirstOrDefault(i => i.IsVisible && TextOf(i) == then)!) is not null);
-            await HiddenDesktop.ClickAsync(sub);
+            await ChooseInnerAsync(then);
         }
+    }
+
+    /// <summary>Clicks an entry of the menu that opened in the menu.</summary>
+    private static async Task ChooseInnerAsync(string text)
+    {
+        MenuItem sub = null!;
+        await Eventually.TrueAsync(() => (sub = PresentationSource.CurrentSources.OfType<PresentationSource>().Select(s => s.RootVisual).OfType<DependencyObject>().SelectMany(SmallCard.In<MenuItem>).FirstOrDefault(i => i.IsVisible && TextOf(i) == text)!) is not null);
+        await HiddenDesktop.ClickAsync(sub);
     }
 }
