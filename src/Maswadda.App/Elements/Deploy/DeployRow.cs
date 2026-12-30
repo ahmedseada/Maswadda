@@ -159,7 +159,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
 
     public string DeployText => Newest is not { } newest ? "Publish it, then deploy"
         : newest.Id == Live && Project.Source.Length > 0 ? "Publish again, then deploy"
-        : $"Deploy the version of {When(newest.PublishedAt)}";
+        : $"Deploy the version of {DateOf(newest)}";
 
     private bool CanDeploy => _card.CanUse && !IsBusy && !IsChanging && (Newest is not null || Project.Source.Length > 0);
 
@@ -170,7 +170,28 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
     /// <summary>IIS is being changed where the project is, and its new state is not known yet.</summary>
     internal bool IsChanging => _card.Runs?.IsChanging(r => r.Projects.Contains(Project.Id) || (_installed is not null && r.Has(_installed))) == true;
 
-    public static string When(DateTimeOffset at) => at.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.CurrentCulture);
+    /// <summary>The versions that the card or IIS has, newest first.</summary>
+    internal IReadOnlyList<DeployVersion> Versions =>
+        [.. Project.Versions.Where(v => _card.Runs?.IsGone(_card.Id, Project.Id, v.Id) != true).Concat(_installed?.Versions ?? []).DistinctBy(v => v.Id).OrderByDescending(v => v.PublishedAt).ThenByDescending(v => v.Id, StringComparer.Ordinal)];
+
+    /// <summary>The date of a version: to the minute, and as exactly as it takes to tell it from the project's other versions.</summary>
+    internal string DateOf(DeployVersion version)
+    {
+        DeployVersion[] others = [.. Versions.Where(v => v.Id != version.Id)];
+        string date = string.Empty;
+        foreach (string format in new[] { "d MMM yyyy, HH:mm", "d MMM yyyy, HH:mm:ss", "d MMM yyyy, HH:mm:ss.fff" })
+        {
+            date = Text(version, format);
+            if (others.All(o => Text(o, format) != date))
+            {
+                break;
+            }
+        }
+
+        return date;
+
+        static string Text(DeployVersion version, string format) => version.PublishedAt.ToLocalTime().ToString(format, CultureInfo.CurrentCulture);
+    }
 
     public IReadOnlyList<ActionDescriptor> BuildMenu()
     {

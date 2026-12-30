@@ -539,6 +539,30 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task VersionsOfTheSameMinute_ShowTheirSeconds_EverywhereTheirDateIs()
+    {
+        DateTimeOffset at = new(2026, 12, 30, 14, 45, 3, TimeSpan.Zero);
+        DeployProject project = Project("shop") with { Versions = [.. new[] { at.AddSeconds(20).AddMilliseconds(7), at.AddSeconds(20), at, at.AddMinutes(-1) }.Select(d => new DeployVersion(PretendFiles.IdOf(d), d, "Release", 1_000_000, 8))] };
+        DeployElementViewModel card = await AddAsync(project);
+        DeployRow row = card.Rows[0];
+        string minute = at.ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+        Assert.Equal($"Deploy the version of {minute}:23.007", row.DeployText);
+        await RunAsync(row.DeployCommand);
+        _iis.Install(_runs.InstalledOf(project.Id)! with { Versions = project.Versions }, _runs.StatusOf(project.Id)!);
+        await RunAsync(card.RefreshCommand);
+        await RunAsync(row.VersionsCommand);
+        string before = at.AddMinutes(-1).ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+        Assert.Equal([$"{minute}:23.007", $"{minute}:23.000", $"{minute}:03", before], card.Versions!.Versions.Select(v => v.Date));
+
+        await RunAsync(card.Versions.Versions[2].UseCommand);
+        Assert.Contains(row.Run!.Lines(), l => l.Text == $"Switching to the version of {minute}:03…");
+        _dialogs.Asked.Clear();
+        await RunAsync(card.Versions.Versions[1].DeleteCommand);
+        Assert.Contains($"{minute}:23.000?", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        Assert.Equal([$"{minute}:23", $"{minute}:03", before], card.Versions.Versions.Select(v => v.Date));
+    }
+
+    [Fact]
     public async Task Versions_GoBack_AndTheLiveAndTheNewestStay()
     {
         DeployElementViewModel card = await AddAsync(Project("shop", versions: 3));
