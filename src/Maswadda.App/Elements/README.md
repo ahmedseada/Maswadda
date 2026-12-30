@@ -403,7 +403,8 @@ read, only when the list is opened, and only its names.
   happen without a word. `DeployPublisher` runs the project's own build and copies only the website that this build wrote; an older one is
   refused. It never installs packages.
 - `PublishRuns` holds the publishes, so one goes on while another pad is open. `DeployFiles` keeps the three newest versions of a project.
-  The Deploy card is reached only through `IDeployCards`; without one registered there is no Publish.
+  The Deploy card is reached only through `IDeployCards`; without one registered there is no Publish. The Deploy card's name and publish
+  folder count, not those of the service (`CopyToFolderAsync`).
 
 ## Test Server
 
@@ -511,6 +512,16 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   deleted cards go at the next start (`CleanUpAsync`), so undo always finds them.
 - Guests get the names and states through `DeployStates`, which is only in memory.
 - `IDeployCards` is the way in for whoever publishes (`DeployCards`).
+- **Nothing publishes or deploys by itself.** Adding opens `DeployAsk` in the card, and so does a project's first publish. Only its button
+  acts, and a deploy follows a publish only when the button says so (`DeployAct`). Do not call a publish from a drop, a paste or a load.
+- Lists (`DeployList`) are parts of one card: a project has the id of its list, an empty id is the first one. Names are unique per list.
+- The publish folder is on the list or the project (`DeployElementCore.FolderFor`). `IPublishFolder` copies after the version is in the card,
+  so its failure is a warning and never loses a version. Its path is left out of exports, shares, copies for agents and search
+  (`WithoutFolders`), as `Source` is.
+- `DeployNames` makes the names. A rename also renames the folder in the publish folder, never anything in IIS.
+- A disabled action has its reason in a `WhyNot…` of `DeployRow`, and buttons and menu both show it. Give a new action one too.
+- `DeployRow.Twin` is what another card put into IIS at the same place or with the same name, compared with `DeployRuns.Installed` only.
+  `TakeOverAsync` copies the version folders to the new id first and then changes the id, so undo needs no files moved back.
 
 ## Request Chain
 
