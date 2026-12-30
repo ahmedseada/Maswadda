@@ -70,7 +70,7 @@ public sealed class DeployVersionsView : ObservableObject
                 v.Id == Row.Live ? "The live version stays"
                 : i == 0 ? "The newest version stays"
                 : !_card.IsConnected && Row.Project.Target is not null ? "Connect first, so that the live version is known"
-                : null, _card.CanUse && !Row.IsBusy))
+                : null, _card.CanUse && !Row.IsBusy && !Row.IsChanging))
         ];
         if (rows.Select(Key).SequenceEqual(Versions.Select(Key)))
         {
@@ -100,7 +100,7 @@ public sealed class DeployVersionsView : ObservableObject
                 ((IProgress<string>)_card.Runs.ReportTo(Row.Project.Id, run)).Report($"Switching to the version of {row.Date}…");
                 _card.Runs.Keep(Row.Project.Id, await iis.SwitchAsync(Row.Project.Id, row.Version.Id, ct).ConfigureAwait(false));
             });
-            await _card.RefreshAsync();
+            await _card.LookAfterAsync(DeployReach.OfProject(Row.Project.Id, Row.Installed?.Target.Pool));
         }
         else
         {
@@ -136,7 +136,7 @@ public sealed class DeployVersionsView : ObservableObject
             _card.Notice = ex.Message;
         }
 
-        await _card.RefreshAsync();
+        await _card.LookAfterAsync(DeployReach.OfProject(Row.Project.Id));
         Update();
     }
 }

@@ -42,6 +42,7 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
     private Board _pad = null!;
     private Board _other = null!;
     private DeployRuns _runs = null!;
+    private bool _isDisposed;
 
     public async Task InitializeAsync()
     {
@@ -61,6 +62,12 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _isDisposed = true;
         _runs.Dispose();
         await _h.DisposeAsync();
         Directory.Delete(_folder, recursive: true);
@@ -290,6 +297,7 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
     {
         DeployElementViewModel card = await AddAsync(Project("shop"));
         await RunAsync(card.Rows[0].DeployCommand);
+        await RunAsync(card.RefreshCommand); // after the look in the background
         int asked = _iis.Asked;
         for (int i = 0; i < 5; i++)
         {
@@ -379,6 +387,153 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         string[] deploys = ["deploy api Default Web Site/group/api", "deploy web Default Web Site/group/web"];
         Assert.Equal(identity == IisIdentity.ServiceAccount ? ["create pool both ServiceAccount CORP\\svc", .. deploys] : deploys, _iis.Taken());
         Assert.Equal(identity == IisIdentity.ServiceAccount ? 1 : 0, asked);
+
+        DeployProject Shared(string name) => Project(name) with { Target = new("Default Web Site", "/group/" + name, 80, "", "both") };
+    }
+
+    /// <summary>The state of the others is looked at in the background, and what an older look says is not believed.</summary>
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("restart")]
+    [InlineData("switch")]
+    [InlineData("deploy")]
+    [InlineData("remove")]
+    [InlineData("stop in IIS")]
+    [InlineData("recycle in IIS")]
+    [InlineData("remove in IIS")]
+    public async Task AnAction_DoesNotWait_ForAnotherProjectThatIsSlow(string what)
+    {
+        DeployProject[] projects = [Shared("api"), Shared("web"), Project("slow")];
+        DeployElementViewModel card = await AddAsync(projects);
+        await RunAsync(card.DeployAllCommand);
+        (DeployRow api, DeployRow web, Guid slow) = (card.Rows[0], card.Rows[1], projects[2].Id);
+        if (what == "switch")
+        {
+            _iis.Install(_runs.InstalledOf(api.Project.Id)! with { Versions = api.Project.Versions }, _runs.StatusOf(api.Project.Id)!);
+        }
+
+        await RunAsync(card.RefreshCommand);
+        if (what.EndsWith("IIS", StringComparison.Ordinal))
+        {
+            await RunAsync(card.ShowIisCommand);
+            await Eventually.TrueAsync(() => card.Iis!.Rows.Count > 0);
+        }
+
+        await RunAsync(card.RefreshCommand);
+        TaskCompletionSource gate = _iis.SlowProjects[slow] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int asked = _iis.Asked;
+        Task old = RunAsync(card.RefreshCommand);
+        await Eventually.TrueAsync(() => _iis.Asked > asked);
+        if (what == "switch")
+        {
+            await RunAsync(api.VersionsCommand);
+        }
+
+        ICommand command = what switch
+        {
+            "stop" => api.ToggleCommand,
+            "restart" => api.RestartCommand,
+            "switch" => card.Versions!.Versions[1].UseCommand,
+            "deploy" => api.PlaceCommand,
+            "remove" => api.RemoveFromIisCommand,
+            "stop in IIS" => Pool().ToggleCommand,
+            "recycle in IIS" => Pool().RecycleCommand,
+            _ => card.Iis!.Rows.Single(r => r.Name == "/group/api").BuildMenu().Single(a => a.Id == "iis.remove").Command!
+        };
+        Task action = RunAsync(command);
+        try
+        {
+            Assert.Same(action, await Task.WhenAny(action, Task.Delay(TimeSpan.FromSeconds(5))));
+            Check();
+        }
+        finally
+        {
+            gate.TrySetResult();
+        }
+
+        // The old look ends now, and it says how things were before.
+        await old;
+        Check();
+        await RunAsync(card.RefreshCommand);
+        Check();
+
+        void Check()
+        {
+            string both = what.StartsWith("stop", StringComparison.Ordinal) ? "Stopped" : "Running";
+            Assert.Equal((what.StartsWith("remove", StringComparison.Ordinal) ? "Not deployed" : both, both), (api.StateText, web.StateText));
+            Assert.Equal(!what.StartsWith("remove", StringComparison.Ordinal), api.ToggleCommand.CanExecute(null));
+            Assert.True(web.ToggleCommand.CanExecute(null));
+            Assert.Equal(both == "Stopped" ? "Start" : "Stop", web.ToggleText);
+            Assert.Equal(api.Project.Versions[what == "switch" ? 1 : 0].Id, what.StartsWith("remove", StringComparison.Ordinal) ? api.Project.Versions[0].Id : api.Live);
+            if (what is "stop in IIS")
+            {
+                Assert.Equal(("Start", true), (Pool().ToggleText, Pool().ToggleCommand.CanExecute(null)));
+            }
+        }
+
+        DeployIisRow Pool() => card.Iis!.Rows.Single(r => r is { Name: "both", IsPool: true });
+
+        DeployProject Shared(string name) => Project(name, versions: 2) with { Target = new("Default Web Site", "/group/" + name, 80, "", "both") };
+    }
+
+    [Fact]
+    public async Task WhatAnotherCopyDeployed_IsKnownBeforeTheProjectAnswers()
+    {
+        DeployProject[] projects = [Project("shop", versions: 2), Project("api")];
+        DeployElementViewModel card = await AddAsync(projects);
+        await RunAsync(card.DeployAllCommand);
+        InstalledProject shop = _runs.InstalledOf(projects[0].Id)!;
+        _iis.Install(shop with { LiveVersion = projects[0].Versions[1].Id }, new(DeployState.Running, null, projects[0].Versions[1].Id));
+        await RunAsync(card.RefreshCommand);
+        _iis.Taken();
+        _dialogs.Asked.Clear();
+        Assert.True(card.DeployAllCommand.CanExecute(null));
+
+        _iis.Install(shop, new(DeployState.Running, null, shop.LiveVersion));
+        TaskCompletionSource gate = _iis.SlowProjects[projects[0].Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await RunAsync(card.DeployAllCommand);
+        Assert.Equal((shop.LiveVersion, "Running"), (card.Rows[0].Live, card.Rows[0].StateText));
+        Assert.Empty(_iis.Taken());
+        Assert.Empty(_dialogs.Asked);
+        gate.SetResult();
+    }
+
+    [Fact]
+    public async Task ASecondClick_WaitsForTheNewState_AndAnOldStateIsNotActedOn()
+    {
+        DeployProject[] projects = [Shared("api"), Shared("web")];
+        DeployElementViewModel card = await AddAsync(projects);
+        await RunAsync(card.DeployAllCommand);
+        await RunAsync(card.RefreshCommand);
+        (DeployRow api, DeployRow web) = (card.Rows[0], card.Rows[1]);
+        _iis.Taken();
+        TaskCompletionSource gate = _iis.SlowProjects[projects[1].Id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task stop = RunAsync(api.ToggleCommand);
+        await Eventually.TrueAsync(() => _iis.Calls.Count > 0);
+        Assert.All([api, web], r => Assert.False(r.ToggleCommand.CanExecute(null) || r.RemoveFromIisCommand.CanExecute(null) || r.DeployCommand.CanExecute(null)));
+        gate.SetResult();
+        _iis.SlowProjects.Clear();
+        await stop;
+        Assert.All([api, web], r => Assert.Equal(("Start", true), (r.ToggleText, r.ToggleCommand.CanExecute(null))));
+        Assert.Equal(["stop pool both"], _iis.Taken());
+
+        // A menu that was opened before says "Start" until it closes, whatever happens meanwhile.
+        ICommand start = web.BuildMenu().Single(a => a.Id == "deploy.toggle").Command!;
+        await RunAsync(web.ToggleCommand);
+        Assert.Equal(["start pool both"], _iis.Taken());
+        await RunAsync(start);
+        Assert.Empty(_iis.Taken());
+        await RunAsync(web.ToggleCommand);
+        Assert.Equal(["stop pool both"], _iis.Taken());
+
+        // Somebody started it in IIS Manager, and the card has not looked yet: "Start" must not touch what runs.
+        await _iis.StartPoolAsync("both");
+        _iis.Taken();
+        _dialogs.Asked.Clear();
+        await RunAsync(web.ToggleCommand);
+        Assert.Empty(_iis.Taken());
+        Assert.Empty(_dialogs.Asked);
+        Assert.All([api, web], r => Assert.Equal(("Running", "Stop"), (r.StateText, r.ToggleText)));
 
         DeployProject Shared(string name) => Project(name) with { Target = new("Default Web Site", "/group/" + name, 80, "", "both") };
     }

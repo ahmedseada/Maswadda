@@ -23,8 +23,8 @@ public sealed class DeployIisRow : IDeployMenu
     internal DeployIisRow(DeployIisView view, DeployIisKind kind, string name, string detail, IisRunState state, bool isOurs, string site = "", string pool = "", string folder = "")
     {
         (_view, Kind, Name, Detail, State, IsOurs, Site, Pool, Folder) = (view, kind, name, detail, state, isOurs, site, pool, folder);
-        ToggleCommand = view.Command(() => view.ToggleAsync(this), "Start or Stop");
-        RecycleCommand = view.Command(() => view.RecycleAsync(this), "Recycle");
+        ToggleCommand = view.Command(() => view.ToggleAsync(this), "Start or Stop", this);
+        RecycleCommand = view.Command(() => view.RecycleAsync(this), "Recycle", this);
         AddCommand = view.Command(kind == DeployIisKind.Pool || name == DeployIisView.PoolsHeading ? view.NewPoolAsync : view.NewSiteAsync, "New");
     }
 
@@ -116,10 +116,20 @@ public sealed class DeployIisView : ObservableObject
             Take(_card.Runs?.Picture);
         }
 
+        foreach (DeployIisRow row in Rows)
+        {
+            (row.ToggleCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            (row.RecycleCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+        }
+
         OnPropertyChanged(nameof(IsLoading));
     }
 
-    internal AsyncRelayCommand Command(Func<Task> run, string name) => new(run, () => _card.CanUse, ex => _card.Report(name, ex));
+    /// <param name="row">What the command changes: while something else changes it, its state is an old one.</param>
+    internal AsyncRelayCommand Command(Func<Task> run, string name, DeployIisRow? row = null) => new(run, () => _card.CanUse && (row is null || !IsChanging(row)), ex => _card.Report(name, ex));
+
+    private bool IsChanging(DeployIisRow row) =>
+        _card.Runs?.IsChanging(r => row.IsPool ? r.HasPool(row.Name) : r.HasSite(row.IsApplication ? row.Site : row.Name) || r.HasPool(row.Pool)) == true;
 
     // ---------------------------------------------------------------- actions
 
@@ -139,7 +149,7 @@ public sealed class DeployIisView : ObservableObject
         if (row.IsPool)
         {
             menu.Add("iis.recycle", "Recycle", row.RecycleCommand, ActionGroups.Open, 1, toolTip: "Starts what is in it again");
-            menu.Add("iis.account", "Account…", Command(() => ChangeAccountAsync(row), "Account"), ActionGroups.Element, 0);
+            menu.Add("iis.account", "Account…", Command(() => ChangeAccountAsync(row), "Account", row), ActionGroups.Element, 0);
         }
         else
         {
@@ -150,24 +160,24 @@ public sealed class DeployIisView : ObservableObject
 
             if (row.Kind == DeployIisKind.Site)
             {
-                menu.Add("iis.bindings", "Addresses…", Command(() => ChangeBindingsAsync(row), "Addresses"), ActionGroups.Element, 0, toolTip: "Ports and host names");
+                menu.Add("iis.bindings", "Addresses…", Command(() => ChangeBindingsAsync(row), "Addresses", row), ActionGroups.Element, 0, toolTip: "Ports and host names");
             }
 
             if (!row.IsOurs)
             {
-                menu.Add("iis.folder", "Folder…", Command(() => ChangeFolderAsync(row), "Folder"), ActionGroups.Element, 1, toolTip: row.Folder); // a Deploy card's own folder is a version's
+                menu.Add("iis.folder", "Folder…", Command(() => ChangeFolderAsync(row), "Folder", row), ActionGroups.Element, 1, toolTip: row.Folder); // a Deploy card's own folder is a version's
             }
 
-            menu.Add("iis.pool", "Application Pool…", Command(() => ChangePoolAsync(row), "Application Pool"), ActionGroups.Element, 2, toolTip: row.Pool);
+            menu.Add("iis.pool", "Application Pool…", Command(() => ChangePoolAsync(row), "Application Pool", row), ActionGroups.Element, 2, toolTip: row.Pool);
             if (InstalledAt(row) is { } installed)
             {
-                menu.Add(new ActionDescriptor("iis.remove", "Remove from IIS…", Command(() => RemoveAsync(installed), "Remove from IIS")) { Group = ActionGroups.Danger, Order = 0, IsDestructive = true });
+                menu.Add(new ActionDescriptor("iis.remove", "Remove from IIS…", Command(() => RemoveAsync(installed), "Remove from IIS", row)) { Group = ActionGroups.Danger, Order = 0, IsDestructive = true });
             }
         }
 
         if (row.CanToggle)
         {
-            menu.Add(new ActionDescriptor("iis.delete", "Delete…", Command(() => DeleteAsync(row), "Delete")) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash" });
+            menu.Add(new ActionDescriptor("iis.delete", "Delete…", Command(() => DeleteAsync(row), "Delete", row)) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash" });
         }
 
         return menu.Build();
@@ -175,10 +185,22 @@ public sealed class DeployIisView : ObservableObject
 
     internal async Task ToggleAsync(DeployIisRow row)
     {
-        string verb = row.ToggleText;
-        if (_card.Runs?.Iis is { } iis && await MayAsync(row, verb, UsesOf(row, verb)))
+        if (_card.Runs?.Iis is not { } iis)
         {
-            await _card.ActAsync(() => (row.IsPool, row.IsUp) switch
+            return;
+        }
+
+        string verb = row.ToggleText;
+        DeployReach reach = row.IsPool ? DeployReach.OfPool(row.Name) : DeployReach.OfSite(row.Name);
+        IisPicture now = await Task.Run(() => iis.ReadAsync());
+        IisRunState? state = row.IsPool ? now.Pools.FirstOrDefault(p => p.Name == row.Name)?.State : now.Sites.FirstOrDefault(s => s.Name == row.Name)?.State;
+        if (row.IsUp != (state is IisRunState.Started or IisRunState.Starting))
+        {
+            await _card.LookAfterAsync(reach); // it changed since the view looked, so what the user clicked is done already
+        }
+        else if (await MayAsync(row, verb, UsesOf(row, verb)))
+        {
+            await _card.ActAsync(reach, () => (row.IsPool, row.IsUp) switch
             {
                 (true, true) => iis.StopPoolAsync(row.Name),
                 (true, false) => iis.StartPoolAsync(row.Name),
@@ -192,7 +214,7 @@ public sealed class DeployIisView : ObservableObject
     {
         if (_card.Runs?.Iis is { } iis && await MayAsync(row, "Recycle"))
         {
-            await _card.ActAsync(() => iis.RecyclePoolAsync(row.Name));
+            await _card.ActAsync(DeployReach.OfPool(row.Name), () => iis.RecyclePoolAsync(row.Name));
         }
     }
 
@@ -204,7 +226,7 @@ public sealed class DeployIisView : ObservableObject
             return;
         }
 
-        await _card.ActAsync(async () =>
+        await _card.ActAsync(new DeployReach([form.Name], [form.Pool], []), async () =>
         {
             if (form.Pool.Length > 0 && picture.Pools.All(p => !IisPlaces.Same(p.Name, form.Pool)))
             {
@@ -219,7 +241,7 @@ public sealed class DeployIisView : ObservableObject
     {
         if (_card.Runs is { Iis: { } iis } runs && _picture is { } picture && await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Pool, picture)) is { Account: { } account } form && _card.CanUse)
         {
-            await _card.ActAsync(() => iis.CreatePoolAsync(form.Name, account));
+            await _card.ActAsync(DeployReach.OfPool(form.Name), () => iis.CreatePoolAsync(form.Name, account));
         }
     }
 
@@ -232,7 +254,7 @@ public sealed class DeployIisView : ObservableObject
 
         if (await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Account, picture, pool: picture.Pools.FirstOrDefault(p => p.Name == row.Name))) is { Account: { } account } && _card.CanUse)
         {
-            await _card.ActAsync(() => iis.SetPoolAccountAsync(row.Name, account));
+            await _card.ActAsync(DeployReach.OfPool(row.Name), () => iis.SetPoolAccountAsync(row.Name, account));
         }
     }
 
@@ -245,7 +267,7 @@ public sealed class DeployIisView : ObservableObject
 
         if (await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Bindings, picture, site)) is { } form && _card.CanUse)
         {
-            await _card.ActAsync(() => iis.SetSiteBindingsAsync(row.Name, form.Bindings));
+            await _card.ActAsync(DeployReach.OfSite(row.Name), () => iis.SetSiteBindingsAsync(row.Name, form.Bindings));
         }
     }
 
@@ -254,7 +276,7 @@ public sealed class DeployIisView : ObservableObject
         if (_card.Runs?.Iis is { } iis && await MayAsync(row, "Change the folder of") && _card.PickFolder($"Choose the folder of {NameOf(row)}") is { } folder)
         {
             (string site, string path) = PlaceOf(row);
-            await _card.ActAsync(() => iis.SetFolderAsync(site, path, folder));
+            await _card.ActAsync(DeployReach.OfSite(site), () => iis.SetFolderAsync(site, path, folder));
         }
     }
 
@@ -270,7 +292,7 @@ public sealed class DeployIisView : ObservableObject
         if (choice is not null && _card.CanUse && !IisPlaces.Same(choice.Key, row.Pool))
         {
             (string site, string path) = PlaceOf(row);
-            await _card.ActAsync(() => iis.SetPoolOfAsync(site, path, choice.Key));
+            await _card.ActAsync(new DeployReach([site], [row.Pool, choice.Key], []), () => iis.SetPoolOfAsync(site, path, choice.Key));
         }
     }
 
@@ -286,7 +308,7 @@ public sealed class DeployIisView : ObservableObject
             : $"{string.Join('\n', SiteOf(row)?.Applications.Where(a => a.Path != "/").Take(8).Select(a => $"{row.Name}{a.Path} goes with it.") ?? [])}\nIts folder stays on the disk.".Trim();
         if (await _card.ConfirmAsync($"Delete the {what} “{row.Name}”?", $"{more}{(row.IsOurs ? string.Empty : $"\n\nNo Deploy card made this {what}.")}\n\nThis can't be undone.", "Delete", DialogTone.Danger))
         {
-            await _card.ActAsync(() => row.IsPool ? iis.DeletePoolAsync(row.Name) : iis.DeleteSiteAsync(row.Name));
+            await _card.ActAsync(row.IsPool ? DeployReach.OfPool(row.Name) : DeployReach.OfSite(row.Name), () => row.IsPool ? iis.DeletePoolAsync(row.Name) : iis.DeleteSiteAsync(row.Name));
         }
     }
 
@@ -294,7 +316,7 @@ public sealed class DeployIisView : ObservableObject
     {
         if (_card.Runs?.Iis is { } iis && await _card.ConfirmAsync($"Remove “{installed.Name}” from IIS?", "It stops answering, and its files and versions on this computer's IIS are deleted. The published files in its card stay.", "Remove from IIS", DialogTone.Danger))
         {
-            await _card.ActAsync(() => iis.RemoveAsync(installed.ProjectId));
+            await _card.ActAsync(DeployReach.OfProject(installed.ProjectId, installed.Target.Pool), () => iis.RemoveAsync(installed.ProjectId));
         }
     }
 
