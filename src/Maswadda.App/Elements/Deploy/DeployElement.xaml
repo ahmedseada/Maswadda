@@ -138,7 +138,7 @@
                     <Button Content="Folder" Command="{Binding OpenFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Opens the project's folder" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}"/>
                     <Button Content="Duplicate" Command="{Binding DuplicateCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="The same project once more, for another place" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}"/>
                     <Button Content="New version…" Command="{Binding UpdateCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="From a folder that is published already" Visibility="{Binding HasSource, Converter={StaticResource InverseBoolToVisibility}}"/>
-                    <Button Content="Remove…" Command="{Binding RemoveCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Takes it off the card. IIS is not touched."/>
+                    <Button Content="Remove…" Command="{Binding RemoveCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding RemoveTip}" ToolTipService.ShowOnDisabled="True"/>
                 </WrapPanel>
             </StackPanel>
         </Border>
@@ -151,7 +151,7 @@
                 <elements:RowGrip Style="{StaticResource ListRowGripStyle}" Width="11" Margin="0"/>
                 <Ellipse DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" Margin="2,1,8,0"/>
                 <Button DockPanel.Dock="Right" x:Name="Cancel" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="Collapsed"/>
-                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="150">
+                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="175">
                     <TextBlock x:Name="Detail" Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,2,0" TextTrimming="CharacterEllipsis"/>
                     <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0">
                         <Button x:Name="Ask" Command="{Binding AskCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding AskText}" AutomationProperties.Name="Publish or deploy">
@@ -172,6 +172,7 @@
                         <Button x:Name="Versions" Command="{Binding VersionsCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Versions" AutomationProperties.Name="Versions">
                             <Path Data="{StaticResource IconDeployVersions}" Style="{StaticResource DeployGlyphStyle}"/>
                         </Button>
+                        <Button x:Name="Remove" Content="×" FontSize="14" Command="{Binding RemoveCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding RemoveTip}" AutomationProperties.Name="Remove from this card"/>
                     </StackPanel>
                 </Grid>
                 <Button DockPanel.Dock="Right" Command="{Binding ReasonCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="0,1" Margin="6,0,0,0" ToolTip="{Binding StateHint}" AutomationProperties.HelpText="Shows why">
@@ -207,6 +208,7 @@
                 <Setter TargetName="Restart" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="Open" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="Versions" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Remove" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="End" Property="MinWidth" Value="75"/>
             </DataTrigger>
             <!-- The setup is built only when it is opened. -->

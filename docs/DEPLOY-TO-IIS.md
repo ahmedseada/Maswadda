@@ -60,7 +60,8 @@ Something that no Deploy card made is replaced only after you say yes to its nam
 | Start, stop, restart, open, see the log | Point at the project. A button that can't be used says why |
 | Start or stop everything | **Start all** and **Stop all** at the top |
 | Change its name, environment, folder, place or account | Click its name |
-| Move, copy, duplicate or remove it | Right-click the project |
+| Move, copy or duplicate it | Right-click the project |
+| Take it off the card | Point at it and choose **×**, or press Delete on its line. On a narrow card: click its name, then **Remove…**. IIS is not touched |
 | Change the order | Drag it by the dots at its start, or press Alt+Up or Alt+Down |
 | See all websites and pools | Choose **IIS** at the top of the card. What no Deploy card made is marked "other" |
 

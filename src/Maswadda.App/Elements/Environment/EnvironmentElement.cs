@@ -123,6 +123,17 @@ public sealed partial class EnvironmentElementViewModel : CoreElementViewModel<E
         ChooseServicesCommand = new RelayCommand(() => IsChoosing = true, onError: OnError);
         DoneChoosingCommand = new RelayCommand(() => IsChoosing = false, onError: OnError);
         CloseOutputCommand = new RelayCommand(() => Output = null, onError: OnError);
+        UndoRemoveCommand = new AsyncRelayCommand(UndoRemoveAsync, onError: OnError);
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IsHeld))
+            {
+                foreach (EnvironmentServiceRow row in Rows)
+                {
+                    row.PublishChanged();
+                }
+            }
+        };
         ReorderCommand = new AsyncRelayCommand<DropRequest>(ReorderAsync, r => r is { Payload: EnvironmentServiceRow, Target: EnvironmentServiceRow } && !IsChoosing, OnError);
     }
 
@@ -310,6 +321,7 @@ public sealed partial class EnvironmentElementViewModel : CoreElementViewModel<E
         _newList = null;
         (Output, Pick, Publish, Notice) = (null, null, null, string.Empty);
         _picks.Clear();
+        ForgetRemoved();
     }
 
     protected override void ContributeActions(ActionList actions, ElementActionContext context)
@@ -393,6 +405,7 @@ public sealed partial class EnvironmentElementViewModel : CoreElementViewModel<E
     /// <summary>Adds what is certain, and asks on the card about the rest. It starts nothing.</summary>
     public async Task AddAsync(IReadOnlyList<string> paths)
     {
+        ForgetRemoved();
         if (_runner is null || paths.Count == 0)
         {
             return;
@@ -463,6 +476,7 @@ public sealed partial class EnvironmentElementViewModel : CoreElementViewModel<E
 
     internal void ToggleSetup(EnvironmentServiceRow row)
     {
+        ForgetRemoved();
         bool open = !row.IsExpanded;
         foreach (EnvironmentServiceRow other in Rows)
         {
@@ -632,12 +646,55 @@ public sealed partial class EnvironmentElementViewModel : CoreElementViewModel<E
         }
     }
 
+    /// <summary>Takes it off this list. "All services" is no list, so there it can only be deleted, which asks.</summary>
     internal async Task RemoveAsync(EnvironmentServiceRow row)
     {
-        if (Current is { } environment)
+        if (row.WhyNotRemoved is not null)
         {
-            await Catalog.ChangePlaceAsync(environment.Id, row.App.Id, _ => null);
+            row.SayWhyNotRemoved();
         }
+        else if (Current is { } environment && PlaceOf(row.App.Id) is { } place)
+        {
+            _removed.Push(new RemovedService(environment.Id, place, environment.Apps.ToList().IndexOf(place), row.Name, row.IsAlive));
+            await Catalog.ChangePlaceAsync(environment.Id, row.App.Id, _ => null);
+            OnPropertyChanged(nameof(RemovedText));
+        }
+        else if (Current is null)
+        {
+            await DeleteAsync(row);
+        }
+    }
+
+    private sealed record RemovedService(Guid Environment, LauncherEnvironmentApp Place, int At, string Name, bool IsAlive);
+
+    /// <summary>The services just removed, the last one on top. The pad's own undo knows only cards, and a list belongs to several.</summary>
+    private readonly Stack<RemovedService> _removed = new();
+
+    /// <summary>"Removed “Api”."; null when there is nothing to put back here.</summary>
+    public string? RemovedText => LastRemoved is { } removed ? $"Removed “{removed.Name}”. {(removed.IsAlive ? "It goes on running." : "It stays in your services.")}" : null;
+
+    public ICommand UndoRemoveCommand { get; }
+
+    private RemovedService? LastRemoved => _removed.TryPeek(out RemovedService? last) && last.Environment == Current?.Id && Data.App(last.Place.AppId) is not null && !IsInEnvironment(last.Place.AppId) ? last : null;
+
+    private async Task UndoRemoveAsync()
+    {
+        if (LastRemoved is { } removed && Current is { } environment)
+        {
+            _removed.Pop();
+            List<LauncherEnvironmentApp> apps = [.. environment.Apps];
+            apps.Insert(Math.Min(removed.At, apps.Count), removed.Place);
+            await Catalog.SaveEnvironmentAsync(environment with { Apps = apps });
+        }
+
+        OnPropertyChanged(nameof(RemovedText));
+    }
+
+    /// <summary>The user went on to something else.</summary>
+    private void ForgetRemoved()
+    {
+        _removed.Clear();
+        OnPropertyChanged(nameof(RemovedText));
     }
 
     internal async Task DeleteAsync(EnvironmentServiceRow row)
@@ -793,7 +850,7 @@ public sealed partial class EnvironmentElementViewModel : CoreElementViewModel<E
             Rows.RemoveAt(Rows.Count - 1);
         }
 
-        Notify(nameof(EnvironmentName), nameof(EnvironmentChoices), nameof(IsEmpty), nameof(OffersChoice), nameof(EmptyText));
+        Notify(nameof(EnvironmentName), nameof(EnvironmentChoices), nameof(IsEmpty), nameof(OffersChoice), nameof(EmptyText), nameof(RemovedText));
         AfterStatus();
     }
 

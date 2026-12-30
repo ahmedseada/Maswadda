@@ -16,6 +16,7 @@ namespace Maswadda.App.Elements;
 public sealed class EnvironmentPanel : Border
 {
     public static readonly DependencyProperty DropCommandProperty = DependencyProperty.Register(nameof(DropCommand), typeof(ICommand), typeof(EnvironmentPanel));
+    public static readonly DependencyProperty HasRemoveProperty = Flag(nameof(HasRemove));
     public static readonly DependencyProperty HasPublishProperty = Flag(nameof(HasPublish));
     public static readonly DependencyProperty HasTimeProperty = Flag(nameof(HasTime));
     public static readonly DependencyProperty HasRestartProperty = Flag(nameof(HasRestart));
@@ -25,6 +26,15 @@ public sealed class EnvironmentPanel : Border
     public EnvironmentPanel()
     {
         AllowDrop = true;
+        CardLinePanel.Watch(this);
+        AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is Button button && DataContext is EnvironmentElementViewModel card && button.Command == card.UndoRemoveCommand
+                && FolderTreePanel.Find<ItemsControl>(this, l => ReferenceEquals(l.ItemsSource, card.Rows)) is { } list)
+            {
+                CardLinePanel.FocusNew(list);
+            }
+        }), handledEventsToo: true);
     }
 
     /// <summary>Gets the dropped paths and addresses as an <see cref="IReadOnlyList{T}"/> of text.</summary>
@@ -33,6 +43,9 @@ public sealed class EnvironmentPanel : Border
         get => (ICommand?)GetValue(DropCommandProperty);
         set => SetValue(DropCommandProperty, value);
     }
+
+    /// <summary>A narrower card has it in the setup and the menu.</summary>
+    public bool HasRemove => (bool)GetValue(HasRemoveProperty);
 
     public bool HasPublish => (bool)GetValue(HasPublishProperty);
 
@@ -48,6 +61,7 @@ public sealed class EnvironmentPanel : Border
     {
         if (!double.IsInfinity(constraint.Width))
         {
+            SetValue(HasRemoveProperty, constraint.Width >= 430);
             SetValue(HasPublishProperty, constraint.Width >= 405);
             SetValue(HasTimeProperty, constraint.Width >= 380);
             SetValue(HasRestartProperty, constraint.Width >= 325);
@@ -99,7 +113,7 @@ public sealed class EnvironmentPanel : Border
 }
 
 /// <summary>One service: its right-click menu is the row's, not the card's.</summary>
-public sealed class EnvironmentRowPanel : DockPanel
+public sealed class EnvironmentRowPanel : CardLinePanel
 {
     protected override void OnContextMenuOpening(ContextMenuEventArgs e)
     {
@@ -109,6 +123,7 @@ public sealed class EnvironmentRowPanel : DockPanel
         }
 
         var menu = new ContextMenu { PlacementTarget = this, Placement = PlacementMode.MousePoint };
+        MenuOpens();
         ActionMenuBuilder.Populate(menu, row.BuildMenu());
         menu.IsOpen = true;
         e.Handled = true;

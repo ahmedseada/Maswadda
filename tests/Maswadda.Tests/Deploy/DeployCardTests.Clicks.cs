@@ -1,3 +1,4 @@
+using System.Windows.Media;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
@@ -23,6 +24,7 @@ public sealed partial class DeployCardTests
 
     private Window _window = null!;
 
+    private const string RemoveIt = "Remove from this card";
     private SpatialCanvasControl _padControl = null!;
 
     [Fact]
@@ -33,11 +35,11 @@ public sealed partial class DeployCardTests
 
         // Not connected: what needs IIS says so, on hover and in the menu.
         await RunAsync(card.RefreshCommand);
-        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Log", true, "Log"), ("Versions", true, "Versions")], await ButtonsAsync(0));
+        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Log", true, "Log"), ("Versions", true, "Versions"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
         Assert.Equal(
         [
             "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", "Log", "Versions", "Set Up", "Rename",
-            "Choose Place…", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Remove from Card…"
+            "Choose Place…", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Remove from This Card…"
         ], await MenuAsync(0));
 
         // The button and the first publish ask, in the card.
@@ -81,7 +83,7 @@ public sealed partial class DeployCardTests
         List<string> opened = [];
         card.OpenAddress = opened.Add;
 
-        Assert.Equal([("Publish or deploy", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Log", true), ("Versions", true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
+        Assert.Equal([("Publish or deploy", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Log", true), ("Versions", true), (RemoveIt, true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
         await ClickAsync(0, "Stop");
         await Eventually.TrueAsync(() => row.StateText == "Stopped" && row.ToggleCommand.CanExecute(null));
         Assert.Contains("- Deploy: The newest version is live already", await MenuAsync(0));
@@ -128,7 +130,7 @@ public sealed partial class DeployCardTests
         await PickAsync(0, "Duplicate");
         await Eventually.TrueAsync(() => card.Rows.Count == 3);
         Assert.Equal("shop copy", card.Rows[1].Name);
-        await PickAsync(1, "Remove from Card…");
+        await PickAsync(1, "Remove from This Card…");
         await Eventually.TrueAsync(() => card.Rows.Count == 2);
         Assert.Empty(_iis.Taken());
         await PickAsync(0, "Remove from IIS…");
@@ -215,7 +217,7 @@ public sealed partial class DeployCardTests
         string[] busy = await MenuAsync(0);
         Assert.Equal("Cancel", busy[0]);
         const string why = ": It is being published";
-        Assert.All(["Publish", "Deploy", "Publish and Deploy", "Stop", "Restart", "Move…", "Remove from IIS…", "Remove from Card…"], a => Assert.Contains($"- {a}{why}", busy));
+        Assert.All(["Publish", "Deploy", "Publish and Deploy", "Stop", "Restart", "Move…", "Remove from IIS…", "Remove from This Card…"], a => Assert.Contains($"- {a}{why}", busy));
         Assert.All(["Open in the Browser", "Log", "Versions", "Set Up", "Rename", "Duplicate"], a => Assert.Contains(a, busy)); // what runs is still there
         await ClickInCardAsync("Cancel");
         await Eventually.TrueAsync(() => !row.IsBusy);
@@ -237,7 +239,7 @@ public sealed partial class DeployCardTests
         card.HeldBy = "Sam";
         await Eventually.TrueAsync(() => card.IsHeld != wasHeld && !card.CanUse);
         await HiddenDesktop.SettleAsync();
-        Assert.All((await ButtonsAsync(0)).Where(b => b.Name is "Publish or deploy" or "Stop" or "Restart"), b => Assert.Equal((false, "The card can't be changed now"), (b.IsEnabled, b.Tip)));
+        Assert.All((await ButtonsAsync(0)).Where(b => b.Name is "Publish or deploy" or "Stop" or "Restart" or RemoveIt), b => Assert.Equal((false, "The card can't be changed now"), (b.IsEnabled, b.Tip)));
         Assert.Empty(row.BuildMenu());
     });
 
@@ -396,6 +398,67 @@ public sealed partial class DeployCardTests
         _creation.Folder = Out;
         await PickAsync(3, "Publish Folder", then: "A folder of its own…");
         await Eventually.TrueAsync(() => card.Rows[3].FolderPath == Out);
+    });
+
+    /// <summary>With the card selected, as it is after a click: Delete is for the line, and never reaches the card.</summary>
+    [Fact]
+    public Task Clicks_ToRemoveAProject() => InOwnProcessAsync(nameof(Clicks_ToRemoveAProject), async () =>
+    {
+        DeployElementViewModel card = await ShowPadAsync(Project("a", source: Source("a")), Project("b"), Project("c"), Project("d"));
+        _window.PreviewKeyDown += (_, e) => // as the windows of the app do
+        {
+            if (CardLinePanel.TakesKey(e.Key, Keyboard.Modifiers, e.IsRepeat))
+            {
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Delete)
+            {
+                _h.Board.DeleteSelectedCommand.Execute(null);
+            }
+        };
+        card.IsSelected = true;
+        await HiddenDesktop.HoverAsync(Lines()[1]);
+        CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), "deploy-remove", 1.5);
+        _dialogs.Accept = false;
+        await ClickAsync(1, RemoveIt);
+        Assert.Contains("IIS and the publish folder are not touched", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        Assert.Equal(4, card.Rows.Count);
+        _dialogs.Accept = true;
+        await ClickAsync(1, RemoveIt);
+        await NamesAsync("a", "c", "d");
+        await HiddenDesktop.PressAsync(_window, Key.Delete); // the next line has the keyboard
+        await NamesAsync("a", "d");
+        await HiddenDesktop.PressAsync(_window, Key.Delete);
+        await NamesAsync("a");
+
+        // Nothing is removed while it is published, and the card says why. The setup has it too.
+        await HiddenDesktop.ClickAsync(NameOf(0));
+        _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        card.Rows[0].PublishCommand.Execute(null);
+        await Eventually.TrueAsync(() => card.Rows[0].IsBusy);
+        await HiddenDesktop.SettleAsync();
+        Assert.Equal((false, "It is being published"), (InSetup("Remove…").IsEnabled, InSetup("Remove…").ToolTip));
+        ((Button)NameOf(0)).Focus();
+        await HiddenDesktop.PressAsync(_window, Key.Delete);
+        Assert.Equal((1, "a: It is being published"), (card.Rows.Count, card.Notice));
+        _publisher.Gate.SetResult();
+        await Eventually.TrueAsync(() => !card.Rows[0].IsBusy);
+        await HiddenDesktop.SettleAsync();
+        await Eventually.TrueAsync(() => InSetup("Remove…").IsEnabled);
+        InSetup("Remove…").BringIntoView();
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync((Button)InSetup("Remove…"));
+        await Eventually.TrueAsync(() => card.Rows.Count == 0);
+        Assert.Contains(card, _h.Board.Items);
+        Assert.Empty(_iis.Taken());
+        Assert.True(await _h.Board.UndoAsync());
+        Assert.Equal("a", Assert.Single(Card(card.Id).Rows).Name);
+
+        async Task NamesAsync(params string[] names)
+        {
+            await Eventually.TrueAsync(() => card.Rows.Select(r => r.Name).SequenceEqual(names) && Keyboard.FocusedElement is Button { IsVisible: true });
+            Assert.Contains(card, _h.Board.Items);
+        }
     });
 
     [Fact]

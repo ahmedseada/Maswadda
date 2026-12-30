@@ -194,6 +194,8 @@
                     <Button Content="Terminal" Command="{Binding TerminalCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
                     <Button Content="Folder" Command="{Binding OpenFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
                     <Button Content="Restart" Command="{Binding RestartCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding IsAlive, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Content="Remove" Command="{Binding RemoveCommand}" IsEnabled="{Binding CanRemove}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding RemoveTip}" ToolTipService.ShowOnDisabled="True"
+                            Visibility="{Binding IsInList, Converter={StaticResource BoolToVisibility}}"/>
                     <Button Content="Delete…" Command="{Binding DeleteCommand}" Style="{StaticResource ElementInlineButtonStyle}"/>
                 </WrapPanel>
             </StackPanel>
@@ -213,6 +215,9 @@
                           Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVisibility}}"/>
                 </Grid>
 
+                <!-- Seen on hover and with the keyboard; it keeps its place, so nothing moves. -->
+                <Button x:Name="Remove" DockPanel.Dock="Right" Content="×" FontSize="14" Command="{Binding RemoveCommand}" IsEnabled="{Binding CanRemove}" Style="{StaticResource EnvironmentRowButtonStyle}" Opacity="0"
+                        ToolTip="{Binding RemoveTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Remove from this card"/>
                 <Button x:Name="Output" DockPanel.Dock="Right" Command="{Binding OutputCommand}" IsEnabled="{Binding CanShowOutput}" Style="{StaticResource EnvironmentRowButtonStyle}" ToolTip="Output" AutomationProperties.Name="Output">
                     <Path Data="{StaticResource IconEnvironmentOutput}" Style="{StaticResource EnvironmentGlyphStyle}"/>
                 </Button>
@@ -274,15 +279,20 @@
             </DataTrigger>
             <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
                 <Setter TargetName="Publish" Property="Opacity" Value="1"/>
+                <Setter TargetName="Remove" Property="Opacity" Value="1"/>
             </Trigger>
             <Trigger SourceName="Row" Property="IsKeyboardFocusWithin" Value="True">
                 <Setter TargetName="Publish" Property="Opacity" Value="1"/>
+                <Setter TargetName="Remove" Property="Opacity" Value="1"/>
             </Trigger>
             <DataTrigger Binding="{Binding IsPublishing}" Value="True">
                 <Setter TargetName="Publish" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="CancelPublish" Property="Visibility" Value="Visible"/>
             </DataTrigger>
             <!-- What does not fit the width of the card. -->
+            <DataTrigger Binding="{Binding HasRemove, RelativeSource={RelativeSource AncestorType=elements:EnvironmentPanel}}" Value="False">
+                <Setter TargetName="Remove" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
             <DataTrigger Binding="{Binding HasPublish, RelativeSource={RelativeSource AncestorType=elements:EnvironmentPanel}}" Value="False">
                 <Setter TargetName="PublishPlace" Property="Visibility" Value="Collapsed"/>
             </DataTrigger>
@@ -466,6 +476,10 @@
                     <StackPanel DockPanel.Dock="Bottom">
                         <ContentControl Content="{Binding Pick}" ContentTemplate="{StaticResource EnvironmentPickTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding HasPick, Converter={StaticResource BoolToVisibility}}"/>
                         <ContentControl Content="{Binding Publish}" ContentTemplate="{StaticResource EnvironmentPublishTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding HasPublish, Converter={StaticResource BoolToVisibility}}"/>
+                        <DockPanel Margin="0,5,0,0" Visibility="{Binding RemovedText, Converter={StaticResource NullToVisibility}}">
+                            <Button DockPanel.Dock="Right" Content="Undo" Command="{Binding UndoRemoveCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Puts it back" AutomationProperties.Name="Undo the removal"/>
+                            <TextBlock Text="{Binding RemovedText}" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="2,0,0,0" Foreground="{DynamicResource TextMutedBrush}" AutomationProperties.LiveSetting="Polite"/>
+                        </DockPanel>
                         <WrapPanel Margin="0,5,0,0">
                             <Button Content="Done" Command="{Binding DoneChoosingCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0" Visibility="{Binding IsChoosing, Converter={StaticResource BoolToVisibility}}"/>
                             <Button Content="+ Add service" elements:ElementBehaviors.ActionsMenuOnClick="{Binding AddChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" ToolTip="Or drop it here, or paste it. Adding starts nothing."/>

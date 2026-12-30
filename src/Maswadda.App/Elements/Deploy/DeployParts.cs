@@ -28,6 +28,7 @@ public sealed class DeployPanel : Border
     public DeployPanel()
     {
         AllowDrop = true;
+        CardLinePanel.Watch(this);
         _timer.Tick += (_, _) => Look();
         Loaded += (_, _) => _ = Dispatcher.InvokeAsync(() =>
         {
@@ -120,7 +121,7 @@ public interface IDeployMenu
 }
 
 /// <summary>One line of the card: its right-click menu is the line's, not the card's.</summary>
-public sealed class DeployRowPanel : DockPanel
+public sealed class DeployRowPanel : CardLinePanel
 {
     protected override void OnContextMenuOpening(ContextMenuEventArgs e)
     {
@@ -130,6 +131,7 @@ public sealed class DeployRowPanel : DockPanel
         }
 
         var menu = new ContextMenu { PlacementTarget = this, Placement = PlacementMode.MousePoint };
+        MenuOpens();
         ActionMenuBuilder.Populate(menu, actions);
         menu.IsOpen = true;
         e.Handled = true;

@@ -17,7 +17,7 @@ public enum DeployTone
 }
 
 /// <summary>One project of the card.</summary>
-public sealed class DeployRow : ObservableObject, IDeployMenu
+public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 {
     private readonly DeployElementViewModel _card;
     private DeployRun? _run;
@@ -54,7 +54,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
         MoveUpCommand = Command(() => card.MoveAsync(this, -1), () => card.CanUse, "Move");
         MoveDownCommand = Command(() => card.MoveAsync(this, 1), () => card.CanUse, "Move");
         RemoveFromIisCommand = Command(() => card.RemoveFromIisAsync(this), () => WhyNotInIis is null, "Remove from IIS");
-        RemoveCommand = Command(() => card.RemoveAsync(this), () => card.CanUse && !IsBusy, "Remove from Card");
+        RemoveCommand = Command(() => card.RemoveAsync(this), () => WhyNotRemoved is null, "Remove from This Card");
         CancelCommand = new RelayCommand(() => card.Runs?.Cancel(Project.Id), () => card.CanUse);
         OpenCommand = new RelayCommand(() => card.Open(AddressThere), () => AddressThere.Length > 0);
         CopyCommand = new RelayCommand(() => card.Copy(AddressThere, "The address"), () => AddressThere.Length > 0);
@@ -230,6 +230,12 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
     private string? WhyNotNow => !_card.CanUse ? "The card can't be changed now"
         : IsBusy ? _run!.State == DeployState.Publishing ? "It is being published" : "It is being deployed"
         : null;
+
+    public string? WhyNotRemoved => WhyNotNow;
+
+    public string RemoveTip => WhyNotRemoved ?? "Remove from this card";
+
+    public void SayWhyNotRemoved() => _card.Say($"{Name}: {WhyNotRemoved}");
 
     private string? WhyNotChanged => WhyNotNow ?? (IsChanging ? "IIS is still changing it" : null);
 
@@ -439,7 +445,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
             menu.Add(new ActionDescriptor("deploy.undeploy", "Remove from IIS…", RemoveFromIisCommand) { Group = ActionGroups.Danger, Order = 0, IsDestructive = true, ToolTip = WhyNotInIis ?? "The card keeps the project" });
         }
 
-        menu.Add(new ActionDescriptor("deploy.remove", "Remove from Card…", RemoveCommand) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash", ToolTip = WhyNotNow ?? "IIS is not touched" });
+        menu.Add(new ActionDescriptor("deploy.remove", "Remove from This Card…", RemoveCommand) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash", ToolTip = WhyNotRemoved ?? "IIS is not touched" });
         return menu.Build();
     }
 

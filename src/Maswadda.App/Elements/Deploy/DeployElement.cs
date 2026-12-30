@@ -536,9 +536,11 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
     }
 
+    internal void Say(string text) => Notice = text;
+
     internal async Task RemoveAsync(DeployRow row)
     {
-        if (await ConfirmAsync($"Remove “{row.Name}” from the card?", "Its published files go with it. IIS and the publish folder are not touched: what is deployed stays there and goes on. Ctrl+Z brings it back.", "Remove"))
+        if (await ConfirmAsync($"Remove “{row.Name}” from this card?", "Its published files go with it. IIS and the publish folder are not touched: what is deployed stays there and goes on. Ctrl+Z brings it back.", "Remove"))
         {
             await ApplyAsync(core => core.Remove(row.Project.Id));
         }

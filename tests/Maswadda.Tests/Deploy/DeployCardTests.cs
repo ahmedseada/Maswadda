@@ -893,12 +893,12 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         await Eventually.TrueAsync(() => Lines().Length == 2);
         await HiddenDesktop.SettleAsync();
 
-        Assert.Contains("Remove from Card…", await MenuAsync(Lines()[0]));
+        Assert.Contains("Remove from This Card…", await MenuAsync(Lines()[0]));
         Assert.Contains("Remove from IIS…", await MenuAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(b => b.Text == "shop")));
         Assert.Contains("Versions", await MenuAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(b => b.Text == "Running")));
         Assert.DoesNotContain("Remove from IIS…", await MenuAsync(Lines()[1]));
         string[] whole = await MenuAsync(SmallCard.In<TextBlock>(pad).First(b => b.Text == "Deploy" && b.IsVisible));
-        Assert.DoesNotContain("Remove from Card…", whole);
+        Assert.DoesNotContain("Remove from This Card…", whole);
         Assert.NotEmpty(whole);
 
         await RunAsync(card.ShowIisCommand);
