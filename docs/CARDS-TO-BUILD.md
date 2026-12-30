@@ -73,7 +73,7 @@ Published projects, where each one goes in IIS, and how it is there.
 - **State:** asked from IIS and the project, never stored. A newer copy of the card finds what is installed.
 - **Versions:** the live one and the two before it. Older ones go by date.
 - **IIS view:** websites and pools, with start, stop, recycle, create, delete, addresses, folder, pool and account.
-- **Later:** nginx.
+- **Later:** nginx. Only planned, not started: see [DEPLOY-TO-NGINX-PLAN.md](DEPLOY-TO-NGINX-PLAN.md).
 
 ## SSH
 
