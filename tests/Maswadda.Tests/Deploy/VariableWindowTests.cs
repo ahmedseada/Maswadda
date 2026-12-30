@@ -95,8 +95,101 @@ public sealed class VariableWindowTests
             Save(window, "variables-before-deploy", theme);
             window.Close();
             Assert.False(((DeployVariablesViewModel)window.DataContext).IsAccepted);
+            await ClicksAsync(theme);
         }
     }
+
+    /// <summary>With the mouse: the computer and back, my user, another name, and a deploy without them.</summary>
+    private static async Task ClicksAsync(string theme)
+    {
+        using var bench = new VariableBench("SERVER01");
+        Guid api = bench.App("Vars_API", true, "VARS_TEST_COLOR", "VARS_API_KEY"), report = bench.App("Vars Report", true, "VARS_TEST_COLOR");
+        bench.Change(report, p => p with { PoolMates = ["Vars_API"] });
+        bench.Windows.OfComputer["VARS_TEST_COLOR"] = "green";
+        await bench.Store.ChangeAsync(bench.Id, _ => new DeployVariables { From = "DEV-PC", Suggested = [new(api, "VARS_API_KEY", "Vars.dll", null, VariableOrigin.Project, true, true)] });
+        await bench.Setter.SetAsync(bench, [new VariableWish("VARS_TEST_COLOR", null, VariableState.Set, "blue", false)]);
+        DeployVariablesWindow window = await ShowAsync(new DeployVariablesViewModel(bench, bench.Setter));
+        var model = (DeployVariablesViewModel)window.DataContext;
+        Assert.Single(model.Rows, r => r.Name == "VARS_API_KEY");
+        Save(window, "fixed-one-row", theme);
+        Assert.Equal("Set VARS_TEST_COLOR", NameOf(Button("VARS_TEST_COLOR", "Set")));
+        Assert.Equal("Show the value of VARS_API_KEY", NameOf(Of<Button>("VARS_API_KEY").Single(b => b.Content is System.Windows.Shapes.Path)));
+        Assert.Equal("Value of VARS_TEST_COLOR", NameOf(Of<TextBox>("VARS_TEST_COLOR").Single(b => b.IsVisible)));
+        Assert.DoesNotContain(Of<Button>("VARS_TEST_COLOR"), b => b.IsVisible && Equals(b.Content, VariableRowViewModel.PutBackText));
+
+        await ClickAsync(SmallCard.In<RadioButton>(window).Single(b => Equals(b.Content, "This computer")));
+        TextBox box = Of<TextBox>("VARS_TEST_COLOR").Single(b => b.IsVisible);
+        Assert.Equal("green", box.Text);
+        box.Text = "red";
+        await ClickAsync(Button("VARS_TEST_COLOR", "Set"));
+        await IdleAsync();
+        Assert.Equal(("red", "red"), (bench.Windows.OfComputer["VARS_TEST_COLOR"], Of<TextBox>("VARS_TEST_COLOR").Single(b => b.IsVisible).Text));
+        Assert.Equal("system variable of SERVER01  ·  Vars_API, Vars Report have their own value, which wins", model.Rows.Single(r => r.Name == "VARS_TEST_COLOR").Note);
+        Assert.True(Restart().IsVisible);
+        Save(window, "fixed-computer", theme);
+
+        Button back = Button("VARS_TEST_COLOR", VariableRowViewModel.PutBackText);
+        Assert.Equal("Put Back the Old System Variable, VARS_TEST_COLOR", NameOf(back));
+        await ClickAsync(back);
+        await IdleAsync();
+        Assert.Equal(("green", "green"), (bench.Windows.OfComputer["VARS_TEST_COLOR"], Of<TextBox>("VARS_TEST_COLOR").Single(b => b.IsVisible).Text));
+        Assert.False(Restart().IsVisible);
+        Assert.DoesNotContain(Of<Button>("VARS_TEST_COLOR"), b => b.IsVisible && Equals(b.Content, VariableRowViewModel.PutBackText));
+        Assert.DoesNotContain("restart", bench.Iis.Calls);
+
+        await ClickAsync(SmallCard.In<RadioButton>(window).Single(b => Equals(b.Content, "My user")));
+        Of<TextBox>("VARS_TEST_COLOR").Single(b => b.IsVisible).Text = "mine";
+        await ClickAsync(Button("VARS_TEST_COLOR", "Set"));
+        await IdleAsync();
+        Assert.Equal(("mine", "green"), (bench.Windows.OfUser["VARS_TEST_COLOR"], bench.Windows.OfComputer["VARS_TEST_COLOR"]));
+
+        await ClickAsync(SmallCard.In<RadioButton>(window).Single(b => Equals(b.Content, "These apps")));
+        ((TextBox)window.FindName("NewName")).Text = "VARS_ADDED";
+        await ClickAsync(SmallCard.In<Button>(window).Single(b => Equals(b.Content, "Add")));
+        Of<TextBox>("VARS_ADDED").Single(b => b.IsVisible).Text = "1";
+        await ClickAsync(Button("VARS_ADDED", "Set"));
+        await IdleAsync();
+        Assert.Equal(("1", "1"), (bench.Iis.Installed[api]["VARS_ADDED"].Value, bench.Iis.Installed[report]["VARS_ADDED"].Value));
+        window.Close();
+
+        int before = bench.Iis.Calls.Count;
+        window = await ShowAsync(new DeployVariablesViewModel(bench, bench.Setter, deploying: [api]));
+        model = (DeployVariablesViewModel)window.DataContext;
+        bool isClosed = false;
+        window.Closed += (_, _) => isClosed = true;
+        await ClickAsync(SmallCard.In<Button>(window).Single(b => Equals(b.Content, "Deploy Without")));
+        await Eventually.TrueAsync(() => isClosed);
+        Assert.True(model.IsAccepted);
+        Assert.Equal(before, bench.Iis.Calls.Count);
+        Assert.Contains("VARS_API_KEY", (await bench.Store.ReadAsync(bench.Id)).Asked[api]); // not asked for again
+
+        IEnumerable<T> Of<T>(string name)
+            where T : FrameworkElement => SmallCard.In<T>(window).Where(b => b.DataContext is VariableRowViewModel row && row.Name == name);
+
+        Button Button(string name, string content) => Of<Button>(name).Single(b => b.IsVisible && Equals(b.Content, content));
+
+        Button Restart() => SmallCard.In<Button>(window).Single(b => Equals(b.Content, "Restart IIS Now"));
+
+        async Task IdleAsync()
+        {
+            await Eventually.TrueAsync(() => !model.IsBusy);
+            await HiddenDesktop.SettleAsync();
+        }
+
+        async Task ClickAsync(System.Windows.Controls.Primitives.ButtonBase button)
+        {
+            button.BringIntoView();
+            await HiddenDesktop.SettleAsync();
+            bool isClicked = false;
+            button.Click += (_, _) => isClicked = true;
+            await HiddenDesktop.ClickAsync(button);
+            Assert.True(isClicked, $"The click did not reach {button.Content}.");
+            await HiddenDesktop.SettleAsync();
+        }
+    }
+
+    /// <summary>What a screen reader says.</summary>
+    private static string NameOf(UIElement element) => System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(element).GetName();
 
     /// <summary>A card from another computer: a missing value, one to check, secrets and ordinary ones.</summary>
     private static VariableBench Sample()

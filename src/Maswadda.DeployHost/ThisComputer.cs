@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using Maswadda.Application.Deploy;
@@ -60,6 +62,26 @@ internal sealed partial class ThisComputer : IComputer
         }
     }
 
+    public DateTimeOffset? IisStart()
+    {
+        try
+        {
+            using var activation = new ServiceController(Activation);
+            var status = default(ServiceStatus);
+            if (!QueryServiceStatusEx(activation.ServiceHandle, 0, ref status, Marshal.SizeOf<ServiceStatus>(), out _) || status.Process == 0)
+            {
+                return null;
+            }
+
+            using var process = Process.GetProcessById(status.Process);
+            return process.StartTime;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or Win32Exception)
+        {
+            return null;
+        }
+    }
+
     /// <summary>What needs the service comes before it, so that everything can be stopped in this order.</summary>
     private static void Collect(ServiceController service, List<ServiceController> all)
     {
@@ -102,6 +124,25 @@ internal sealed partial class ThisComputer : IComputer
         {
             throw new DeployException($"IIS did not start again ({string.Join(", ", left)}). Start it in Windows' Services.");
         }
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryServiceStatusEx(SafeHandle service, int level, ref ServiceStatus status, int size, out int needed);
+
+    /// <summary>SERVICE_STATUS_PROCESS.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ServiceStatus
+    {
+        public int Type;
+        public int State;
+        public int Accepts;
+        public int ExitCode;
+        public int OwnExitCode;
+        public int CheckPoint;
+        public int WaitHint;
+        public int Process;
+        public int Flags;
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "SendMessageTimeoutW")]

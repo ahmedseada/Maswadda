@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Maswadda.App.Controls"
+        xmlns:conv="clr-namespace:Maswadda.App.Converters"
         xmlns:elements="clr-namespace:Maswadda.App.Elements"
         Style="{StaticResource ThemedWindowStyle}"
         Title="{Binding Title, Mode=OneTime}"
@@ -104,10 +105,13 @@
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" Width="16" Height="16" Stretch="None"/>
                         </Button>
                     </Grid>
+                    <Button Content="{x:Static elements:VariableRowViewModel.PutBackText}" Command="{Binding PutBackCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Margin="0,3,0,0"
+                            ToolTip="It gets the value back that it had before a Deploy card changed it. This changes only the variable of this computer." ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="{Binding PutBackLabel, Mode=OneTime, Converter={x:Static conv:AccessKeyConverter.Instance}}" Visibility="{Binding CanPutBack, Mode=OneTime, Converter={StaticResource BoolToVisibility}}"/>
                     <TextBlock Text="{Binding Said}" Style="{StaticResource Small}" Foreground="{DynamicResource SuccessBrush}" AutomationProperties.LiveSetting="Polite" Visibility="{Binding Said, Converter={StaticResource NullToVisibility}}"/>
                     <TextBlock Text="{Binding Problem}" Style="{StaticResource Small}" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Assertive" Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
                 </StackPanel>
-                <Button Grid.Column="2" Content="Set" Command="{Binding SetCommand}" ToolTip="{Binding SetTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.HelpText="{Binding SetTip}" MinWidth="52" MinHeight="31" Margin="8,0,0,0" VerticalAlignment="Top" AutomationProperties.Name="{Binding SetLabel, Mode=OneTime}"/>
+                <Button Grid.Column="2" Content="Set" Command="{Binding SetCommand}" ToolTip="{Binding SetTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.HelpText="{Binding SetTip}" MinWidth="52" MinHeight="31" Margin="8,0,0,0" VerticalAlignment="Top" AutomationProperties.Name="{Binding SetLabel, Mode=OneTime, Converter={x:Static conv:AccessKeyConverter.Instance}}"/>
             </Grid>
         </DataTemplate>
     </Window.Resources>

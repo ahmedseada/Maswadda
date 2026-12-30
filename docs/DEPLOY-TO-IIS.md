@@ -85,9 +85,13 @@ variables that the projects read and lists them. Each has a name, a box with its
 
 | Set for | Where it goes | When an app has it |
 |---|---|---|
-| These apps | The `web.config` of the installed copy | At once: the app starts again. If it does not start, it gets its old values back |
+| These apps | The `web.config` of the installed copy | At once: the app starts again, and others of its pool can too. If it does not start, it gets its old values back |
 | This computer | Windows' system variables. Every program sees them, and every user can read them | After IIS restarts |
 | My user | The variables of your Windows user | Only when its pool runs as your account |
+
+The box shows the value of the place that is chosen. An app's own value wins over both others, and the row says so. The window names the apps
+that Set restarts. Current versions of Microsoft's ASP.NET Core module start the whole application pool again when a `web.config` changes,
+older ones only that app, so it also names what shares the pool.
 
 A value set for the card is for all projects of the list that the card shows, also those you deploy later. Each list has its own values, so
 Test and Live can use different databases. **Duplicate…** starts the new list with the values of the old one, and a duplicated project keeps
@@ -95,16 +99,22 @@ its own values. Clearing the card takes its values away too, and Ctrl+Z brings t
 leave it out. A project's own value counts first, then the card's, then what the project's `web.config` brings. New versions, going back
 and moving keep what is set.
 
-**This computer** never changes `PATH` or another name that Windows needs. Right-click a variable to put the old value back. IIS gives apps
+**This computer** never changes `PATH` or another name that Windows needs. **Put Back the Old System Variable** stands under a value that a
+Deploy card changed. IIS gives apps
 the system variables that it had when it started, so a new value needs a restart of IIS, not only of the pool:
 [Microsoft's page](https://learn.microsoft.com/aspnet/core/fundamentals/environments) says to stop its services with `net stop was /y` and
 start them with `net start w3svc`, or to restart the server. The window offers **Restart IIS Now** and names every website that stops for a
-moment. It never does this by itself.
+moment. It never does this by itself, and the offer goes when IIS and Windows have the same values again.
 
 An npm project has its variables in its result from the build on, and everybody who opens the page can read them. They are used when you
 publish it, not in IIS. Angular's own values are in its environment files; choose one with **Environment**.
 
-**Passwords and keys** are shown as dots, and the card keeps them encrypted for your Windows user. In IIS they are plain text in the
+A **password or key** set for the card goes only to the projects that read its name, and the row names them. A project that has it without
+reading it loses it with its next deploy or **Set**. When a project's code can't be looked into, for example a program that is one file, the row
+says that it does not get the value; it keeps one that it has already. To give a secret to such a project, or to one that puts the name
+together while it runs, open the variables of that project and set it there. On a card with one project it is always for that one.
+
+Passwords and keys are shown as dots, and the card keeps them encrypted for your Windows user. In IIS they are plain text in the
 `web.config`, which only administrators and the account of the app's pool can read. Apps that share a pool share that account, so each can
 read the other's. Give an app with a password a pool of its own. An export holds only the names of secrets, unless you tick
 **Include these secret values**.

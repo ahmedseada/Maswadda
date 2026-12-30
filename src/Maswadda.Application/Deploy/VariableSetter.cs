@@ -20,8 +20,11 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
 {
     public IWindowsVariables Windows => windows;
 
-    /// <summary>System variables were changed since IIS started, so its apps do not have them yet.</summary>
+    /// <summary>IIS runs with other system variables than Windows has now, because of a change from here.</summary>
     public bool NeedsRestart { get; private set; }
+
+    /// <summary>What IIS started with, for each name that was changed since then.</summary>
+    private readonly Dictionary<string, (string? Value, DateTimeOffset At)> _ofIis = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Scans the projects and asks IIS when the card is connected.</summary>
     /// <param name="known">What was read before: its scan is used again.</param>
@@ -66,11 +69,12 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
         ArgumentNullException.ThrowIfNull(card);
         DeployVariables before = await store.ReadAsync(card.Id, ct).ConfigureAwait(false);
         DeployVariables now = await KeepAsync(card, wishes, ct).ConfigureAwait(false);
-        Dictionary<Guid, IReadOnlyList<VariableChange>> todo = Todo();
+        Dictionary<Guid, AppVariables> found = [];
+        Dictionary<Guid, IReadOnlyList<VariableChange>> todo = await TodoAsync().ConfigureAwait(false);
         if (todo.Count > 0 && !card.IsConnected)
         {
             await card.ConnectAsync(ct).ConfigureAwait(false);
-            todo = Todo(); // only now it is known what really is in IIS
+            todo = await TodoAsync().ConfigureAwait(false); // only now it is known what really is in IIS
         }
 
         List<WishResult> results = [];
@@ -98,10 +102,35 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
 
         return results;
 
-        Dictionary<Guid, IReadOnlyList<VariableChange>> Todo() => card.Projects.Where(p => p is { Kind: DeployKind.AspNetCore, IsDeployed: true }).Select(p => (p.Id, Changes: (IReadOnlyList<VariableChange>)
-        [
-            .. ChangesOf(now, card.List, p.Id).Where(c => wishes.Any(w => VariableRules.Same(w.Name, c.Name) && (w.Project == p.Id || (w.Project is null && !c.IsOfProject))))
-        ])).Where(p => p.Changes.Count > 0).ToDictionary(p => p.Id, p => p.Changes);
+        async Task<Dictionary<Guid, IReadOnlyList<VariableChange>>> TodoAsync()
+        {
+            Dictionary<Guid, IReadOnlyList<VariableChange>> all = [];
+            foreach (VariableProject project in card.Projects.Where(p => p is { Kind: DeployKind.AspNetCore, IsDeployed: true }))
+            {
+                if (HasSecretOfCard(now, card.List, project.Id) && !found.ContainsKey(project.Id))
+                {
+                    found[project.Id] = await FindAsync(project, withLive: true, ct).ConfigureAwait(false);
+                }
+
+                IReadOnlyList<VariableChange> changes = ChangesOf(now, card.List, project.Id, found.GetValueOrDefault(project.Id));
+                VariableChange[] wished = [.. changes.Where(c => wishes.Any(w => VariableRules.Same(w.Name, c.Name) && (w.Project == project.Id || (w.Project is null && !c.IsOfProject))))];
+                if (wished.Any(c => c.Reach != VariableReach.Given) || (wished.Length > 0 && changes.Any(c => c.Reach == VariableReach.Nowhere)))
+                {
+                    // An app starts again only when something changes in it. Secrets that it does not read leave it on the way.
+                    IReadOnlyList<IisVariable> there = await InIisAsync(card, project, ct).ConfigureAwait(false) ?? [];
+                    bool Has(VariableChange c) => there.Any(v => VariableRules.Same(v.Name, c.Name) && v.IsSet && (!v.IsOfProject || c.Decides));
+                    wished = [.. wished.Where(c => c.Reach == VariableReach.Given || Has(c))];
+                    wished = wished.Length == 0 ? [] : [.. wished, .. changes.Where(c => c.Reach == VariableReach.Nowhere && !wished.Contains(c) && Has(c))];
+                }
+
+                if (wished.Length > 0)
+                {
+                    all[project.Id] = wished;
+                }
+            }
+
+            return all;
+        }
     }
 
     /// <summary>Only on the card: before a deploy, which brings them to IIS.</summary>
@@ -128,20 +157,44 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
         store.ChangeAsync(card, v => names.Aggregate(v, (all, n) => all.WithAsked(n.Key, n.Value)), ct);
 
     /// <summary>What IIS should have in a project, for the helper.</summary>
-    public IReadOnlyList<VariableChange> ChangesOf(DeployVariables variables, string list, Guid project)
+    /// <param name="found">What the project reads. Without it no secret of the card goes along.</param>
+    public IReadOnlyList<VariableChange> ChangesOf(DeployVariables variables, string list, Guid project, AppVariables? found)
     {
         ArgumentNullException.ThrowIfNull(variables);
+        found ??= Unknown(DeployKind.AspNetCore);
         return
         [
-            .. variables.For(project, list).Select(v => new VariableChange(v.Variable.Name, v.Variable.State == VariableState.Set ? ValueOf(v.Variable) : null, v.Variable.IsSecret, v.Variable.SetAt, v.IsOfProject, v.Decides))
+            .. variables.For(project, list).Select(v => (Of: v, Reach: v.IsOfProject ? VariableReach.Given : variables.ReachOf(project, v.Variable, found))).Select(v => new VariableChange(
+                v.Of.Variable.Name, v.Of.Variable.State == VariableState.Set && v.Reach != VariableReach.Nowhere ? ValueOf(v.Of.Variable) : null, v.Of.Variable.IsSecret, v.Of.Variable.SetAt, v.Of.IsOfProject, v.Of.Decides, v.Reach))
         ];
     }
+
+    private static bool HasSecretOfCard(DeployVariables variables, string list, Guid project) => variables.For(project, list).Any(v => v is { IsOfProject: false, Variable: { IsSecret: true, State: VariableState.Set } });
+
+    /// <param name="withLive">Also what the version that runs reads, when it is another one.</param>
+    private static Task<AppVariables> FindAsync(VariableProject project, bool withLive, CancellationToken ct) => Task.Run(() =>
+    {
+        AppVariables found = Scan(project, ct);
+        if (!withLive || project.LiveFolder is not { } live)
+        {
+            return found;
+        }
+
+        AppVariables running = Scan(project with { Folder = live, Source = string.Empty }, ct);
+        return found with { Needed = [.. found.Needed, .. running.Needed], IsUnsure = found.IsUnsure || running.IsUnsure };
+    }, ct);
 
     /// <summary>What a deploy of the project brings to IIS.</summary>
     public async Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        return card.Projects.FirstOrDefault(p => p.Id == project) is { Kind: DeployKind.AspNetCore } ? ChangesOf(await store.ReadAsync(card.Id, ct).ConfigureAwait(false), card.List, project) : [];
+        if (card.Projects.FirstOrDefault(p => p.Id == project) is not { Kind: DeployKind.AspNetCore } one)
+        {
+            return [];
+        }
+
+        DeployVariables variables = await store.ReadAsync(card.Id, ct).ConfigureAwait(false);
+        return ChangesOf(variables, card.List, project, HasSecretOfCard(variables, card.List, project) ? await FindAsync(one, withLive: false, ct).ConfigureAwait(false) : null);
     }
 
     /// <summary>For a build: what is set for this project, and of the card's values only those that it reads, because a build can put them into files that everybody gets.</summary>
@@ -153,14 +206,14 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
             return [];
         }
 
-        IReadOnlyList<VariableChange> all = ChangesOf(await store.ReadAsync(card.Id, ct).ConfigureAwait(false), card.List, project);
-        if (all.Count == 0)
+        DeployVariables variables = await store.ReadAsync(card.Id, ct).ConfigureAwait(false);
+        if (variables.For(project, card.List).Count == 0)
         {
             return [];
         }
 
-        AppVariables found = await Task.Run(() => Scan(one, ct), ct).ConfigureAwait(false);
-        return [.. all.Where(c => c.Value is not null && (c.IsOfProject || found.Needed.Any(n => VariableRules.Same(n.Name, c.Name))))];
+        AppVariables found = await FindAsync(one, withLive: false, ct).ConfigureAwait(false);
+        return [.. ChangesOf(variables, card.List, project, found).Where(c => c.Value is not null && (c.IsOfProject || found.Needed.Any(n => VariableRules.Same(n.Name, c.Name))))];
     }
 
     public Task CopyAsync(Guid from, Guid to, IReadOnlyDictionary<Guid, Guid> oldProjectOf, CancellationToken ct = default) => Task.Run(async () =>
@@ -219,8 +272,7 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
             await card.ConnectAsync(ct).ConfigureAwait(false);
         }
 
-        await iis.SetComputerVariablesAsync([.. wishes.Select(w => new VariableChange(w.Name, w.Value, w.IsSecret, clock.UtcNow))], ct).ConfigureAwait(false);
-        NeedsRestart = true;
+        await ChangeComputerAsync([.. wishes.Select(w => w.Name)], () => iis.SetComputerVariablesAsync([.. wishes.Select(w => new VariableChange(w.Name, w.Value, w.IsSecret, clock.UtcNow))], ct), ct).ConfigureAwait(false);
         await ForgetCarriedAsync(card, wishes, ct).ConfigureAwait(false);
     }
 
@@ -241,18 +293,55 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
     public async Task<IReadOnlyList<ComputerVariable>> ChangedOfComputerAsync(IVariableCard card, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        return card.IsConnected ? await iis.GetComputerVariablesAsync(ct).ConfigureAwait(false) : [];
+        if (!card.IsConnected)
+        {
+            return [];
+        }
+
+        await CompareWithIisAsync(ct).ConfigureAwait(false);
+        return await iis.GetComputerVariablesAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task PutBackAsync(string name, CancellationToken ct = default)
+    public Task PutBackAsync(string name, CancellationToken ct = default) => ChangeComputerAsync([name], () => iis.PutComputerVariableBackAsync(name, ct), ct);
+
+    private async Task ChangeComputerAsync(IReadOnlyList<string> names, Func<Task> change, CancellationToken ct)
     {
-        await iis.PutComputerVariableBackAsync(name, ct).ConfigureAwait(false);
-        NeedsRestart = true;
+        await CompareWithIisAsync(ct).ConfigureAwait(false);
+        foreach (string name in names)
+        {
+            _ofIis.TryAdd(name, (windows.Find(name, VariableTarget.Computer), clock.UtcNow));
+        }
+
+        try
+        {
+            await change().ConfigureAwait(false);
+        }
+        finally
+        {
+            Compare();
+        }
     }
+
+    /// <summary>IIS can have been restarted by somebody else, too. Then it has what Windows had at that time.</summary>
+    private async Task CompareWithIisAsync(CancellationToken ct)
+    {
+        if (_ofIis.Count > 0 && await iis.GetIisStartAsync(ct).ConfigureAwait(false) is { } start)
+        {
+            foreach (string name in _ofIis.Where(v => v.Value.At < start).Select(v => v.Key).ToList())
+            {
+                _ofIis.Remove(name);
+            }
+        }
+
+        Compare();
+    }
+
+    private void Compare() => NeedsRestart = _ofIis.Any(v => windows.Find(v.Key, VariableTarget.Computer) != v.Value.Value);
 
     public async Task RestartIisAsync(CancellationToken ct = default)
     {
         await iis.RestartIisAsync(ct).ConfigureAwait(false);
+        _ofIis.Clear();
         NeedsRestart = false;
     }
 
@@ -264,9 +353,12 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new AppVariables([], new Dictionary<string, string>(), new Dictionary<string, string>(), [], project.Kind == DeployKind.Static, "Its files can't be read, so nothing was found.");
+            return Unknown(project.Kind);
         }
     }
+
+    private static AppVariables Unknown(DeployKind kind) =>
+        new([], new Dictionary<string, string>(), new Dictionary<string, string>(), [], kind == DeployKind.Static, "Its files can't be read, so nothing was found.") { IsUnsure = true };
 
     private async Task ForgetCarriedAsync(IVariableCard card, IReadOnlyList<VariableWish> wishes, CancellationToken ct)
     {

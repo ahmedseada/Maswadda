@@ -521,6 +521,9 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   agent sees them. `IDeployVariables` is all that the card calls; `DeployVariableCard` is one list of the card for it, and keeps to that list
   when the card shows another one. Every deploy calls `AskVariablesAsync` before its first publish, and `PutAsync` reads the values
   (`ForDeployAsync`) when the version is there. Every publish passes `ForBuildAsync`; `PublishRuns` gets it from `IDeployCards`.
+- `DeployVariables.ReachOf` is the one rule for who gets a secret of the card: those that read it. `VariableSheet` shows it, `VariableSetter` and
+  the helper (`VariableChange.Reach`) do it. The restart notice compares what IIS started with, not whether something was changed.
+- A button with a text as its content loses the first "_" of its accessible name. Bind such a name with `AccessKeyConverter`.
 - Values are kept under `DeployVariables.KeyOf(list)` ("" for the first list) and under the project's id. Whoever gives a project a new id tells it:
   `KeepForAsync` for the same project (both ids then have the same values, for undo and redo), `CopyProjectsAsync` for a copy. Clear gives the
   card a new list, so the old values are found only after an undo. `DeployVariableFiles` drops what nothing uses at the next start.

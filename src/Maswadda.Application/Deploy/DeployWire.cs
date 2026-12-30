@@ -30,11 +30,12 @@ namespace Maswadda.Application.Deploy;
 [JsonDerivedType(typeof(SetComputerVariables), "set-computer-variables")]
 [JsonDerivedType(typeof(PutComputerVariableBack), "put-computer-variable-back")]
 [JsonDerivedType(typeof(RestartIis), "restart-iis")]
+[JsonDerivedType(typeof(IisStart), "iis-start")]
 public abstract record DeployCommand
 {
     /// <summary>Changes wait for each other; reading does not wait.</summary>
     [JsonIgnore]
-    public bool OnlyReads => this is Read or Installed or Status or Log or Variables or RevealVariable or ComputerVariables;
+    public bool OnlyReads => this is Read or Installed or Status or Log or Variables or RevealVariable or ComputerVariables or IisStart;
 
     public sealed record Read : DeployCommand;
 
@@ -81,6 +82,8 @@ public abstract record DeployCommand
     public sealed record PutComputerVariableBack(string Name) : DeployCommand;
 
     public sealed record RestartIis : DeployCommand;
+
+    public sealed record IisStart : DeployCommand;
 }
 
 public enum PoolAction

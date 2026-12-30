@@ -19,6 +19,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
     private readonly HashSet<(string Name, Guid Project)> _own = [];
     private readonly List<VariableWish> _waiting = [];
     private DeployVariables _variables = DeployVariables.Nothing;
+    private VariableSheet? _sheet;
     private IReadOnlyList<SheetProject> _read = [];
     private IReadOnlyList<ComputerVariable> _changedHere = [];
     private VariableTarget _target;
@@ -217,7 +218,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
                 continue;
             }
 
-            (Rows.FirstOrDefault(r => VariableRules.Same(r.Name, name) && r.Row.Project == _project) ?? AddRow(name)).Value = value;
+            (Rows.FirstOrDefault(r => VariableRules.Same(r.Name, name) && r.Row.Project == _project) ?? Rows.FirstOrDefault(r => VariableRules.Same(r.Name, name)) ?? AddRow(name)).Value = value;
         }
 
         Said = $"{pairs.Count - refused.Count} filled in. Nothing is set yet.";
@@ -226,6 +227,12 @@ public sealed class DeployVariablesViewModel : ObservableObject
     }
 
     internal bool IsLeftOut(string name, Guid project) => _variables.OfProject(project, name)?.State == VariableState.LeftOut;
+
+    /// <summary>What the note says while the computer or the user is chosen; null when there is nothing special about it.</summary>
+    internal string? WhoWins(VariableRowViewModel row) =>
+        _sheet?.Winners(row.Name, row.Row.Project) is { Count: > 0 } names ? $"{string.Join(", ", names)} {(names.Count == 1 ? "has its" : "have their")} own value, which wins" : null;
+
+    internal string Computer => _setter.Windows.Computer;
 
     internal bool CanPutBack(string name) => _changedHere.Any(c => VariableRules.Same(c.Name, name));
 
@@ -331,7 +338,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
         {
             VariableWish[] wishes = [.. rows.Select(r => r.Wish()).DistinctBy(w => w.Name, StringComparer.OrdinalIgnoreCase)];
             await (target == VariableTarget.Computer ? _setter.SetOfComputerAsync(_card, wishes) : _setter.SetOfUserAsync(_card, wishes));
-            return [.. rows.Select(r => (r, ((string?)$"Set for {VariableRowViewModel.Choice(target)}{Hides(r)}", (string?)null)))];
+            return [.. rows.Select(r => (r, ((string?)$"Set for {VariableRowViewModel.Choice(target)}{(WhoWins(r) is { } wins ? ", but " + wins : null)}", (string?)null)))];
         }
 
         // A secret that is on the card already and was not read: it goes as it is.
@@ -340,7 +347,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
             await row.RevealCommand.ExecuteAsync();
         }
 
-        IReadOnlyList<WishResult> results = await _setter.SetAsync(_card, [.. rows.Select(r => r.Wish())]);
+        IReadOnlyList<WishResult> results = await _setter.SetAsync(_card, [.. rows.Select(WishOf)]);
         return
         [
             .. rows.Select(r =>
@@ -348,14 +355,28 @@ public sealed class DeployVariablesViewModel : ObservableObject
                 WishResult[] of = [.. results.Where(w => VariableRules.Same(w.Name, r.Name) && (r.Row.Project is null || w.Project == r.Row.Project))];
                 string? problem = ProblemOf(of);
                 string? said = problem is not null && of.All(o => o.Problem is not null) ? null
-                    : of.Length > 0 ? "Set" : Projects.All(p => p.Kind == DeployKind.Static) ? "Kept for the next publish" : "Kept for the deploy";
+                    : of.Any(o => o.Problem is null) ? "Set"
+                    : r is { IsSecret: true, Row.Project: null } && WishOf(r).Project is null && _sheet?.ReachesSomebody(r.Name) == false ? "Kept on the card. No app gets it: right-click for a value of one project"
+                    : Projects.All(p => p.Kind == DeployKind.Static) ? "Kept for the next publish" : "Kept for the deploy";
                 return (r, (said, problem));
             })
         ];
+    }
 
-        // An app's own value wins over the computer's and the user's.
-        string? Hides(VariableRowViewModel row) => _read.Where(p => p.Iis(row.Name) is not null || p.Found.Own.ContainsKey(row.Name)).Select(p => p.Project.Name).ToArray() is { Length: > 0 } names
-            ? $", but {string.Join(", ", names)} {(names.Length == 1 ? "has" : "have")} an own value, which wins" : null;
+    /// <summary>
+    /// A secret goes only to projects that read it. On a card with one project it is meant for that one, also when its code does not show
+    /// the name, so it becomes that project's own.
+    /// </summary>
+    private VariableWish WishOf(VariableRowViewModel row)
+    {
+        VariableWish wish = row.Wish();
+        if (wish is not { Project: null, IsSecret: true } || _card.Projects is not [var only] || _sheet?.ReachesSomebody(row.Name) != false)
+        {
+            return wish;
+        }
+
+        _added.Remove(row.Name);
+        return wish with { Project = only.Id };
     }
 
     private string? ProblemOf(IReadOnlyList<WishResult> results) => results.Where(r => r.Problem is not null).GroupBy(r => r.Problem).Select(g =>
@@ -398,7 +419,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
             await WriteAsync(of.Key, [.. of]);
         }
 
-        await _setter.KeepAsync(_card, [.. taken.Where(r => r.Target == VariableTarget.Apps).Select(r => r.Wish()), .. _waiting]);
+        await _setter.KeepAsync(_card, [.. taken.Where(r => r.Target == VariableTarget.Apps).Select(WishOf), .. _waiting]);
         await _setter.AskedAsync(_card.Id, new VariableSheet(_variables, _card.List, _read, _setter.Windows).Asks());
     }
 
@@ -445,7 +466,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
             _target = _variables.SetFor;
         }
 
-        var sheet = new VariableSheet(_variables, _card.List, _read, _setter.Windows);
+        VariableSheet sheet = _sheet = new VariableSheet(_variables, _card.List, _read, _setter.Windows);
         // Windows' variables are read from the registry, so not here.
         (SheetRow Row, string? OfComputer, string? OfUser)[] rows = await Task.Run(() => sheet.Rows(_project, _added).Select(r => (r, _setter.Windows.Find(r.Name, VariableTarget.Computer), _setter.Windows.Find(r.Name, VariableTarget.User))).ToArray(), ct);
         VariableRowViewModel[] old = [.. Rows];
@@ -453,9 +474,11 @@ public sealed class DeployVariablesViewModel : ObservableObject
         foreach ((SheetRow row, string? ofComputer, string? ofUser) in rows)
         {
             var next = new VariableRowViewModel(this, row, ofComputer, ofUser);
-            if (old.FirstOrDefault(o => VariableRules.Same(o.Name, row.Name) && o.Row.Project == row.Project) is { } before)
+            if ((old.FirstOrDefault(o => VariableRules.Same(o.Name, row.Name) && o.Row.Project == row.Project)
+                ?? (Projects.Count == 1 ? old.FirstOrDefault(o => VariableRules.Same(o.Name, row.Name)) : null)) is { } before)
             {
                 (string? Said, string? Problem) result = results?.GetValueOrDefault(before) ?? default;
+                next.TakeTarget(before);
                 if (result.Said is null)
                 {
                     next.TakeOver(before);
@@ -513,7 +536,26 @@ public sealed class DeployVariablesViewModel : ObservableObject
         var row = new VariableRowViewModel(this, new SheetRow(name, _project, null, VariableRules.LooksSecret(name, null), VariableOrigin.None, false, false, false, false, false, false, "added here", string.Empty), null, null);
         Rows.Insert(0, row);
         OnPropertyChanged(nameof(IsEmpty));
+        _ = LookInWindowsAsync(row);
         return row;
+    }
+
+    /// <summary>What Windows has under a name that was just added. It is read from the registry, so not here.</summary>
+    private async Task LookInWindowsAsync(VariableRowViewModel row)
+    {
+        try
+        {
+            (string? ofComputer, string? ofUser) = await Task.Run(() => (_setter.Windows.Find(row.Name, VariableTarget.Computer), _setter.Windows.Find(row.Name, VariableTarget.User)), _closed.Token);
+            row.TakeWindows(ofComputer, ofUser);
+        }
+        catch (OperationCanceledException) when (_closed.IsCancellationRequested)
+        {
+            // The window is closed.
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);
+        }
     }
 
     private VariableRowViewModel NewOwn(string name, VariableProject project, bool isSecret) =>
@@ -532,7 +574,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
         OnPropertyChanged(nameof(IsForUser));
         foreach (VariableRowViewModel row in Rows)
         {
-            row.Refresh();
+            row.ShowTarget();
         }
 
         OnRowChanged();
@@ -554,7 +596,9 @@ public sealed class DeployVariablesViewModel : ObservableObject
     private string OfAppsText()
     {
         string[] running = [.. Projects.Where(p => p is { Kind: DeployKind.AspNetCore, IsDeployed: true }).Select(p => p.Name)];
-        return IsBeforeDeploy ? "Nothing is written before you deploy." : running.Length > 0 ? $"Set restarts {string.Join(", ", running)}." : "Nothing is deployed here yet. Values are kept for the deploy.";
+        string[] mates = [.. Projects.Where(p => p is { Kind: DeployKind.AspNetCore, IsDeployed: true }).SelectMany(p => p.PoolMates).Distinct(StringComparer.OrdinalIgnoreCase).Except(running, StringComparer.OrdinalIgnoreCase)];
+        string also = mates.Length > 0 ? $" {string.Join(", ", mates.Take(6))}{(mates.Length > 6 ? $" and {mates.Length - 6} more" : null)} can restart too: {(mates.Length == 1 ? "it shares" : "they share")} the application pool." : string.Empty;
+        return IsBeforeDeploy ? "Nothing is written before you deploy." : running.Length > 0 ? $"Set restarts {string.Join(", ", running)}.{also}" : "Nothing is deployed here yet. Values are kept for the deploy.";
     }
 
     private string OfComputerText()

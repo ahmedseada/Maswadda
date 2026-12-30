@@ -10,6 +10,8 @@ public sealed class VariableRowViewModel : ObservableObject
     private readonly DeployVariablesViewModel _window;
     private string _value;
     private string _original;
+    private string _ofApps;
+    private VariableTarget _shown;
     private bool _isSecret;
     private bool _isRevealed;
     private bool _isUnread;
@@ -21,26 +23,44 @@ public sealed class VariableRowViewModel : ObservableObject
     {
         (_window, Row, OfComputer, OfUser) = (window, row, ofComputer, ofUser);
         (_value, _isSecret, _isUnread) = (row.Value ?? string.Empty, row.IsSecret, row.IsUnread);
+        (_ofApps, _shown) = (_value, Target);
+        if (Target != VariableTarget.Apps)
+        {
+            _value = ValueFor(Target);
+        }
+
         _original = _value;
         SetCommand = new AsyncRelayCommand(() => _window.SetAsync([this]), () => CanSet, _window.Fail);
         RevealCommand = new AsyncRelayCommand(RevealAsync, onError: _window.Fail);
+        PutBackCommand = new AsyncRelayCommand(() => _window.PutBackAsync(this), () => CanPutBack && !_window.IsBusy, _window.Fail);
     }
 
     internal SheetRow Row { get; }
 
     /// <summary>What Windows has now under this name.</summary>
-    internal string? OfComputer { get; }
+    internal string? OfComputer { get; private set; }
 
-    internal string? OfUser { get; }
+    internal string? OfUser { get; private set; }
 
     public string Name => Row.Name;
 
     /// <summary>Where the value is from and who reads it.</summary>
-    public string Note => (Target == _window.Target ? null : $"for {Choice(Target)}  ·  ") + Row.Note;
+    public string Note => (Target == _window.Target ? null : $"for {Choice(Target)}  ·  ") + (Target == VariableTarget.Apps ? Row.Note : NoteOfWindows);
+
+    /// <summary>What Windows has, and that an app with a value of its own does not see it.</summary>
+    private string NoteOfWindows
+    {
+        get
+        {
+            string? there = (Target == VariableTarget.Computer ? OfComputer : OfUser) is null ? null : $"{(Target == VariableTarget.Computer ? "system" : "user")} variable of {_window.Computer}";
+            string? wins = _window.WhoWins(this);
+            return there is null && wins is null ? Row.Note : $"{there ?? (Target == VariableTarget.Computer ? "no system variable yet" : "no user variable yet")}{(wins is null ? null : "  ·  " + wins)}";
+        }
+    }
 
     public string? Tip => Row.Tip.Length == 0 ? null : Row.Tip;
 
-    public bool NeedsLook => Row.Check || Row is { IsMissing: true, Value: null };
+    public bool NeedsLook => (Row.Check || Row is { IsMissing: true, Value: null }) && (Target == VariableTarget.Apps || ValueFor(Target).Length == 0 || Row.Check);
 
     public string Value
     {
@@ -84,7 +104,7 @@ public sealed class VariableRowViewModel : ObservableObject
     public bool IsShown => !IsHidden;
 
     /// <summary>A secret is set and nobody has looked at it: the box says so and stays empty.</summary>
-    public bool SaysSet => _isUnread && _value.Length == 0;
+    public bool SaysSet => Target == VariableTarget.Apps && _isUnread && _value.Length == 0;
 
     /// <summary>Where this one is set; the choice above the list unless the user chose another for it.</summary>
     public VariableTarget Target => _target ?? _window.Target;
@@ -106,10 +126,19 @@ public sealed class VariableRowViewModel : ObservableObject
 
     public AsyncRelayCommand RevealCommand { get; }
 
+    /// <summary>Gives the system variable the value that it had before a Deploy card changed it.</summary>
+    public AsyncRelayCommand PutBackCommand { get; }
+
+    public bool CanPutBack => _window.CanPutBack(Name);
+
     /// <summary>For screen readers.</summary>
     public string ValueLabel => $"Value of {Name}";
 
     public string SetLabel => $"Set {Name}";
+
+    public string PutBackLabel => $"{PutBackText}, {Name}";
+
+    public static string PutBackText => "Put Back the Old System Variable";
 
     public string RevealLabel => IsRevealed ? $"Hide the value of {Name}" : $"Show the value of {Name}";
 
@@ -148,10 +177,60 @@ public sealed class VariableRowViewModel : ObservableObject
     {
         if (old.IsChanged)
         {
-            (_isSecret, _target) = (old.IsSecret, old._target);
+            _isSecret = old.IsSecret;
             Value = old._value;
         }
     }
+
+    /// <summary>What the user chose for this row stays, also after Set.</summary>
+    internal void TakeTarget(VariableRowViewModel old)
+    {
+        _target = old._target;
+        ShowTarget();
+    }
+
+    /// <summary>The box has the value of the chosen target. What was typed stays.</summary>
+    internal void ShowTarget()
+    {
+        if (_shown != Target)
+        {
+            if (_shown == VariableTarget.Apps && !_isUnread)
+            {
+                _ofApps = _original;
+            }
+
+            bool isTyped = _value != _original;
+            _shown = Target;
+            _original = ValueFor(Target);
+            if (!isTyped)
+            {
+                Value = _original;
+            }
+        }
+
+        Refresh();
+    }
+
+    internal void TakeWindows(string? ofComputer, string? ofUser)
+    {
+        bool isTyped = _value != _original;
+        (OfComputer, OfUser) = (ofComputer, ofUser);
+        _original = ValueFor(Target);
+        if (!isTyped)
+        {
+            Value = _original;
+        }
+
+        Refresh();
+    }
+
+    /// <summary>What an app has says nothing about Windows; a suggestion is one for every target.</summary>
+    private string ValueFor(VariableTarget target) => target switch
+    {
+        VariableTarget.Apps => _ofApps,
+        VariableTarget.Computer => OfComputer ?? (Row.IsSet || Row.Origin == VariableOrigin.WebConfig ? string.Empty : _ofApps),
+        _ => OfUser ?? (Row.IsSet || Row.Origin == VariableOrigin.WebConfig ? string.Empty : _ofApps)
+    };
 
     internal void Refresh()
     {
@@ -159,6 +238,7 @@ public sealed class VariableRowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsShown));
         OnPropertyChanged(nameof(SaysSet));
         OnPropertyChanged(nameof(Note));
+        OnPropertyChanged(nameof(NeedsLook));
         OnPropertyChanged(nameof(RevealLabel));
         OnPropertyChanged(nameof(SetTip));
         SetCommand.NotifyCanExecuteChanged();
@@ -168,6 +248,7 @@ public sealed class VariableRowViewModel : ObservableObject
     internal void NotifySet()
     {
         SetCommand.NotifyCanExecuteChanged();
+        PutBackCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SetTip));
     }
 
@@ -212,9 +293,9 @@ public sealed class VariableRowViewModel : ObservableObject
             }
         }
 
-        if (_window.CanPutBack(Name))
+        if (CanPutBack)
         {
-            actions.Add(new ActionDescriptor("variable.put-back", "Put Back the Old System Variable", Do(() => _window.PutBackAsync(this))) { Group = place });
+            actions.Add(new ActionDescriptor("variable.put-back", PutBackText, PutBackCommand) { Group = place });
         }
 
         actions.Add(new ActionDescriptor("variable.set-for", "Set For")
@@ -223,7 +304,7 @@ public sealed class VariableRowViewModel : ObservableObject
             Children = [.. Enum.GetValues<VariableTarget>().Select(t => new ActionDescriptor($"variable.set-for.{t}", Choice(t, isTitle: true), new RelayCommand(() =>
             {
                 _target = t == _window.Target ? null : t;
-                Refresh();
+                ShowTarget();
             })) { Group = place, IsChecked = Target == t })]
         });
         return [.. actions.Build().OrderBy(a => a.Group, StringComparer.Ordinal)];

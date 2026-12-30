@@ -30,8 +30,10 @@ internal sealed partial class IisWork
         WebConfig.VariablesOf(LiveFolder(Find(projectId), iis.Read())).Where(v => Names.Same(v.Key, name)).Select(v => v.Value).FirstOrDefault();
 
     /// <summary>
-    /// Writes them into the version that runs. The ASP.NET Core module sees the changed file and starts that app again, and no other
-    /// one of the pool. An app that ran before and does not start with them gets its old values back.
+    /// Writes them into the version that runs, and leaves its pool alone. The ASP.NET Core module sees the changed file and starts the app
+    /// again. A module of today does that by recycling its whole process (RecycleApplicationFromManager with its shutdown delay, one second
+    /// unless it is set), so the other apps of the pool start again too; older ones end only this app. An app that ran before and does not
+    /// start with them gets its old values back.
     /// </summary>
     public async Task<VariableResult> SetVariablesAsync(Guid projectId, IReadOnlyList<VariableChange> changes, CancellationToken ct)
     {
@@ -66,10 +68,11 @@ internal sealed partial class IisWork
         }
 
         // The old values, with the time of now: the refused ones must not come back with the next deploy.
+        VariableChange[] written = [.. changes.Where(c => c.Reach != VariableReach.Nowhere && wanted.Any(w => Names.Same(w.Name, c.Name) && w.SetAt == c.SetAt))];
         IReadOnlyList<CardVariable> kept =
         [
-            .. before.Where(b => !changes.Any(c => Names.Same(c.Name, b.Name))),
-            .. changes.Select(c => (before.FirstOrDefault(b => Names.Same(b.Name, c.Name)) ?? new CardVariable(c.Name, null, c.IsSecret, c.SetAt, c.IsOfProject)) with { SetAt = c.SetAt })
+            .. before.Where(b => !written.Any(c => Names.Same(c.Name, b.Name))),
+            .. written.Select(c => (before.FirstOrDefault(b => Names.Same(b.Name, c.Name)) ?? new CardVariable(c.Name, null, c.IsSecret, c.SetAt, c.IsOfProject)) with { SetAt = c.SetAt })
         ];
         DeployStatus back = await WriteAsync(kept).ConfigureAwait(false);
         return new VariableResult(back, status.Reason ?? "The app did not start.");
@@ -91,6 +94,20 @@ internal sealed partial class IisWork
         foreach (VariableChange change in changes)
         {
             int at = all.FindIndex(v => Names.Same(v.Name, change.Name));
+            if (change.Reach != VariableReach.Given)
+            {
+                bool isOfCard = at >= 0 && all[at].Value is not null && (!all[at].IsOfProject || change.Decides);
+                if (change.Reach == VariableReach.Nowhere && isOfCard && (always || change.SetAt >= all[at].SetAt))
+                {
+                    all.RemoveAt(at); // without a word about it, so a version that reads it can get it again
+                }
+
+                if (change.Reach == VariableReach.Nowhere || !isOfCard)
+                {
+                    continue;
+                }
+            }
+
             if (at >= 0 && !always && (change.SetAt <= all[at].SetAt || (all[at] is { IsOfProject: true, Value: not null } && !change.IsOfProject && !change.Decides)))
             {
                 continue;

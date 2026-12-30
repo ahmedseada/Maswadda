@@ -204,7 +204,10 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     public string Address => _status?.Address?.AbsoluteUri.TrimEnd('/') ?? string.Empty;
 
     /// <summary>The address, or what waits to be done.</summary>
-    public string Detail => IsBusy ? _run!.Text : HasNew ? "New version, not deployed" : Address;
+    public string Detail => IsBusy ? _run!.Text : HasNew ? "New version, not deployed" : DeployTexts.ShortAddress(Address);
+
+    /// <summary>The whole address when the row shows a short one.</summary>
+    public string DetailTip => IsBusy || HasNew || Address.Length == 0 ? Detail : Address;
 
     /// <summary>IIS runs an older version than the card has.</summary>
     public bool HasNew => _installed is not null && Newest is { } newest && newest.Id != Live && _installed.Versions.All(v => v.PublishedAt < newest.PublishedAt);

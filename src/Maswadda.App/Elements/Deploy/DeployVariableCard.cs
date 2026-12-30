@@ -69,7 +69,15 @@ internal sealed class DeployVariableCard(Guid id, Guid list, Func<DeployElementC
         InstalledProject? installed = runs.InstalledOf(project.Id);
         string? version = project.Versions.FirstOrDefault(v => !runs.IsGone(id, project.Id, v.Id))?.Id;
         string? pool = (installed?.Target ?? project.Target)?.Pool;
+        IisPool? runsIn = runs.Picture?.Pools.FirstOrDefault(p => pool is not null && IisPlaces.Same(p.Name, pool));
         return new VariableProject(project.Id, project.Name, project.Kind, project.Source, version is null ? null : runs.FolderOf(id, project.Id, version), project.Environment,
-            runs.IsConnected ? installed is not null : project.Target is not null, runs.Picture?.Pools.FirstOrDefault(p => pool is not null && IisPlaces.Same(p.Name, pool)));
+            runs.IsConnected ? installed is not null : project.Target is not null, runsIn)
+        {
+            LiveFolder = installed is { LiveVersion: var live } && live != version && project.Versions.Any(v => v.Id == live) && !runs.IsGone(id, project.Id, live) ? runs.FolderOf(id, project.Id, live) : null,
+            PoolMates = installed is null || runsIn is null ? [] : [.. runsIn.Uses.Where(u => !IisPlaces.Same(u, PlaceOf(installed.Target))).Select(u => runs.Installed.FirstOrDefault(i => IisPlaces.Same(u, PlaceOf(i.Target)))?.Name ?? u)]
+        };
     }
+
+    /// <summary>As a pool names what it runs.</summary>
+    private static string PlaceOf(DeployTarget target) => target.Site + (target.Path == "/" ? string.Empty : target.Path);
 }

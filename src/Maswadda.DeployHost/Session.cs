@@ -169,6 +169,8 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
             case DeployCommand.PutComputerVariableBack c:
                 work.PutComputerVariableBack(c.Name);
                 return null;
+            case DeployCommand.IisStart:
+                return work.IisStart();
             case DeployCommand.RestartIis:
                 work.RestartIis();
                 return null;

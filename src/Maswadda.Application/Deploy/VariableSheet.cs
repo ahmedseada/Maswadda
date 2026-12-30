@@ -47,7 +47,7 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
             ? variables.For(id, list).Where(v => v.IsOfProject || v.Variable.State == VariableState.Set).Select(v => v.Variable.Name)
             : (variables.Card.GetValueOrDefault(list) ?? []).Where(v => v.State == VariableState.Set).Select(v => v.Name);
         IEnumerable<string> names = shown.SelectMany(p => p.Found.Needed.Select(n => n.Name)).Concat(shown.SelectMany(p => p.InIis ?? []).Where(v => v.IsSet && (project is not null || !v.IsOfProject)).Select(v => v.Name))
-            .Concat(variables.Suggested.Where(s => (project is not null || s.Origin != VariableOrigin.Project) && shown.Any(p => p.Project.Id == s.Project)).Select(s => s.Name)).Concat(set).Concat(added ?? [])
+            .Concat(variables.Suggested.Where(s => (project is null ? s.Origin != VariableOrigin.Project : !s.IsSecret || variables.SaysItReads(s.Project, s.Name)) && shown.Any(p => p.Project.Id == s.Project)).Select(s => s.Name)).Concat(set).Concat(added ?? [])
             .Distinct(StringComparer.OrdinalIgnoreCase);
         List<SheetRow> rows = [.. names.Where(n => project is not null || !IsOnlyOfProjects(shown, n) || added?.Contains(n, StringComparer.OrdinalIgnoreCase) == true).Select(n => project is { } one ? OfProject(shown.First(p => p.Project.Id == one), n, isAlone: true) : OfCard(shown, n))];
         if (project is null)
@@ -76,27 +76,83 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
 
     /// <summary>Every project that has to do with it has its own value, and the card has none: a second row, for all, would only look like something is missing.</summary>
     private bool IsOnlyOfProjects(IReadOnlyList<SheetProject> shown, string name) =>
-        variables.OfCard(list, name) is not { State: VariableState.Set } && shown.Any(p => variables.OfProject(p.Project.Id, name) is { State: VariableState.Set })
-        && shown.All(p => variables.OfProject(p.Project.Id, name) is { State: VariableState.Set } || (p.Needs(name) is null && p.Iis(name) is null && !IsSuggestedFor(p, name)));
+        variables.OfCard(list, name) is not { State: VariableState.Set } && shown.Any(p => HasOwn(p, name))
+        && shown.All(p => HasOwn(p, name) || (p.Needs(name) is null && p.Iis(name) is null && !IsSuggestedFor(p, name)));
+
+    /// <summary>It has a row of its own in the card's window.</summary>
+    private bool HasOwn(SheetProject project, string name) => OwnNames(project).Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The projects whose own value wins over one of the computer or the user.</summary>
+    /// <param name="project">Only this one; null for all.</param>
+    public IReadOnlyList<string> Winners(string name, Guid? project) =>
+    [
+        .. projects.Where(p => p.IsApp && (project is null || p.Project.Id == project))
+            .Where(p => p.Iis(name) is not null || p.Found.Own.ContainsKey(name) || variables.For(p.Project.Id, list).Any(v => VariableRules.Same(v.Variable.Name, name) && v.Variable.State == VariableState.Set && (v.IsOfProject || Gets(p, v.Variable))))
+            .Select(p => p.Project.Name)
+    ];
+
+    /// <summary>Whether a secret of the card has anybody to go to.</summary>
+    public bool ReachesSomebody(string name) => projects.Any(p => Reads(p, name));
 
     private IEnumerable<string> OwnNames(SheetProject project) =>
         (variables.Projects.GetValueOrDefault(project.Project.Id) ?? []).Where(v => v.State == VariableState.Set).Select(v => v.Name)
             .Concat((project.InIis ?? []).Where(v => v is { IsSet: true, IsOfProject: true }).Select(v => v.Name))
-            .Concat(variables.Suggested.Where(s => s.Project == project.Project.Id && s.Origin == VariableOrigin.Project).Select(s => s.Name))
+            .Concat(variables.Suggested.Where(s => s.Project == project.Project.Id && s.Origin == VariableOrigin.Project && !IsDecided(project, s.Name)).Select(s => s.Name))
             .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Here somebody said something about it already, so what another computer had is no suggestion any more.</summary>
+    private bool IsDecided(SheetProject project, string name) =>
+        variables.OfCard(list, name) is { State: VariableState.Set } || variables.OfProject(project.Project.Id, name) is not null || project.Iis(name) is { IsSet: true };
+
+    private bool Reads(SheetProject project, string name) => project.Needs(name) is not null || variables.SaysItReads(project.Project.Id, name);
+
+    /// <summary>What <see cref="VariableSetter"/> gives to a project of the card's value.</summary>
+    private bool Gets(SheetProject project, StoredVariable ofCard) => variables.ReachOf(project.Project.Id, ofCard, project.Found) switch
+    {
+        VariableReach.Given => true,
+        VariableReach.WhereItIs => HasOfCard(project, ofCard.Name),
+        _ => false
+    };
+
+    private static bool HasOfCard(SheetProject project, string name) => project.Iis(name) is { IsSet: true, IsOfProject: false };
 
     private SheetRow OfCard(IReadOnlyList<SheetProject> shown, string name)
     {
         // A project with a word of its own has a row of its own, or is left out.
         SheetProject[] left = [.. shown.Where(p => variables.OfProject(p.Project.Id, name)?.State == VariableState.LeftOut)];
-        SheetProject[] apps = [.. shown.Where(p => variables.OfProject(p.Project.Id, name) is not { State: VariableState.Set or VariableState.LeftOut })];
-        SheetProject[] readers = [.. apps.Where(p => p.Needs(name) is not null || IsSuggestedFor(p, name))];
+        SheetProject[] apps = [.. shown.Where(p => variables.OfProject(p.Project.Id, name) is not { State: VariableState.Set or VariableState.LeftOut } && !HasOwn(p, name))];
         StoredVariable? stored = variables.OfCard(list, name) is { State: VariableState.Set } s ? s : null;
+        bool isSecret = stored?.IsSecret ?? shown.Select(p => p.Iis(name)).FirstOrDefault(v => v is { IsSet: true, IsOfProject: false })?.IsSecret ?? IsSecret(name);
+        SheetProject[] readers = [.. apps.Where(p => stored is { IsSecret: true } ? Gets(p, stored) : isSecret ? Reads(p, name) || HasOfCard(p, name) : p.Needs(name) is not null || IsSuggestedFor(p, name))];
+        SheetProject[] unsure = isSecret ? [.. apps.Where(p => p is { IsApp: true, Found.IsUnsure: true } && !readers.Contains(p))] : [];
+        List<string> extra = [];
+        if (left.Length > 0)
+        {
+            extra.Add($"not for {Names(left)}");
+        }
+
+        if (stored is not null && variables.From is { } pc && shown.Where(p => variables.OfProject(p.Project.Id, name) is null
+            && variables.Suggested.Any(s => s.Project == p.Project.Id && s.Origin == VariableOrigin.Project && VariableRules.Same(s.Name, name))).ToArray() is { Length: > 0 } had)
+        {
+            extra.Add($"{Names(had)} had {(had.Length == 1 ? "its" : "their")} own value on {pc}");
+        }
+
+        if (unsure.Length > 0)
+        {
+            extra.Add($"not given to {Names(unsure)}: {(unsure.Length == 1 ? "its" : "their")} code can't be looked into");
+        }
+
         var row = new Row(name, null, readers, windows)
         {
-            Extra = left.Length > 0 ? $"not for {Names(left)}" : null,
+            Extra = extra.Count > 0 ? string.Join("  ·  ", extra) : null,
             HasReaders = shown.Count > 1
         };
+        if (stored is { IsSecret: true })
+        {
+            return row.Stored(stored, readers.Length > 0 ? "set" : "set, but no app is known to read it, so none gets it", [.. readers.Where(p => IsBehind(p, stored))],
+                still: [.. apps.Where(p => HasOfCard(p, name) && !readers.Contains(p))]);
+        }
+
         if (stored is not null)
         {
             return row.Stored(stored, "set for all", [.. apps.Where(p => IsBehind(p, stored))]);
@@ -125,6 +181,12 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
             return row.Stored(own, isAlone && card is not null ? "its own value" : "set", IsBehind(project, own) ? [project] : []);
         }
 
+        if (isAlone && card is { IsSecret: true } && !Gets(project, card))
+        {
+            string why = project.Found.IsUnsure ? "its code can't be looked into" : "this app is not known to read it";
+            return row.With(null, VariableOrigin.None, $"the card's secret is not given to it: {why}{(HasOfCard(project, name) ? ". It is taken away with the next deploy" : null)}", isMissing: false, isSecret: true);
+        }
+
         if (isAlone && card is not null)
         {
             return row.Stored(card, "set on the card", IsBehind(project, card) ? [project] : [], VariableOrigin.Card);
@@ -150,7 +212,7 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
         }
 
         SuggestedVariable? carried = variables.Suggested.FirstOrDefault(s => VariableRules.Same(s.Name, name) && s.Value is not null && readers.Any(p => p.Project.Id == s.Project))
-            ?? variables.Suggested.FirstOrDefault(s => VariableRules.Same(s.Name, name) && readers.Any(p => p.Project.Id == s.Project));
+            ?? variables.Suggested.FirstOrDefault(s => VariableRules.Same(s.Name, name) && (readers.Count == 0 || readers.Any(p => p.Project.Id == s.Project)));
         if (system is not null && (variables.From is not null || windows.Find(name, VariableTarget.User) is null))
         {
             return row.With(system, VariableOrigin.SystemVariable, $"system variable of {windows.Computer}", isMissing: false, isSecret: carried?.IsSecret);
@@ -186,6 +248,9 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
         : readers.Select(r => r.Found.Launch.GetValueOrDefault(name)).FirstOrDefault(v => v is not null) is { } launch ? (launch, VariableOrigin.LaunchSettings)
         : (null, VariableOrigin.None);
 
+    private bool IsSecret(string name) =>
+        variables.Suggested.FirstOrDefault(s => VariableRules.Same(s.Name, name))?.IsSecret ?? VariableRules.LooksSecret(name, null);
+
     private bool IsSuggestedFor(SheetProject project, string name) => variables.Suggested.Any(s => s.Project == project.Project.Id && VariableRules.Same(s.Name, name));
 
     private static string? OwnOf(SheetProject project, string name) => project.Iis(name) is { IsSet: false, Value: { } value } ? value : project.Found.Own.GetValueOrDefault(name);
@@ -206,8 +271,8 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
 
         public bool HasReaders { get; init; }
 
-        public SheetRow Stored(StoredVariable stored, string note, IReadOnlyList<SheetProject> behind, VariableOrigin? origin = null) =>
-            Make(stored.Value, stored.IsSecret, origin ?? (project is null ? VariableOrigin.Card : VariableOrigin.Project), behind.Count > 0 ? $"{note}, not yet in {Names(behind)}" : note, isSet: true, isUnread: stored is { IsSecret: true, Value: null }, isBehind: behind.Count > 0);
+        public SheetRow Stored(StoredVariable stored, string note, IReadOnlyList<SheetProject> behind, VariableOrigin? origin = null, IReadOnlyList<SheetProject>? still = null) =>
+            Make(stored.Value, stored.IsSecret, origin ?? (project is null ? VariableOrigin.Card : VariableOrigin.Project), (behind.Count > 0 ? $"{note}, not yet in {Names(behind)}" : note) + (still is { Count: > 0 } ? $"  ·  still in {Names(still)}, which {(still.Count == 1 ? "does" : "do")} not read it: Set takes it away" : null), isSet: true, isUnread: stored is { IsSecret: true, Value: null }, isBehind: behind.Count > 0 || still is { Count: > 0 });
 
         public SheetRow InIis(IisVariable iis, SheetProject at, bool isMissing) =>
             Make(iis.Value, iis.IsSecret, VariableOrigin.Iis, "set in IIS", isSet: true, isUnread: iis.Value is null, isMissing: isMissing, from: at.Project.Id);
@@ -219,7 +284,7 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
 
         private SheetRow Make(string? value, bool isSecret, VariableOrigin origin, string note, bool isSet = false, bool isUnread = false, bool isMissing = false, bool isBehind = false, bool check = false, bool isLeftOut = false, Guid? from = null)
         {
-            string text = string.Join("  ·  ", new[] { note, Extra, HasReaders && readers.Count > 0 ? "read by " + Names(readers) : null }.OfType<string>());
+            string text = string.Join("  ·  ", new[] { note, Extra, HasReaders && readers.Count > 0 ? (isSecret ? "goes only to " : "read by ") + Names(readers) : null }.OfType<string>());
             List<string> tip = [.. readers.Select(r => (r.Project.Name, r.Needs(name)?.Where)).Where(r => r.Where is { Count: > 0 }).Select(r => $"{r.Name}: {string.Join(", ", r.Where!)}")];
             if (origin != VariableOrigin.SystemVariable && windows.Find(name, VariableTarget.Computer) is { } system)
             {
