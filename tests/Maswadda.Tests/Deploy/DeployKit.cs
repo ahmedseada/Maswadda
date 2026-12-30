@@ -413,6 +413,76 @@ internal sealed class PretendPublisher : IDeployPublisher
     }
 }
 
+/// <summary>Keeps to the rules of <see cref="IPublishFolder"/> with real folders, and fails when the test says so.</summary>
+internal sealed class PretendPublishFolder : IPublishFolder
+{
+    private readonly ConcurrentDictionary<string, Guid> _ours = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? Problem { get; set; }
+
+    public Exception? Fails { get; set; }
+
+    /// <summary>When set, a copy waits for it.</summary>
+    public TaskCompletionSource? Gate { get; set; }
+
+    /// <summary>When set, that one does it all.</summary>
+    public IPublishFolder? Real { get; set; }
+
+    public string? ProblemOf(string root, string name, Guid projectId, string source) => Real is null ? Problem : Real.ProblemOf(root, name, projectId, source);
+
+    public async Task PutAsync(string from, string root, string name, Guid projectId, string source, IProgress<string>? steps = null, CancellationToken ct = default)
+    {
+        if (Real is not null)
+        {
+            await Real.PutAsync(from, root, name, projectId, source, steps, ct);
+            return;
+        }
+
+        steps?.Report("Copying…");
+        if (Gate is not null)
+        {
+            await Gate.Task.WaitAsync(ct);
+        }
+
+        if (Fails is not null)
+        {
+            throw Fails;
+        }
+
+        string to = Path.Combine(root, name);
+        if (Directory.Exists(to))
+        {
+            Directory.Delete(to, recursive: true);
+        }
+
+        Directory.CreateDirectory(to);
+        foreach (string file in Directory.GetFiles(from))
+        {
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        }
+
+        _ours[to] = projectId;
+    }
+
+    public Task<bool> RenameAsync(string root, string oldName, string newName, Guid projectId, CancellationToken ct = default)
+    {
+        if (Real is not null)
+        {
+            return Real.RenameAsync(root, oldName, newName, projectId, ct);
+        }
+
+        string old = Path.Combine(root, oldName), now = Path.Combine(root, newName);
+        if (!_ours.TryRemove(old, out Guid owner) || owner != projectId)
+        {
+            return Task.FromResult(false);
+        }
+
+        Directory.Move(old, now);
+        _ours[now] = projectId;
+        return Task.FromResult(true);
+    }
+}
+
 internal sealed class PretendWindows : IDeployWindows
 {
     public Action<DeployPlaceViewModel>? Place { get; set; }

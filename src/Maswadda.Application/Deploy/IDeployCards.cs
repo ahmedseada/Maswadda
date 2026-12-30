@@ -14,4 +14,8 @@ public interface IDeployCards
     /// <summary>Adds a version whose files are already there. A project with the same source is updated and keeps its id,
     /// its target and its other versions; otherwise <paramref name="project"/> is added.</summary>
     Task AddVersionAsync(Guid boardId, Guid cardId, DeployProject project, DeployVersion version, CancellationToken ct);
+
+    /// <summary>Puts a copy of the added version into the project's publish folder, when it has one.</summary>
+    /// <returns>Why it is not there, for the user; null when all is well. The version is on the card in any case.</returns>
+    Task<string?> CopyToFolderAsync(Guid cardId, Guid projectId, DeployVersion version, IProgress<string> steps, CancellationToken ct) => Task.FromResult<string?>(null);
 }

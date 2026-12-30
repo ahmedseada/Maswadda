@@ -28,6 +28,7 @@ public sealed class DeployPanel : Border
     public DeployPanel()
     {
         AllowDrop = true;
+        CardLinePanel.Watch(this);
         _timer.Tick += (_, _) => Look();
         Loaded += (_, _) => _ = Dispatcher.InvokeAsync(() =>
         {
@@ -120,7 +121,7 @@ public interface IDeployMenu
 }
 
 /// <summary>One line of the card: its right-click menu is the line's, not the card's.</summary>
-public sealed class DeployRowPanel : DockPanel
+public sealed class DeployRowPanel : CardLinePanel
 {
     protected override void OnContextMenuOpening(ContextMenuEventArgs e)
     {
@@ -130,8 +131,99 @@ public sealed class DeployRowPanel : DockPanel
         }
 
         var menu = new ContextMenu { PlacementTarget = this, Placement = PlacementMode.MousePoint };
+        MenuOpens();
         ActionMenuBuilder.Populate(menu, actions);
         menu.IsOpen = true;
         e.Handled = true;
+    }
+}
+
+/// <summary>
+/// The box with a project's name. The card draws its rows again while something runs, so what is typed stays until it is taken: with Enter
+/// or when the box is left. Escape brings the old name back.
+/// </summary>
+public sealed class DeployNameBox : TextBox
+{
+    public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(string), typeof(DeployNameBox), new PropertyMetadata(string.Empty, (d, _) => ((DeployNameBox)d).Take()));
+    public static readonly DependencyProperty CommitCommandProperty = DependencyProperty.Register(nameof(CommitCommand), typeof(ICommand), typeof(DeployNameBox));
+    public static readonly DependencyProperty IsAskedProperty = DependencyProperty.Register(nameof(IsAsked), typeof(bool), typeof(DeployNameBox),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, _) => ((DeployNameBox)d).FocusLater()));
+
+    public DeployNameBox() => Loaded += (_, _) => FocusLater();
+
+    /// <summary>The name now.</summary>
+    public string Value
+    {
+        get => (string)GetValue(ValueProperty);
+        set => SetValue(ValueProperty, value);
+    }
+
+    /// <summary>Gets the typed name.</summary>
+    public ICommand? CommitCommand
+    {
+        get => (ICommand?)GetValue(CommitCommandProperty);
+        set => SetValue(CommitCommandProperty, value);
+    }
+
+    /// <summary>The user wants to type here; it goes back to false when the box has the keyboard.</summary>
+    public bool IsAsked
+    {
+        get => (bool)GetValue(IsAskedProperty);
+        set => SetValue(IsAskedProperty, value);
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Key == Key.Enter)
+        {
+            Commit();
+            SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && Text != Value)
+        {
+            Text = Value;
+            SelectAll();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        Commit();
+        _ = Dispatcher.InvokeAsync(Take, DispatcherPriority.Background); // a name that was refused goes back
+    }
+
+    private void Commit()
+    {
+        if (Text != Value)
+        {
+            CommitCommand?.Execute(Text);
+        }
+    }
+
+    private void Take()
+    {
+        if (!IsKeyboardFocused)
+        {
+            Text = Value;
+        }
+    }
+
+    private void FocusLater()
+    {
+        if (IsAsked)
+        {
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (IsAsked && IsVisible && Focus())
+                {
+                    SelectAll();
+                    IsAsked = false;
+                }
+            }, DispatcherPriority.Input);
+        }
     }
 }

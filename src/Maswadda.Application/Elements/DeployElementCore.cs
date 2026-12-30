@@ -19,6 +19,14 @@ public sealed record DeployElementData
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeployCopy? CopyOf { get; init; }
+
+    /// <summary>Null for the one list that every card has; see <see cref="DeployElementCore.Lists"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DeployList>? Lists { get; init; }
+
+    /// <summary>The list that the card shows.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid Shown { get; init; }
 }
 
 /// <summary>
@@ -30,6 +38,8 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     /// <summary>The newest one and two to go back to.</summary>
     public const int KeptVersions = 3;
 
+    private const string FirstList = "Projects";
+
     public DeployElementCore(DeployElementData? data = null)
         : base(Clean(data ?? new DeployElementData()))
     {
@@ -37,11 +47,22 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
 
     public static DeployElementCore Load(string? stored) => new(LoadData(stored, () => new DeployElementData()));
 
+    /// <summary>Never empty.</summary>
+    public IReadOnlyList<DeployList> Lists => Data.Lists ?? [new DeployList(Guid.Empty, FirstList)];
+
+    /// <summary>The list that the card shows.</summary>
+    public DeployList Current => Lists.FirstOrDefault(l => l.Id == Data.Shown) ?? Lists[0];
+
+    /// <summary>The projects of the list that the card shows.</summary>
+    public IReadOnlyList<DeployProject> Shown => ProjectsOf(Current.Id);
+
+    public IReadOnlyList<DeployProject> ProjectsOf(Guid list) => [.. Data.Projects.Where(p => p.List == list)];
+
     public DeployProject? Find(Guid project) => Data.Projects.FirstOrDefault(p => p.Id == project);
 
-    /// <summary>The project that is published from <paramref name="source"/>; a folder that was added already published has no source.</summary>
+    /// <summary>The shown project that is published from <paramref name="source"/>; a folder that was added already published has no source.</summary>
     public DeployProject? FindSource(string source) =>
-        source.Length == 0 ? null : Data.Projects.FirstOrDefault(p => string.Equals(TrimEnd(p.Source), TrimEnd(source), StringComparison.OrdinalIgnoreCase));
+        source.Length == 0 ? null : Shown.FirstOrDefault(p => string.Equals(TrimEnd(p.Source), TrimEnd(source), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Adds a version. A project that is there, by its id or its source, keeps its id, name, place and other versions; otherwise
@@ -73,6 +94,102 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
 
     public void Remove(Guid project) => Data = Data with { Projects = [.. Data.Projects.Where(p => p.Id != project)] };
 
+    /// <summary>Puts the project at a place of its list; the other lists stay as they are.</summary>
+    public void Move(Guid project, int to)
+    {
+        if (Find(project) is not { } moved)
+        {
+            return;
+        }
+
+        List<DeployProject> list = [.. ProjectsOf(moved.List).Where(p => p.Id != project)];
+        list.Insert(Math.Clamp(to, 0, list.Count), moved);
+        var next = new Queue<DeployProject>(list);
+        Data = Data with { Projects = [.. Data.Projects.Select(p => p.List == moved.List ? next.Dequeue() : p)] };
+    }
+
+    public void Show(Guid list) => Data = Data with { Shown = list };
+
+    /// <summary>
+    /// Adds a list and shows it. With <paramref name="from"/> it gets that list's projects, as new ones without versions and places: IIS
+    /// never takes them for the first ones, and each can go elsewhere.
+    /// </summary>
+    public void AddList(string name, Guid? from = null)
+    {
+        var list = new DeployList(Guid.NewGuid(), name);
+        Data = Data with
+        {
+            Lists = [.. Lists, list],
+            Shown = list.Id,
+            Projects = [.. Data.Projects, .. from is { } old ? ProjectsOf(old).Where(p => p.Source.Length > 0).Select(p => Again(p) with { List = list.Id }) : []]
+        };
+    }
+
+    /// <summary>
+    /// The project is the one that IIS has under another id from now on: it keeps its own name and versions and gets the place there.
+    /// </summary>
+    public void TakeOver(Guid project, InstalledProject installed)
+    {
+        ArgumentNullException.ThrowIfNull(installed);
+        if (Find(installed.ProjectId) is null)
+        {
+            Data = Data with { Projects = [.. Data.Projects.Select(p => p.Id == project ? p with { Id = installed.ProjectId, Target = installed.Target } : p)] };
+        }
+    }
+
+    /// <summary>The same project once more, to publish and deploy it apart from the first.</summary>
+    public static DeployProject Again(DeployProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return project with { Id = Guid.NewGuid(), Versions = [], Target = null, Folder = null };
+    }
+
+    public void ChangeList(Guid id, Func<DeployList, DeployList> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        Data = Data with { Lists = [.. Lists.Select(l => l.Id == id ? change(l) : l)] };
+    }
+
+    /// <summary>Takes the list with its projects off the card; the last one stays.</summary>
+    public void RemoveList(Guid id)
+    {
+        if (Lists.Count > 1)
+        {
+            Data = Data with { Lists = [.. Lists.Where(l => l.Id != id)], Projects = [.. Data.Projects.Where(p => p.List != id)] };
+        }
+    }
+
+    /// <summary>Somebody else in the project's list has this name.</summary>
+    public bool IsTaken(string name, Guid list, Guid? except = null) => ProjectsOf(list).Any(p => p.Id != except && IisPlaces.Same(p.Name, name));
+
+    /// <summary>A new project of the list can't have this name, because of a project in it or the folder that its files would go to.</summary>
+    public bool IsUsed(string name, Guid list) => IsTaken(name, list)
+        || (FolderFor(null, Lists.FirstOrDefault(l => l.Id == list)?.PublishFolder ?? string.Empty, name) is { } folder && UserOf(folder.Path, []) is not null);
+
+    /// <summary>Where a copy of the project's published files goes; null for nowhere.</summary>
+    public DeployFolder? FolderOf(DeployProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return FolderFor(project.Folder, (Lists.FirstOrDefault(l => l.Id == project.List) ?? Current).PublishFolder, project.Name);
+    }
+
+    /// <param name="own">See <see cref="DeployProject.Folder"/>.</param>
+    public static DeployFolder? FolderFor(string? own, string ofList, string name) =>
+        own is null ? ofList.Length == 0 ? null : new DeployFolder(ofList, DeployNames.FolderFrom(name))
+        : own.Length == 0 ? null
+        : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(own)) is { Length: > 0 } above ? new DeployFolder(above, Path.GetFileName(Path.TrimEndingDirectorySeparator(own)))
+        : new DeployFolder(own, DeployNames.FolderFrom(name));
+
+    /// <summary>The project whose files go to this folder already, or to one in it or around it.</summary>
+    public DeployProject? UserOf(string folder, IReadOnlyCollection<Guid> except) =>
+        Data.Projects.FirstOrDefault(p => !except.Contains(p.Id) && FolderOf(p) is { } other && Overlap(other.Path, folder));
+
+    public static bool Overlap(string a, string b)
+    {
+        (a, b) = (TrimEnd(a) + '\\', TrimEnd(b) + '\\');
+        return a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase);
+    }
+
     public void RemoveVersion(Guid project, string version)
     {
         if (Find(project) is { } found)
@@ -96,7 +213,7 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
 
     /// <summary>
     /// The text of a copied card. Its projects are new ones, so that IIS never takes the copy's for the first card's, and the files are
-    /// copied by whoever finds <see cref="DeployElementData.CopyOf"/>.
+    /// copied by whoever finds <see cref="DeployElementData.CopyOf"/>. It has no publish folders: two cards would fill the same ones.
     /// </summary>
     public static string? TextOfCopy(Guid card, string? stored)
     {
@@ -106,8 +223,8 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
             return stored;
         }
 
-        DeployProject[] projects = [.. data.Projects.Select(p => p with { Id = Guid.NewGuid() })];
-        return new DeployElementCore(data with
+        DeployProject[] projects = [.. WithoutFolders(data).Projects.Select(p => p with { Id = Guid.NewGuid() })];
+        return new DeployElementCore(WithoutFolders(data) with
         {
             Projects = projects,
             CopyOf = new DeployCopy(card, projects.Zip(data.Projects).ToDictionary(p => p.First.Id, p => p.Second.Id))
@@ -117,16 +234,30 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     /// <summary>The card as it goes to another computer: nothing that belongs to this one.</summary>
     public static string TextForExport(string? stored)
     {
-        DeployElementData data = Load(stored).Data;
+        DeployElementData data = WithoutFolders(Load(stored).Data);
         return new DeployElementCore(data with { CopyOf = null, Projects = [.. data.Projects.Select(p => p with { Source = string.Empty })] }).Save();
     }
 
-    public override string ToPlainText() => string.Join('\n', Data.Projects.Select(p => p.Name));
+    public override string ToPlainText() => string.Join('\n', Data.Projects.Select(p => p.Name).Distinct());
+
+    private static DeployElementData WithoutFolders(DeployElementData data) => data with
+    {
+        Projects = [.. data.Projects.Select(p => p with { Folder = null })],
+        Lists = data.Lists is { } lists ? [.. lists.Select(l => l with { PublishFolder = string.Empty })] : null
+    };
 
     private static string TrimEnd(string path) => path.Trim().TrimEnd('\\', '/');
 
     /// <summary>Stored text can come from anywhere: what is missing in it becomes empty.</summary>
-    private static DeployElementData Clean(DeployElementData data) => data with
+    private static DeployElementData Clean(DeployElementData data)
+    {
+        DeployList[] lists = [.. (data.Lists ?? []).Where(l => l is not null).DistinctBy(l => l.Id).Select(l => l with { Name = string.IsNullOrWhiteSpace(l.Name) ? FirstList : l.Name, PublishFolder = l.PublishFolder ?? string.Empty })];
+        return CleanParts(data) is var clean && lists.Length == 0
+            ? clean with { Lists = null, Shown = Guid.Empty, Projects = [.. clean.Projects.Select(p => p with { List = Guid.Empty })] }
+            : clean with { Lists = lists, Projects = [.. clean.Projects.Select(p => lists.Any(l => l.Id == p.List) ? p : p with { List = lists[0].Id })] };
+    }
+
+    private static DeployElementData CleanParts(DeployElementData data) => data with
     {
         Projects = [.. (data.Projects ?? []).Where(p => p is not null && p.Id != Guid.Empty).DistinctBy(p => p.Id).Select(p => p with
         {

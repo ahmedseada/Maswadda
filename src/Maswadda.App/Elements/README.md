@@ -396,6 +396,8 @@ read, only when the list is opened, and only its names.
 - Clear, "Remove from This Card", Start all, Stop all and Restart are for the services of one card. "Delete Service…" is the only
   thing that deletes one. A service is one program, so stopping it shows on every card that has it.
 - `CardGraphRewriter` gives a copied card a new environment id and `copyOf`; the copy makes its environment when it is opened.
+- Removing a service from a list has its own **Undo** in the card (`RemovedText`): a list belongs to several cards, so the pad's undo does not
+  know it. A card with all services has no list; there "×" is "Delete Service…", which asks.
 - `LauncherRunner.StopAllAsync` leaves the apps it stops out of the launches going on. The other apps of a launch go on.
 - **Publish** puts a project into a Deploy card. `PublishPlan` (Application/Deploy) says what a folder publishes and with which
   environments: configurations of `angular.json`, build scripts such as `build:staging`, and for Vite the names of the `.env.<mode>`
@@ -403,7 +405,8 @@ read, only when the list is opened, and only its names.
   happen without a word. `DeployPublisher` runs the project's own build and copies only the website that this build wrote; an older one is
   refused. It never installs packages.
 - `PublishRuns` holds the publishes, so one goes on while another pad is open. `DeployFiles` keeps the three newest versions of a project.
-  The Deploy card is reached only through `IDeployCards`; without one registered there is no Publish.
+  The Deploy card is reached only through `IDeployCards`; without one registered there is no Publish. The Deploy card's name and publish
+  folder count, not those of the service (`CopyToFolderAsync`).
 
 ## Test Server
 
@@ -511,6 +514,18 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   deleted cards go at the next start (`CleanUpAsync`), so undo always finds them.
 - Guests get the names and states through `DeployStates`, which is only in memory.
 - `IDeployCards` is the way in for whoever publishes (`DeployCards`).
+- **Nothing publishes or deploys by itself.** Adding opens `DeployAsk` in the card, and so does a project's first publish. Only its button
+  acts, and a deploy follows a publish only when the button says so (`DeployAct`). Do not call a publish from a drop, a paste or a load.
+- Lists (`DeployList`) are parts of one card: a project has the id of its list, an empty id is the first one. Names are unique per list.
+- The publish folder is on the list or the project (`DeployElementCore.FolderFor`). `IPublishFolder` copies after the version is in the card,
+  so its failure is a warning and never loses a version. Its path is left out of exports, shares, copies for agents and search
+  (`WithoutFolders`), as `Source` is.
+- `DeployNames` makes the names. A rename also renames the folder in the publish folder, never anything in IIS.
+- A disabled action has its reason in a `WhyNot…` of `DeployRow`, and buttons and menu both show it. Give a new action one too.
+- The lines of the Deploy and Environment cards are `CardLinePanel`s. Delete is for the line with the keyboard and never for the card; the
+  windows ask `CardLinePanel.TakesKey` before their own shortcuts. After a removal the next line gets the keyboard.
+- `DeployRow.Twin` is what another card put into IIS at the same place or with the same name, compared with `DeployRuns.Installed` only.
+  `TakeOverAsync` copies the version folders to the new id first and then changes the id, so undo needs no files moved back.
 
 ## Request Chain
 

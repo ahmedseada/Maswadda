@@ -70,8 +70,10 @@ public sealed class DeployAccountViewModel : ObservableObject
     private DeployIdentityChoice _choice;
     private string _userName;
 
-    public DeployAccountViewModel(IisIdentity identity = IisIdentity.ApplicationPool, string userName = "")
+    /// <param name="asksPassword">False when the account is only remembered.</param>
+    public DeployAccountViewModel(IisIdentity identity = IisIdentity.ApplicationPool, string userName = "", bool asksPassword = true)
     {
+        AsksPassword = asksPassword;
         _choice = Choices.First(c => c.Identity == identity);
         _userName = userName;
     }
@@ -89,6 +91,8 @@ public sealed class DeployAccountViewModel : ObservableObject
             }
         }
     }
+
+    public bool AsksPassword { get; }
 
     public bool NeedsName => Choice.Identity == IisIdentity.ServiceAccount;
 
@@ -136,10 +140,11 @@ public sealed class DeployPlaceViewModel : ObservableObject
     /// <param name="account">What the card remembers of that pool.</param>
     /// <param name="isThere">It is deployed at <paramref name="now"/> on this computer.</param>
     /// <param name="others">The other projects that Deploy cards put on this computer.</param>
-    public DeployPlaceViewModel(string project, IisPicture picture, DeployTarget? now, DeployPoolAccount? account, bool isThere, IReadOnlyList<InstalledProject>? others = null)
+    /// <param name="isChoice">The card only remembers the answer; nothing is deployed, so nothing needs a password yet.</param>
+    public DeployPlaceViewModel(string project, IisPicture picture, DeployTarget? now, DeployPoolAccount? account, bool isThere, IReadOnlyList<InstalledProject>? others = null, bool isChoice = false)
     {
         ArgumentNullException.ThrowIfNull(picture);
-        (Project, _picture, _now, _isThere, _others) = (project, picture, now, isThere, others ?? []);
+        (Project, _picture, _now, _isThere, _others, IsChoice) = (project, picture, now, isThere, others ?? [], isChoice);
         OtherSites = [.. picture.Sites.Where(s => !IisPlaces.Same(s.Name, IisPlaces.DefaultSite)).Select(s => s.Name)];
         HasDefaultSite = picture.Sites.Any(s => IisPlaces.Same(s.Name, IisPlaces.DefaultSite));
         string own = IisPlaces.NameFrom(project);
@@ -170,18 +175,26 @@ public sealed class DeployPlaceViewModel : ObservableObject
             }
         }
 
-        Account = new DeployAccountViewModel(account?.Identity ?? IisIdentity.ApplicationPool, account?.UserName ?? string.Empty);
+        if (!isThere && FindOther() is not null)
+        {
+            _problem = FindProblem(); // the user sees at once what is at the place
+        }
+
+        Account = new DeployAccountViewModel(account?.Identity ?? IisIdentity.ApplicationPool, account?.UserName ?? string.Empty, !isChoice);
         Account.PropertyChanged += (_, _) => Problem = null;
     }
 
     public string Project { get; }
 
-    public string Title => _isThere ? $"Move {Project}" : $"Deploy {Project}";
+    /// <summary>See the constructor.</summary>
+    public bool IsChoice { get; }
 
-    public string OkText => _isThere ? "Move" : "Deploy";
+    public string Title => IsChoice ? $"Place of {Project}" : _isThere ? $"Move {Project}" : $"Deploy {Project}";
+
+    public string OkText => IsChoice ? "Save" : _isThere ? "Move" : "Deploy";
 
     /// <summary>What a move does to the place it leaves.</summary>
-    public string MoveText => _isThere ? "It leaves its old place in IIS once it is at the new one, and the older versions there go. The card still has its own files of them." : string.Empty;
+    public string MoveText => IsChoice ? "Nothing is deployed now. The password of a service account is asked at the deploy." : _isThere ? "It leaves its old place in IIS once it is at the new one, and the older versions there go. The card still has its own files of them." : string.Empty;
 
     public IReadOnlyList<string> OtherSites { get; }
 
@@ -294,7 +307,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
     public bool Accept(string password)
     {
         ArgumentNullException.ThrowIfNull(password);
-        Problem = FindProblem() ?? IisPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0) : null);
+        Problem = FindProblem() ?? IisPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0 || IsChoice) : null);
         if (Problem is not null)
         {
             return false;
@@ -317,6 +330,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
             return IisPlaces.ProblemOfName(SiteName, "The website")
                 ?? (IisPlaces.PortFrom(Port) is not { } port ? "A port is a number from 1 to 65535."
                 : !IisPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
+                : FindOther() is { } taken ? $"“{taken.Name}” of another project is already at this place. Choose another name for the website."
                 : SiteNow is { } same && !IisPlaces.Same(same.Name, except) ? $"There is a website “{same.Name}” already. Choose another name, or a path under it."
                 : IisPlaces.SiteAt(_picture, port, HostName, except) is { } there ? $"“{there.Name}” already answers there. Choose another port or host name."
                 : null);
@@ -329,8 +343,12 @@ public sealed class DeployPlaceViewModel : ObservableObject
 
         string path = IisPlaces.CleanPath(Path);
         return (path == "/" && Path.Trim().Length > 0 ? null : IisPlaces.ProblemOfPath(path))
-            ?? (_others.FirstOrDefault(o => IisPlaces.Same(o.Target.Site, site.Name) && IisPlaces.Same(o.Target.Path, path)) is { } other ? $"“{other.Name}” is already at this place. Choose another path." : null);
+            ?? (FindOther() is { } other ? $"“{other.Name}” is already at this place. Choose another path." : null);
     }
+
+    /// <summary>The project of a Deploy card that is at the chosen place.</summary>
+    private InstalledProject? FindOther() =>
+        _others.FirstOrDefault(o => IisPlaces.Same(o.Target.Site, SiteText) && IisPlaces.Same(o.Target.Path, IsOwnSite ? "/" : IisPlaces.CleanPath(Path)));
 
     private void Take(bool isChosen, DeployPlaceKind kind)
     {

@@ -202,6 +202,10 @@ public partial class AppWindow : Window
             {
                 e.Handled = true;
             }
+            else if (!ViewModel.Dialog.IsOpen && CardLinePanel.TakesKey(key, modifiers, e.IsRepeat))
+            {
+                e.Handled = true;
+            }
             else if (FolderTreePanel.TakesKey(key, modifiers))
             {
                 e.Handled = true;

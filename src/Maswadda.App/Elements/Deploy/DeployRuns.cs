@@ -39,6 +39,16 @@ public sealed class DeployRun
 
     internal CancellationTokenSource Stop { get; } = new();
 
+    /// <summary>Something beside the work itself went wrong, so it is no failure of it.</summary>
+    internal void Warn(string text)
+    {
+        lock (_gate)
+        {
+            Warnings = Warnings is null ? text : $"{Warnings}\n{text}";
+            _lines.Add(new DeployLogLine(DateTimeOffset.Now, DeployLogSource.Project, true, text));
+        }
+    }
+
     public IReadOnlyList<DeployLogLine> Lines()
     {
         lock (_gate)
@@ -83,6 +93,17 @@ internal sealed record DeployReach(IReadOnlyList<string> Sites, IReadOnlyList<st
     public bool Has(InstalledProject project) => Projects.Contains(project.ProjectId) || HasSite(project.Target.Site) || HasPool(project.Target.Pool);
 }
 
+/// <summary>What the user wants done with a project.</summary>
+public enum DeployAct
+{
+    Publish,
+    Deploy,
+    PublishAndDeploy
+}
+
+/// <summary>What the user last chose in the question of a Deploy card.</summary>
+public sealed record DeployHabit(DeployAct Act);
+
 /// <summary>
 /// What the Deploy cards of the app share: the way to IIS, what it last said, the publishing and deploying that goes on while another pad
 /// is open, and the published files. Nothing here says that something runs: that is asked from IIS each time.
@@ -94,6 +115,9 @@ public sealed class DeployRuns : IDisposable
 
     /// <summary>The start of a folder's name while a copied card gets its files.</summary>
     private const string Copying = ".copy-";
+
+    /// <summary>The setting with what the user last chose in the question.</summary>
+    private const string LastActKey = "deploy-last-act";
 
     /// <summary>How often the projects themselves are asked while nothing changes in IIS.</summary>
     private static readonly TimeSpan AskEvery = TimeSpan.FromMinutes(1);
@@ -118,10 +142,15 @@ public sealed class DeployRuns : IDisposable
     private readonly SemaphoreSlim _writing = new(1, 1);
     private readonly DateTime _started = DateTime.UtcNow;
     private int _askedByItself;
+    private readonly IUiStateStore? _state;
+    private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _putting = new();
+    private readonly ConcurrentDictionary<Guid, bool> _chosen = new();
+    private DeployAct? _lastAct;
 
     public DeployRuns(ICanvasItemRepository items, ICardGraphRewriter rewriter, ICanvasChangeHistory history, IDateTimeProvider clock, ILogger<DeployRuns> logger,
-        IIisManager? iis = null, IDeployFiles? files = null, IDeployPublisher? publisher = null, IDeployWindows? windows = null, bool connectsByItself = false)
+        IIisManager? iis = null, IDeployFiles? files = null, IDeployPublisher? publisher = null, IDeployWindows? windows = null, bool connectsByItself = false, IPublishFolder? folder = null, IUiStateStore? state = null)
     {
+        (Folder, _state) = (folder, state);
         (_items, _rewriter, _history, _clock, _logger) = (items, rewriter, history, clock, logger);
         (Iis, Files, Publisher, Windows) = (iis, files, publisher, windows ?? new DeployWindows());
         ConnectsByItself = connectsByItself;
@@ -139,6 +168,9 @@ public sealed class DeployRuns : IDisposable
     public IDeployPublisher? Publisher { get; }
 
     public IDeployWindows Windows { get; }
+
+    /// <summary>Writes the copies into the publish folders; null when this Maswadda has no part for it.</summary>
+    public IPublishFolder? Folder { get; }
 
     /// <summary>An exported app that runs as administrator: Windows asked at its start, so nothing is asked again.</summary>
     public bool ConnectsByItself { get; }
@@ -414,6 +446,11 @@ public sealed class DeployRuns : IDisposable
     {
         ArgumentNullException.ThrowIfNull(work);
         var run = new DeployRun(state);
+        if (state == DeployState.Deploying && Find(project) is { State: DeployState.Publishing, IsOver: true, Error: null, Warnings: { } warnings })
+        {
+            run.Warn(warnings); // what the publish before it said is still true
+        }
+
         if (_runs.AddOrUpdate(project, run, (_, old) => old.IsOver ? run : old) != run)
         {
             return false;
@@ -457,6 +494,85 @@ public sealed class DeployRuns : IDisposable
         if (Find(project) is { IsOver: false } run)
         {
             run.Stop.Cancel();
+        }
+    }
+
+    /// <summary>The user chose the place of a project on this computer, so its next deploy asks nothing that is known.</summary>
+    internal void Choose(Guid project) => _chosen[project] = true;
+
+    internal bool IsChosen(Guid project) => _chosen.ContainsKey(project);
+
+    /// <summary>What the user last chose; to publish when nothing was chosen yet.</summary>
+    public async Task<DeployAct> LastActAsync()
+    {
+        _lastAct ??= _state is null ? DeployAct.Publish : (await _state.LoadAsync<DeployHabit>(LastActKey).ConfigureAwait(false))?.Act ?? DeployAct.Publish;
+        return _lastAct is { } act && Enum.IsDefined(act) ? act : DeployAct.Publish;
+    }
+
+    internal async Task RememberAsync(DeployAct act)
+    {
+        if (_lastAct != act)
+        {
+            _lastAct = act;
+            await (_state?.SaveAsync(LastActKey, new DeployHabit(act)) ?? Task.CompletedTask).ConfigureAwait(false);
+        }
+    }
+
+    // ---------------------------------------------------------------- the publish folders
+
+    /// <summary>Puts a copy of a version into the publish folder that the project has now.</summary>
+    /// <returns>Why it is not there, for the user; null when all is well or it has none.</returns>
+    public async Task<string?> PutInFolderAsync(Guid card, Guid project, string version, IProgress<string> steps, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        return await OneByOneAsync(project, async () =>
+        {
+            if (await ReadAsync(card, ct).ConfigureAwait(false) is not { } core || core.Find(project) is not { } found || core.FolderOf(found) is not { } to)
+            {
+                return null;
+            }
+
+            try
+            {
+                IPublishFolder folder = Folder ?? throw new DeployException("This Maswadda has no part that fills publish folders.");
+                string from = FolderOf(card, project, version) is { } files && Directory.Exists(files) ? files : throw new DeployException("Its files are not on this PC any more.");
+                steps.Report($"Copying to {to.Path}…");
+                await folder.PutAsync(from, to.Root, to.Name, project, found.Source, steps, ct).ConfigureAwait(false);
+                return null;
+            }
+            catch (Exception ex) when (ex is DeployException or IOException or UnauthorizedAccessException)
+            {
+                return $"The version is on the card, but not in {to.Path}. {ex.Message}";
+            }
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Gives the project's publish folder its new name.</summary>
+    /// <returns>Why the folder keeps its name, for the user; null when it was renamed or there is none.</returns>
+    internal Task<string?> RenameFolderAsync(Guid project, DeployFolder old, string name) => Folder is not { } folder ? Task.FromResult<string?>(null) : Task.Run(() => OneByOneAsync(project, async () =>
+    {
+        try
+        {
+            return IisPlaces.Same(old.Name, name) || !Directory.Exists(old.Path) || await folder.RenameAsync(old.Root, old.Name, name, project).ConfigureAwait(false) ? null
+                : $"The folder {old.Path} keeps its name, because Maswadda did not fill it. The next publish makes {Path.Combine(old.Root, name)}.";
+        }
+        catch (Exception ex) when (ex is DeployException or IOException or UnauthorizedAccessException)
+        {
+            return $"The folder {old.Path} keeps its name. {ex.Message}";
+        }
+    }, CancellationToken.None));
+
+    private async Task<string?> OneByOneAsync(Guid project, Func<Task<string?>> work, CancellationToken ct)
+    {
+        SemaphoreSlim gate = _putting.GetOrAdd(project, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
         }
     }
 
@@ -657,32 +773,49 @@ public sealed class DeployRuns : IDisposable
 
         foreach (DeployProject project in data.Projects.Where(p => copy.OldProjectOf.ContainsKey(p.Id)))
         {
-            foreach (DeployVersion version in project.Versions)
-            {
-                if (FolderOf(copy.Card, copy.OldProjectOf[project.Id], version.Id) is not { } from || FolderOf(card, project.Id, version.Id) is not { } to || Directory.Exists(to) || !Directory.Exists(from))
-                {
-                    continue;
-                }
-
-                string making = Path.Combine(Path.GetDirectoryName(to)!, $"{Copying}{Guid.NewGuid():N}");
-                try
-                {
-                    await CopyFolderAsync(from, making, CancellationToken.None).ConfigureAwait(false);
-                    Directory.Move(making, to);
-                    _there[(card, project.Id, version.Id)] = true;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    _logger.LogWarning(ex, "The files of a copied Deploy card could not be copied.");
-                    if (Directory.Exists(making))
-                    {
-                        Directory.Delete(making, recursive: true);
-                    }
-                }
-
-                Changed?.Invoke(project.Id);
-            }
+            await CopyVersionsAsync(copy.Card, copy.OldProjectOf[project.Id], card, project.Id, project.Versions).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Copies the versions of a project whose id changes. The old files stay until the next start of the program, for an undo.</summary>
+    /// <returns>False when one that is there could not be copied.</returns>
+    internal async Task<bool> CopyVersionsAsync(Guid card, DeployElementData data, DeployProject project, Guid to)
+    {
+        await CopyFilesAsync(card, data).ConfigureAwait(false);
+        return await Task.Run(() => CopyVersionsAsync(card, project.Id, card, to, project.Versions)).ConfigureAwait(false);
+    }
+
+    private async Task<bool> CopyVersionsAsync(Guid oldCard, Guid oldProject, Guid card, Guid project, IReadOnlyList<DeployVersion> versions)
+    {
+        bool isDone = true;
+        foreach (DeployVersion version in versions)
+        {
+            if (FolderOf(oldCard, oldProject, version.Id) is not { } from || FolderOf(card, project, version.Id) is not { } to || Directory.Exists(to) || !Directory.Exists(from))
+            {
+                continue;
+            }
+
+            string making = Path.Combine(Path.GetDirectoryName(to)!, $"{Copying}{Guid.NewGuid():N}");
+            try
+            {
+                await CopyFolderAsync(from, making, CancellationToken.None).ConfigureAwait(false);
+                Directory.Move(making, to);
+                _there[(card, project, version.Id)] = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                isDone = false;
+                _logger.LogWarning(ex, "The files of a copied Deploy card could not be copied.");
+                if (Directory.Exists(making))
+                {
+                    Directory.Delete(making, recursive: true);
+                }
+            }
+
+            Changed?.Invoke(project);
+        }
+
+        return isDone;
     }
 
     private void OnHistoryChanged(CanvasChangeEvent evt)

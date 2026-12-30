@@ -118,7 +118,7 @@ public enum EnvironmentServiceKind
 }
 
 /// <summary>A service on an Environment card: what the row shows, its setup in place, and its menu.</summary>
-public sealed class EnvironmentServiceRow : ObservableObject
+public sealed class EnvironmentServiceRow : ObservableObject, ICardLine
 {
     private readonly EnvironmentElementViewModel _owner;
     private LauncherAppStatus _status = LauncherAppStatus.Stopped;
@@ -178,6 +178,17 @@ public sealed class EnvironmentServiceRow : ObservableObject
     public ICommand OpenFolderCommand { get; }
 
     public ICommand RemoveCommand { get; }
+
+    public string? WhyNotRemoved => _owner.IsHeld ? "The card can't be changed now" : _owner.IsChoosing ? "Untick it instead" : IsPublishing ? "It is being published" : null;
+
+    public bool CanRemove => WhyNotRemoved is null;
+
+    /// <summary>False when the card shows all services: there it can only be deleted.</summary>
+    public bool IsInList => _owner.PlaceOf(App.Id) is not null;
+
+    public string RemoveTip => WhyNotRemoved ?? (!IsInList ? "Delete this service from every card…" : _owner.IsOwnList ? "Remove from this card" : $"Remove from {_owner.EnvironmentName}, on every card that shows it");
+
+    public void SayWhyNotRemoved() => Notice = WhyNotRemoved ?? string.Empty;
 
     public ICommand DeleteCommand { get; }
 
@@ -486,7 +497,7 @@ public sealed class EnvironmentServiceRow : ObservableObject
         {
             menu.Add(new ActionDescriptor("service.run", "Start with This Environment", new RelayCommand(() => _owner.ChangePlace(this, p => p with { Run = !p.Run }))) { Group = ActionGroups.Card, IsChecked = place.Run });
             menu.Add(new ActionDescriptor("service.openIde", "Open in IDE with This Environment", new RelayCommand(() => _owner.ChangePlace(this, p => p with { OpenInIde = !p.OpenInIde }))) { Group = ActionGroups.Card, Order = 1, IsChecked = place.OpenInIde });
-            menu.Add("service.remove", _owner.IsOwnList ? "Remove from This Card" : $"Remove from {_owner.EnvironmentName}", RemoveCommand, ActionGroups.Danger, 0, toolTip: "It stays in the list of all services, and goes on when it runs");
+            menu.Add("service.remove", _owner.IsOwnList ? "Remove from This Card" : $"Remove from {_owner.EnvironmentName}", RemoveCommand, ActionGroups.Danger, 0, toolTip: WhyNotRemoved ?? "It stays in the list of all services, and goes on when it runs");
         }
 
         menu.Add(new ActionDescriptor("service.delete", "Delete Service…", DeleteCommand) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash", ToolTip = "From every card" });
