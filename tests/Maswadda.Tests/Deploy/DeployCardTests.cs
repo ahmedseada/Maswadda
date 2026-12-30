@@ -1,8 +1,11 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Maswadda.App.Actions;
+using Maswadda.App.Controls;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CardGraph;
@@ -29,6 +32,7 @@ namespace Maswadda.Tests.Deploy;
 [Collection(PauseTests.Name)]
 public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
 {
+    private const string OwnProcess = "MASWADDA_DEPLOY_MENUS";
     private const string Password = "planted-password";
 
     private readonly string _folder = Directory.CreateTempSubdirectory("MaswaddaDeployCard_").FullName;
@@ -835,6 +839,76 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         output.WriteLine($"Longest pause: connecting {connecting.TotalMilliseconds:F0} ms, deploying {deploying.TotalMilliseconds:F0} ms, IIS view {iis.TotalMilliseconds:F0} ms, again {again.TotalMilliseconds:F0} ms, log of 500 lines {log.TotalMilliseconds:F0} ms");
         Assert.All([connecting, deploying, iis, again, log], p => Assert.InRange(p, TimeSpan.Zero, UiPause.Allowed));
     });
+
+    /// <summary>On a real pad, which moves with the right button too. It needs the app's resources, and a process can have one app only.</summary>
+    [Fact]
+    public async Task ARightClick_OpensTheMenuOfTheLine_AndElsewhereThatOfTheCard()
+    {
+        if (Environment.GetEnvironmentVariable(OwnProcess) == "1")
+        {
+            HiddenDesktop.Run(RightClickAsync);
+            return;
+        }
+
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string argument in new[] { "test", typeof(DeployCardTests).Assembly.Location, "--filter", "FullyQualifiedName~" + nameof(ARightClick_OpensTheMenuOfTheLine_AndElsewhereThatOfTheCard) })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        start.Environment[OwnProcess] = "1";
+        using Process process = Process.Start(start)!;
+        Task<string> errors = process.StandardError.ReadToEndAsync();
+        string said = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.True(process.ExitCode == 0, said + await errors);
+    }
+
+    private async Task RightClickAsync()
+    {
+        _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, Resources = ElementScreen.LoadResources("Light") };
+        DeployElementViewModel card = await AddAsync(Project("shop"), Project("api"));
+        card.UpdateSizeFromResize(480, 420, _h.Clock.UtcNow);
+        await RunAsync(card.Rows[0].DeployCommand);
+        var pad = new SpatialCanvasControl { DataContext = _h.Board };
+        var window = new Window { Content = pad, Left = 0, Top = 0, Width = 1000, Height = 700, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+        window.Show();
+        window.Activate();
+        await Eventually.TrueAsync(() => Lines().Length == 2);
+        await HiddenDesktop.SettleAsync();
+
+        Assert.Contains("Remove from Card…", await MenuAsync(Lines()[0]));
+        Assert.Contains("Remove from IIS…", await MenuAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(b => b.Text == "shop")));
+        Assert.Contains("Versions", await MenuAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(b => b.Text == "Running")));
+        Assert.DoesNotContain("Remove from IIS…", await MenuAsync(Lines()[1]));
+        string[] whole = await MenuAsync(SmallCard.In<TextBlock>(pad).First(b => b.Text == "Deploy" && b.IsVisible));
+        Assert.DoesNotContain("Remove from Card…", whole);
+        Assert.NotEmpty(whole);
+
+        await RunAsync(card.ShowIisCommand);
+        await Eventually.TrueAsync(() => Lines().Any(l => l.DataContext is DeployIisRow { Name: "shop", IsPool: true } && l.ActualHeight > 0));
+        await HiddenDesktop.SettleAsync();
+        string[] site = await MenuAsync(Line(DeployIisKind.Site)), pool = await MenuAsync(Line(DeployIisKind.Pool));
+        Assert.Contains("Addresses…", site);
+        Assert.Contains("Account…", pool);
+        window.Close();
+        await DisposeAsync(); // on the thread of the pad
+
+        DeployRowPanel[] Lines() => [.. SmallCard.In<DeployRowPanel>(pad).Where(l => l.IsVisible)];
+        DeployRowPanel Line(DeployIisKind kind) => Lines().Single(l => l.DataContext is DeployIisRow row && row.Kind == kind && row.Name == "shop");
+
+        async Task<string[]> MenuAsync(FrameworkElement on)
+        {
+            await HiddenDesktop.RightClickAsync(on);
+            ContextMenu[] open = [.. PresentationSource.CurrentSources.OfType<PresentationSource>().Select(s => s.RootVisual).OfType<DependencyObject>().SelectMany(SmallCard.In<ContextMenu>).Where(m => m.IsOpen)];
+            ContextMenu menu = Assert.Single(open);
+            string[] items = [.. menu.Items.OfType<MenuItem>().Select(i => i.Header as string ?? SmallCard.In<TextBlock>(i).FirstOrDefault()?.Text ?? string.Empty)];
+            output.WriteLine(string.Join(", ", items));
+            menu.IsOpen = false;
+            await Eventually.TrueAsync(() => PresentationSource.FromVisual(menu) is null);
+            return items;
+        }
+    }
 
     /// <summary>What to look at; saved when MASWADDA_TEST_PICTURES names a folder.</summary>
     [Fact]

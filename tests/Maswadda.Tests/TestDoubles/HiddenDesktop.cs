@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Maswadda.Tests.TestDoubles;
@@ -118,6 +119,23 @@ internal static class HiddenDesktop
         await SettleAsync();
     }
 
+    /// <summary>A click of the right button in the middle of <paramref name="on"/>, with the messages that Windows sends.</summary>
+    public static async Task RightClickAsync(FrameworkElement on)
+    {
+        var window = Window.GetWindow(on)!;
+        nint handle = new WindowInteropHelper(window).Handle;
+        Point at = on.TranslatePoint(new Point(on.ActualWidth / 2, on.ActualHeight / 2), window);
+        DpiScale dpi = VisualTreeHelper.GetDpi(window);
+        nint place = ((int)Math.Round(at.Y * dpi.DpiScaleY) << 16) | ((int)Math.Round(at.X * dpi.DpiScaleX) & 0xFFFF);
+        foreach ((uint message, nint held) in new[] { (0x0200u, 0), (0x0204u, 2), (0x0205u, (nint)0) })
+        {
+            ReleaseKeys();
+            _ = SetCapture(handle); // or WPF asks Windows whose window is under the user's mouse
+            _ = PostMessageW(handle, message, held, place);
+            await SettleAsync();
+        }
+    }
+
     /// <summary>Windows also tells this thread which keys the user holds at the real keyboard, such as Alt. Only this thread forgets them.</summary>
     private static void ReleaseKeys() => _ = SetKeyboardState(new byte[256]);
 
@@ -130,6 +148,9 @@ internal static class HiddenDesktop
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetKeyboardState(byte[] keys);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint SetCapture(nint window);
 
     private delegate uint ThreadStart(nint parameter);
 
