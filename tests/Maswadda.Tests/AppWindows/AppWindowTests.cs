@@ -542,16 +542,16 @@ public sealed class AppWindowTests(ITestOutputHelper output)
     {
         CanvasItemViewModel card = await rig.NewAsync(CanvasItemType.Text, "x");
         rig.H.Board.SelectItem(card, additive: false);
-        ActionDescriptor deploy = card.GetActions(rig.H.Board.CreateActionContext(), ActionPlacement.ContextMenu).Single(a => a.Label == "Deploy");
-        ActionDescriptor open = deploy.ResolveChildren()[0];
-        Assert.Equal(["Open as App", "Export as App…"], deploy.ResolveChildren().Select(a => a.Label));
+        ActionDescriptor app = card.GetActions(rig.H.Board.CreateActionContext(), ActionPlacement.ContextMenu).Single(a => a.Label == "App");
+        ActionDescriptor open = app.ResolveChildren()[0];
+        Assert.Equal(["Open as App", "Export as App…"], app.ResolveChildren().Select(a => a.Label));
         await ((AsyncRelayCommand)open.Command!).ExecuteAsync(null);
         AppWindow window = Assert.Single(rig.Host.Windows);
         IReadOnlyList<ActionDescriptor> inWindow = window.ViewModel.Card!.GetActions(window.ViewModel.Board.CreateActionContext(), ActionPlacement.ContextMenu);
-        Assert.DoesNotContain(inWindow, a => a.Id is "card.fold" or "card.connect" or "card.front" or "card.back" || a.Label == "Deploy");
+        Assert.DoesNotContain(inWindow, a => a.Id is "card.fold" or "card.connect" or "card.front" or "card.back" || a.Label == "App");
         Assert.NotEmpty(inWindow);
         Assert.Contains(rig.H.Main.CommandEntryProviders.SelectMany(p => p()), e => e.Title.Contains("open this pad as an app", StringComparison.Ordinal));
-        SidebarAction tab = AppWindowRig.Entry(rig.H.Main.GetTabMenu(rig.H.Main.OpenPads.First()), "Deploy", "Open as App");
+        SidebarAction tab = AppWindowRig.Entry(rig.H.Main.GetTabMenu(rig.H.Main.OpenPads.First()), "App", "Open as App");
         tab.Command!.Execute(null);
         await AppWindowRig.UntilAsync(() => rig.Host.Windows.Count == 2, "the pad opens");
     });

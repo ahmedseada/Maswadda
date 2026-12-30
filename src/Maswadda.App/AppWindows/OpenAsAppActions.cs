@@ -7,10 +7,10 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.AppWindows;
 
-/// <summary>"Pin on Top" and "Deploy › Open as App" of every card, and "Export as App…" of the cards that may leave this PC.</summary>
+/// <summary>"Pin on Top" and "App › Open as App" of every card, and "Export as App…" of the cards that may leave this PC.</summary>
 internal sealed class OpenAsAppActions(Func<AppTarget, Task> open, Func<AppTarget, Task> export, Func<AppTarget, Task> pin, Action<Exception> onError) : ICardActionProvider
 {
-    public const string Prefix = "deploy";
+    public const string Prefix = "asApp";
 
     private const string Tip = "Opens this card in a window of its own, live with the pad";
     private const string PinTip = "Keeps this card in a small window over all other windows";
@@ -32,16 +32,16 @@ internal sealed class OpenAsAppActions(Func<AppTarget, Task> open, Func<AppTarge
         bool isPanel = element.ItemType == CanvasItemType.Panel; // nothing to show without its cards, which are on the pad
         if (!isPanel)
         {
-            actions.Add(new ActionDescriptor(Prefix + ".openCard.palette", "Deploy: open as app", command) { Placement = ActionPlacement.CommandPalette, ToolTip = Tip, IconKey = "IconApp" });
+            actions.Add(new ActionDescriptor(Prefix + ".openCard.palette", "App: open as app", command) { Placement = ActionPlacement.CommandPalette, ToolTip = Tip, IconKey = "IconApp" });
             actions.Add(new ActionDescriptor(Prefix + ".pin", "Pin on Top", pinning)
             {
-                Group = "Deploy", Placement = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette, ToolTip = PinTip, IconKey = "IconPin"
+                Group = "App", Placement = ActionPlacement.ContextMenu | ActionPlacement.CommandPalette, ToolTip = PinTip, IconKey = "IconPin"
             });
         }
 
-        actions.Add(new ActionDescriptor(Prefix, "Deploy")
+        actions.Add(new ActionDescriptor(Prefix, "App")
         {
-            Group = "Deploy", Placement = ActionPlacement.ContextMenu, IconKey = "IconApp",
+            Group = "App", Placement = ActionPlacement.ContextMenu, IconKey = "IconApp",
             Children =
             [
                 .. isPanel ? [] : new[] { new ActionDescriptor(Prefix + ".openCard", "Open as App", command) { ToolTip = Tip } },
@@ -50,7 +50,7 @@ internal sealed class OpenAsAppActions(Func<AppTarget, Task> open, Func<AppTarge
         });
         if (whyNot is null)
         {
-            actions.Add(new ActionDescriptor(Prefix + ".exportCard.palette", "Deploy: export as app…", exporting) { Placement = ActionPlacement.CommandPalette, ToolTip = exportTip, IconKey = "IconApp" });
+            actions.Add(new ActionDescriptor(Prefix + ".exportCard.palette", "App: export as app…", exporting) { Placement = ActionPlacement.CommandPalette, ToolTip = exportTip, IconKey = "IconApp" });
         }
     }
 }

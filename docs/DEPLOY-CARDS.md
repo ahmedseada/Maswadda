@@ -2,7 +2,7 @@
 
 ## Open as App (works)
 
-Right-click a card or a pad's tab: **Deploy > Open as App**. The command palette has both too. The card or pad gets a window
+Right-click a card or a pad's tab: **App > Open as App**. The command palette has both too. The card or pad gets a window
 of its own, with its own taskbar button, name and icon.
 
 - **It is the same card.** A window has its own board (`BoardViewModel`), made by `AppWindowServices`, over the app's one
@@ -31,7 +31,7 @@ of its own, with its own taskbar button, name and icon.
 
 ## Export as App (works)
 
-**Deploy > Export as App…** on a card and on a pad, in an app window's menu and in the command palette. It makes a folder with a
+**App > Export as App…** on a card and on a pad, in an app window's menu and in the command palette. It makes a folder with a
 program that shows only that card or pad, on another Windows PC, without Maswadda. Copy the whole folder and start the program
 with a double click.
 

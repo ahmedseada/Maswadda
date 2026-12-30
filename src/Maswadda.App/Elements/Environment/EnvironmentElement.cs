@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
 using Maswadda.App.Actions;
@@ -9,6 +10,7 @@ using Maswadda.App.Launcher.Tools;
 using Maswadda.App.Services;
 using Maswadda.App.Terminal;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Deploy;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Launcher;
 using Maswadda.Application.Ports;
@@ -79,7 +81,7 @@ public sealed class EnvironmentPick(LauncherFind find)
 /// another environment or all services. A service is the same on every card that has it. Opening a pad or adding a service
 /// starts nothing: only the buttons do.
 /// </summary>
-public sealed class EnvironmentElementViewModel : CoreElementViewModel<EnvironmentElementCore>, IPasteTarget
+public sealed partial class EnvironmentElementViewModel : CoreElementViewModel<EnvironmentElementCore>, IPasteTarget
 {
     private const int MaxAdded = 50;
     private const int ManyServices = 6;
@@ -87,10 +89,12 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     private readonly LauncherRunner? _runner;
     private readonly ILauncherProcessPort? _processes;
     private readonly IShortcutReader? _shortcuts;
+    private readonly PublishRuns? _publishes;
     private readonly ConcurrentDictionary<string, bool> _folders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<LauncherFind> _picks = new();
     private IDisposable? _ticking;
     private EnvironmentPick? _pick;
+    private EnvironmentPublish? _publish;
     private EnvironmentOutput? _output;
     private string _notice = string.Empty;
     private bool _isChoosing;
@@ -107,6 +111,8 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         _runner = GetAppService<LauncherRunner>();
         _processes = GetAppService<ILauncherProcessPort>();
         _shortcuts = GetAppService<IShortcutReader>();
+        _publishes = GetAppService<PublishRuns>() is { IsAvailable: true } publishes ? publishes : null;
+        PublishAllCommand = new AsyncRelayCommand(PublishAllAsync, onError: OnError);
         StartAllCommand = new AsyncRelayCommand(StartAllAsync, onError: OnError);
         StopAllCommand = new AsyncRelayCommand(StopAllAsync, onError: OnError);
         RestartAllCommand = new AsyncRelayCommand(RestartAllAsync, onError: OnError);
@@ -135,6 +141,9 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     /// <summary>Stops the services that run and starts them again.</summary>
     public ICommand RestartAllCommand { get; }
+
+    /// <summary>Asks which projects of the card to publish, and with which environment.</summary>
+    public ICommand PublishAllCommand { get; }
 
     /// <summary>Adds paths and web addresses (parameter: a list of text). It starts nothing.</summary>
     public ICommand AddCommand { get; }
@@ -207,6 +216,24 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     }
 
     public bool HasPick => Pick is not null;
+
+    /// <summary>The question before publishing.</summary>
+    public EnvironmentPublish? Publish
+    {
+        get => _publish;
+        private set
+        {
+            if (SetProperty(ref _publish, value))
+            {
+                OnPropertyChanged(nameof(HasPublish));
+            }
+        }
+    }
+
+    public bool HasPublish => Publish is not null;
+
+    /// <summary>There is a project that can be published.</summary>
+    public bool CanPublishAny => Rows.Any(r => r.CanPublish);
 
     public EnvironmentOutput? Output
     {
@@ -281,7 +308,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     {
         base.StopWork();
         _newList = null;
-        (Output, Pick, Notice) = (null, null, string.Empty);
+        (Output, Pick, Publish, Notice) = (null, null, null, string.Empty);
         _picks.Clear();
     }
 
@@ -290,10 +317,16 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         base.ContributeActions(actions, context);
         actions.Add("environment.startAll", "Start All Services", StartAllCommand, ActionGroups.Element, 0, ActionPlacement.ContextMenu, iconKey: "IconPlay");
         actions.Add("environment.stopAll", "Stop All Services", StopAllCommand, ActionGroups.Element, 1, ActionPlacement.ContextMenu, toolTip: StopAllText);
+        if (CanPublishAny)
+        {
+            actions.Add("environment.publish", "Publish…", PublishAllCommand, ActionGroups.Element, 2, ActionPlacement.ContextMenu, toolTip: PublishAllText, iconKey: "IconEnvironmentPublish");
+        }
     }
 
     /// <summary>A service is one program, however many cards show it.</summary>
     public static string StopAllText => "Stops the services of this card. One that another card shows too stops there as well: it is the same program.";
+
+    public static string PublishAllText => "Builds the projects of this card for publishing and puts the results into a Deploy card";
 
     protected override void OnCoreReloaded()
     {
@@ -316,6 +349,11 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
         {
             Catalog.Changed -= OnCatalogChanged;
             _runner.StatusChanged -= OnStatusChanged;
+        }
+
+        if (_publishes is not null)
+        {
+            _publishes.Changed -= OnPublishChanged;
         }
 
         _ticking?.Dispose();
@@ -389,7 +427,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     internal void OnError(Exception ex)
     {
-        if (ex is LauncherException)
+        if (ex is LauncherException or DeployException)
         {
             Notice = ex.Message;
         }
@@ -454,11 +492,123 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
 
     internal void ShowOutput(EnvironmentServiceRow row)
     {
-        if (_processes is not null && row.RunId is not null)
+        if (_processes is not null && row.OutputId is not null)
         {
-            Output = new EnvironmentOutput(row, _processes, DeliveryBus, text => CopyText(text, "The output"), OnError);
+            Output = new EnvironmentOutput(row, id => PublishOf(row.App.Id) is { } publish && publish.Id == id ? publish.OpenOutput() : _processes.OpenOutput(id), DeliveryBus, text => CopyText(text, "The output"), OnError);
         }
     }
+
+    internal PublishRun? PublishOf(Guid appId) => _publishes?.Find(appId);
+
+    /// <summary>It is a project with something to publish; asks the disk in the background.</summary>
+    internal async Task<bool> CanPublishAsync(LauncherApp app)
+    {
+        try
+        {
+            return _publishes is not null && Host?.CreateActionContext().Board.IsGuestPad != true
+                && await Task.Run(async () => await PublishSourceAsync(app) is { } source && PublishPlan.CanPublish(source));
+        }
+        catch (LauncherException)
+        {
+            return false; // its folder is not there, or a {{name}} has no value
+        }
+    }
+
+    internal async Task PublishAsync(EnvironmentServiceRow row)
+    {
+        if (row.IsPublishing || _publishes is null)
+        {
+            return;
+        }
+
+        (Publish, row.IsNew, row.Notice) = (null, false, string.Empty);
+        row.ForgetPublish();
+        EnvironmentPublishChoice choice = await LookAsync(row);
+        if (choice.HasProblem)
+        {
+            row.Notice = choice.Problem;
+        }
+        else if (choice.HasEnvironments && choice.Environments[0] != "Release") // of .NET nearly always the first one is meant
+        {
+            Publish = new EnvironmentPublish([choice], isForAll: false, StartPublishAsync, OnError);
+        }
+        else
+        {
+            await StartPublishAsync([choice.ToItem()]);
+        }
+    }
+
+    private async Task PublishAllAsync()
+    {
+        if (_publishes is null)
+        {
+            return;
+        }
+
+        Notice = "Looking…";
+        EnvironmentPublishChoice[] choices = await Task.WhenAll(Rows.Where(r => r is { CanPublish: true, IsPublishing: false }).Select(LookAsync));
+        Notice = choices.Length > 0 ? string.Empty : "Everything is being published already.";
+        Publish = choices.Length > 0 ? new EnvironmentPublish(choices, isForAll: true, StartPublishAsync, OnError) : null;
+    }
+
+    private async Task<EnvironmentPublishChoice> LookAsync(EnvironmentServiceRow row)
+    {
+        try
+        {
+            (string source, PublishChoices found, string? remembered) = await Task.Run(async () =>
+            {
+                string at = await PublishSourceAsync(row.App) ?? throw new DeployException("It is no project that can be published.");
+                return (at, await _publishes!.LookAsync(at), await _publishes.RememberedAsync(row.App.Id));
+            });
+            return new EnvironmentPublishChoice(row, source, found.Environments, remembered);
+        }
+        catch (Exception ex) when (ex is DeployException or LauncherException)
+        {
+            return new EnvironmentPublishChoice(row, string.Empty, [], null, ex.Message);
+        }
+    }
+
+    private async Task StartPublishAsync(IReadOnlyList<PublishItem> items)
+    {
+        Publish = null;
+        if (items.Count > 0 && Host?.CreateActionContext().Board.IsGuestPad != true) // published files are not for somebody else's pad
+        {
+            await _publishes!.StartAsync(BoardId, Id, items);
+        }
+    }
+
+    /// <summary>The project's folder, or its file when the service names one of several. Null for a program, a script or an address.</summary>
+    private async Task<string?> PublishSourceAsync(LauncherApp app)
+    {
+        string path = Path.TrimEndingDirectorySeparator(app.Path.Trim());
+        string name = Path.GetFileName(path);
+        if (path.Length == 0 || LauncherCommand.IsWebAddress(path))
+        {
+            return null;
+        }
+
+        string folder = Path.TrimEndingDirectorySeparator(await _runner!.FolderOfAsync(app, BoardId));
+        if (File.Exists(Path.Combine(folder, name)))
+        {
+            return ProjectFile().IsMatch(name) ? Path.Combine(folder, name) : null;
+        }
+
+        // The folder of a shortcut or of a document is not the service itself.
+        if (!name.Contains("}}", StringComparison.Ordinal) && !name.Equals(Path.GetFileName(folder), StringComparison.OrdinalIgnoreCase) && !name.Equals(string.Empty, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return ProjectOption().Match(app.StartCommand) is { Success: true } option && Path.Combine(folder, option.Groups["file"].Value) is var file && File.Exists(file) ? file : folder;
+    }
+
+    private void OnPublishChanged(Guid appId) => _ = DeliveryBus.RunOnUiAsync(() => Rows.FirstOrDefault(r => r.App.Id == appId)?.PublishChanged());
+
+    [GeneratedRegex(@"(?:\.(?:cs|fs|vb)proj|\.slnx?|^package\.json|^angular\.json)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ProjectFile();
+
+    [GeneratedRegex("""--project[= ]+(?:"(?<file>[^"]+)"|(?<file>\S+))""")]
+    private static partial Regex ProjectOption();
 
     internal async Task OpenTerminalAsync(EnvironmentServiceRow row)
     {
@@ -561,7 +711,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     /// <summary>As last seen when the row was loaded: a row asks this while it is drawn, so not the disk.</summary>
     internal bool IsFolder(string path) => _folders.GetValueOrDefault(path);
 
-    internal void RefreshCount() => Notify(nameof(CountText), nameof(HasAlive));
+    internal void RefreshCount() => Notify(nameof(CountText), nameof(HasAlive), nameof(CanPublishAny));
 
     /// <summary>The first reading of the services (tests wait for it).</summary>
     public Task Loading { get; private set; } = Task.CompletedTask;
@@ -577,6 +727,11 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
                 _isLoaded = true;
                 Catalog.Changed += OnCatalogChanged;
                 _runner!.StatusChanged += OnStatusChanged;
+                if (_publishes is not null)
+                {
+                    _publishes.Changed += OnPublishChanged;
+                }
+
                 Refresh();
             });
         }
@@ -664,6 +819,7 @@ public sealed class EnvironmentElementViewModel : CoreElementViewModel<Environme
     {
         row.IsNew = false;
         row.IsBusy = true;
+        row.ForgetPublish();
         try
         {
             row.Notice = await work() ?? string.Empty;

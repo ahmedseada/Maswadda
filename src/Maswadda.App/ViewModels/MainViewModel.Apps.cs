@@ -13,8 +13,8 @@ public sealed partial class MainViewModel
     /// <summary>"Slides…" under Export ▾ and in the command palette; set by the host of the slides window.</summary>
     public ICommand? SlidesCommand { get; set => SetProperty(ref field, value); }
 
-    private IReadOnlyList<SidebarAction> DeployMenu(Guid padId) =>
-        OpenPadAsApp is { } open ? [new SidebarAction("Deploy", Children: 
+    private IReadOnlyList<SidebarAction> AppMenu(Guid padId) =>
+        OpenPadAsApp is { } open ? [new SidebarAction("App", Children: 
         [
             new SidebarAction("Open as App", new RelayCommand(() => open(padId))),
             .. ExportPadAsApp is { } export ? (SidebarAction[])[new SidebarAction("Export as App…", new RelayCommand(() => export(padId)))] : []
