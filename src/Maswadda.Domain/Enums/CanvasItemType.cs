@@ -142,5 +142,8 @@ public enum CanvasItemType
     Phases = 84,
 
     /// <summary>A titled box that holds other cards; each of them says itself in which panel it is.</summary>
-    Panel = 85
+    Panel = 85,
+
+    /// <summary>Published projects and where they go in IIS, with their status and logs. It never stores a password.</summary>
+    Deploy = 86
 }
