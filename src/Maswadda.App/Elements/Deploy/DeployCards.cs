@@ -1,6 +1,7 @@
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Deploy;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Ports;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
@@ -48,9 +49,22 @@ public sealed class DeployCards(DeployRuns runs, ICanvasItemRepository items, IC
     public async Task AddVersionAsync(Guid boardId, Guid cardId, DeployProject project, DeployVersion version, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
-        if (!await runs.ChangeAsync(cardId, $"Publish {project.Name}", core => core.AddVersion(project, version), ct).ConfigureAwait(false))
+        if (!await runs.ChangeAsync(cardId, $"Publish {project.Name}", core => core.AddVersion(core.Find(project.Id) is null && core.FindSource(project.Source) is null ? New(core, project) : project, version), ct).ConfigureAwait(false))
         {
             throw new DeployException("The Deploy card is not there any more.");
         }
     }
+
+    public Task<string?> CopyToFolderAsync(Guid cardId, Guid projectId, DeployVersion version, IProgress<string> steps, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        return runs.PutInFolderAsync(cardId, projectId, version.Id, steps, ct);
+    }
+
+    /// <summary>It goes into the list that the card shows, with the name the user gave it elsewhere, when nothing there has it.</summary>
+    private static DeployProject New(DeployElementCore core, DeployProject project) => project with
+    {
+        List = core.Current.Id,
+        Name = !core.IsUsed(project.Name, core.Current.Id) ? project.Name : DeployNames.Suggest(project.Name, DeployNames.FolderOfSource(project.Source), n => core.IsUsed(n, core.Current.Id))
+    };
 }

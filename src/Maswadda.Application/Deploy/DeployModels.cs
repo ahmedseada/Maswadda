@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Maswadda.Application.Deploy;
 
 /// <summary>What was published. Values are stored: never renumber.</summary>
@@ -42,8 +44,20 @@ public sealed record DeployProject
     /// <summary>Null until the user chose where it goes.</summary>
     public DeployTarget? Target { get; init; }
 
+    /// <summary>The project's own publish folder on this PC. Null for that of its list, empty for none. It is never exported.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Folder { get; init; }
+
+    /// <summary>The <see cref="DeployList"/> it is in.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid List { get; init; }
+
     public override string ToString() => $"project {Name}";
 }
+
+/// <summary>One list of a card's projects, for example Test or Live. A card without any has one that is called Projects.</summary>
+/// <param name="PublishFolder">Where a copy of every publish goes on this PC, in a folder for each project; empty for nowhere. It is never exported.</param>
+public sealed record DeployList(Guid Id, string Name, string PublishFolder = "");
 
 public enum DeployState
 {

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows.Input;
+using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Ai;
 using Maswadda.Application.Deploy;
@@ -8,13 +9,14 @@ using Maswadda.Application.Deploy;
 namespace Maswadda.App.Elements;
 
 /// <summary>One version of a project: in the card's files, in IIS, or both.</summary>
-public sealed class DeployVersionRow
+public sealed class DeployVersionRow : IDeployMenu
 {
     internal DeployVersionRow(DeployVersionsView view, DeployVersion version, string date, bool isLive, bool isInstalled, bool isNewer, string? whyNotDeleted, bool canUse)
     {
         (Version, Date, IsLive, IsInstalled, WhyNotDeleted) = (version, date, isLive, isInstalled, whyNotDeleted);
-        UseText = isInstalled || !isNewer ? "Switch back" : "Deploy";
-        UseCommand = new AsyncRelayCommand(() => view.UseAsync(this), () => canUse && !isLive, view.Fail);
+        UseText = !isNewer ? "Switch back" : isInstalled ? "Switch" : "Deploy";
+        WhyNotUsed = isLive ? "It is live already" : !canUse ? "It is busy, or the card can't be changed now" : null;
+        UseCommand = new AsyncRelayCommand(() => view.UseAsync(this), () => WhyNotUsed is null, view.Fail);
         DeleteCommand = new AsyncRelayCommand(() => view.DeleteAsync(this), () => canUse && whyNotDeleted is null, view.Fail);
     }
 
@@ -36,9 +38,18 @@ public sealed class DeployVersionRow
 
     public string DeleteHint => WhyNotDeleted ?? "Deletes this version";
 
+    /// <summary>Why it can't be put on IIS; null when it can.</summary>
+    private string? WhyNotUsed { get; }
+
+    public string UseHint => WhyNotUsed ?? (IsInstalled ? "IIS still has it, so it only switches" : "Puts this version on IIS");
+
     public ICommand UseCommand { get; }
 
     public ICommand DeleteCommand { get; }
+
+    public IReadOnlyList<ActionDescriptor> BuildMenu() => new ActionList()
+        .Add("version.use", UseText == "Switch back" ? "Switch Back" : UseText, UseCommand, ActionGroups.Open, 0, toolTip: UseHint)
+        .Add(new ActionDescriptor("version.delete", "Delete…", DeleteCommand) { Group = ActionGroups.Danger, IsDestructive = true, IconKey = "IconTrash", ToolTip = DeleteHint }).Build();
 }
 
 /// <summary>The versions of one project by date: the live one is marked, any other one can take its place or be deleted.</summary>

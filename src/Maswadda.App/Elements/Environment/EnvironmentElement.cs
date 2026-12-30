@@ -551,6 +551,10 @@ public sealed partial class EnvironmentElementViewModel : CoreElementViewModel<E
         Publish = choices.Length > 0 ? new EnvironmentPublish(choices, isForAll: true, StartPublishAsync, OnError) : null;
     }
 
+    /// <summary>The projects of this card that can be published, for a Deploy card that takes them over.</summary>
+    internal async Task<IReadOnlyList<EnvironmentPublishChoice>> ProjectsAsync() =>
+        [.. (await Task.WhenAll(Rows.Where(r => r.CanPublish).Select(LookAsync))).Where(c => !c.HasProblem)];
+
     private async Task<EnvironmentPublishChoice> LookAsync(EnvironmentServiceRow row)
     {
         try
