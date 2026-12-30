@@ -18,6 +18,7 @@ internal static class HiddenDesktop
     private const uint AllAccess = 0x01FF;
     private const uint KeyDown = 0x0100;
     private const uint KeyUp = 0x0101;
+    private const uint SystemKeyDown = 0x0104;
     private const uint Char = 0x0102;
 
     public static void Run(Func<Task> work)
@@ -108,36 +109,77 @@ internal static class HiddenDesktop
         }
     }
 
-    public static async Task PressAsync(Window window, Key key)
+    public static async Task PressAsync(Window window, Key key, bool withAlt = false)
     {
         nint handle = new WindowInteropHelper(window).Handle;
         nint code = KeyInterop.VirtualKeyFromKey(key);
-        ReleaseKeys();
-        _ = PostMessageW(handle, KeyDown, code, 1);
+        ReleaseKeys(withAlt);
+        _ = PostMessageW(handle, withAlt ? SystemKeyDown : KeyDown, code, withAlt ? 0x20000001 : 1);
         await SettleAsync();
         _ = PostMessageW(handle, KeyUp, code, unchecked((nint)0xC0000001));
         await SettleAsync();
+        ReleaseKeys();
     }
 
     /// <summary>A click of the right button in the middle of <paramref name="on"/>, with the messages that Windows sends.</summary>
-    public static async Task RightClickAsync(FrameworkElement on)
+    public static Task RightClickAsync(FrameworkElement on) => SendAsync(on, (0x0204, 2), (0x0205, 0));
+
+    /// <summary>A click of the left button in the middle of <paramref name="on"/>, also in an open menu.</summary>
+    public static Task ClickAsync(FrameworkElement on) => SendAsync(on, (0x0201, 1), (0x0202, 0));
+
+    public static Task DoubleClickAsync(FrameworkElement on) => SendAsync(on, (0x0201, 1), (0x0202, 0), (0x0203, 1), (0x0202, 0));
+
+    /// <summary>Only moves the mouse there.</summary>
+    public static Task HoverAsync(FrameworkElement on) => SendAsync(on);
+
+    private static async Task SendAsync(FrameworkElement on, params (uint Message, nint Held)[] messages)
     {
-        var window = Window.GetWindow(on)!;
-        nint handle = new WindowInteropHelper(window).Handle;
-        Point at = on.TranslatePoint(new Point(on.ActualWidth / 2, on.ActualHeight / 2), window);
-        DpiScale dpi = VisualTreeHelper.GetDpi(window);
+        var source = (HwndSource)PresentationSource.FromVisual(on)!;
+        Point at = on.TranslatePoint(new Point(on.ActualWidth / 2, on.ActualHeight / 2), (UIElement)source.RootVisual);
+        DpiScale dpi = VisualTreeHelper.GetDpi(source.RootVisual);
         nint place = ((int)Math.Round(at.Y * dpi.DpiScaleY) << 16) | ((int)Math.Round(at.X * dpi.DpiScaleX) & 0xFFFF);
-        foreach ((uint message, nint held) in new[] { (0x0200u, 0), (0x0204u, 2), (0x0205u, (nint)0) })
+        Point screen = source.RootVisual.PointToScreen(at);
+        for (int i = 0; i < 100 && !source.IsDisposed && WindowFromPoint(((long)(int)screen.Y << 32) | (uint)(int)screen.X) != source.Handle; i++)
         {
-            ReleaseKeys();
-            _ = SetCapture(handle); // or WPF asks Windows whose window is under the user's mouse
-            _ = PostMessageW(handle, message, held, place);
+            await Task.Delay(20); // clicks go through a menu to what is below while it slides open
+        }
+
+        await PostAsync((0x0200, 0)); // the hover first, with what it shows
+
+        // The rest at once: a layout between two of them would make WPF ask Windows where the user's real mouse is.
+        await PostAsync([(0x0200, 0), .. messages]);
+        ReleaseKeys();
+
+        async Task PostAsync(params (uint Message, nint Held)[] all)
+        {
+            if (source.IsDisposed)
+            {
+                return;
+            }
+
+            ReleaseKeys(isPressed: all.Any(m => m.Held == 1)); // a button asks Windows whether the mouse is still down
+            if (GetCapture() != source.Handle) // an open menu has it, and would lose it
+            {
+                _ = SetCapture(source.Handle); // or WPF asks Windows whose window is under the user's mouse
+            }
+
+            foreach ((uint message, nint held) in all)
+            {
+                _ = PostMessageW(source.Handle, message, held, place);
+            }
+
             await SettleAsync();
         }
     }
 
     /// <summary>Windows also tells this thread which keys the user holds at the real keyboard, such as Alt. Only this thread forgets them.</summary>
-    private static void ReleaseKeys() => _ = SetKeyboardState(new byte[256]);
+    private static void ReleaseKeys(bool exceptAlt = false, bool isPressed = false)
+    {
+        var keys = new byte[256];
+        keys[0x01] = isPressed ? (byte)0x80 : (byte)0;
+        keys[0x12] = keys[0xA4] = exceptAlt ? (byte)0x80 : (byte)0;
+        _ = SetKeyboardState(keys);
+    }
 
     public static async Task SettleAsync()
     {
@@ -151,6 +193,12 @@ internal static class HiddenDesktop
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint SetCapture(nint window);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint GetCapture();
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint WindowFromPoint(long point);
 
     private delegate uint ThreadStart(nint parameter);
 
