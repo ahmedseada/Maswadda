@@ -317,11 +317,11 @@ public sealed class AppWindowsHost : IDisposable
         ? []
         :
         [
-            new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Deploy: open this pad as an app", "A window with only this pad, live with this one", null, () => _ = OpenAsync(AppTarget.Pad(pad.Id)))
+            new QuickOpenEntry(QuickOpenKind.Command, "CMD", "App: open this pad as an app", "A window with only this pad, live with this one", null, () => _ = OpenAsync(AppTarget.Pad(pad.Id)))
             {
                 Group = QuickOpenViewModel.CommandsGroup
             },
-            new QuickOpenEntry(QuickOpenKind.Command, "CMD", "Deploy: export this pad as an app…", "A program of its own, for a PC without Maswadda", null, () => _ = GuardAsync("Export as App", () => ExportAsync(AppTarget.Pad(pad.Id))))
+            new QuickOpenEntry(QuickOpenKind.Command, "CMD", "App: export this pad as an app…", "A program of its own, for a PC without Maswadda", null, () => _ = GuardAsync("Export as App", () => ExportAsync(AppTarget.Pad(pad.Id))))
             {
                 Group = QuickOpenViewModel.CommandsGroup
             }

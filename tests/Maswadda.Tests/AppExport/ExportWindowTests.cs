@@ -146,7 +146,7 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
     {
         CanvasItemViewModel note = await rig.NewAsync(CanvasItemType.Text, "tea", "Shopping");
         CanvasItemViewModel safe = await rig.NewAsync(CanvasItemType.Secret, null, "Safe");
-        App.Actions.ActionDescriptor Export(CanvasItemViewModel card) => card.GetActions(rig.H.Board.CreateActionContext()).Single(a => a.Id == "deploy").ResolveChildren().Single(a => a.Id == "deploy.exportCard");
+        App.Actions.ActionDescriptor Export(CanvasItemViewModel card) => card.GetActions(rig.H.Board.CreateActionContext()).Single(a => a.Id == "asApp").ResolveChildren().Single(a => a.Id == "asApp.exportCard");
         Assert.True(Export(note).IsEnabled);
         Assert.False(Export(safe).IsEnabled);
         Assert.Equal("This card cannot be exported: it holds a secret.", Export(safe).ToolTip);
@@ -175,7 +175,7 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
         await HiddenDesktop.SettleAsync();
         string[] menu = [.. window.Menu().Where(m => !m.IsSeparator).Select(m => m.Label)];
         Assert.Equal(["Name…", "Icon", "Always on Top", "See-through", "Remember Size and Place", "Close"], menu);
-        Assert.DoesNotContain(window.Card!.GetActions(window.Board.CreateActionContext()), a => a.Id is "card.delete" or "card.duplicate" || a.Id.StartsWith("deploy", StringComparison.Ordinal));
+        Assert.DoesNotContain(window.Card!.GetActions(window.Board.CreateActionContext()), a => a.Id is "card.delete" or "card.duplicate" || a.Id.StartsWith("asApp", StringComparison.Ordinal));
 
         Assert.True(await host.OpenAsync(AppTarget.Pad(rig.Pad.Id)));
         AppWindowViewModel pad = host.Windows.Last().ViewModel;
