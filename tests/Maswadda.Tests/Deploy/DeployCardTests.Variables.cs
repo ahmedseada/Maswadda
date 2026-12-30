@@ -231,6 +231,88 @@ public sealed partial class DeployCardTests
         }
     }
 
+    /// <summary>With real deploys: nobody is asked twice for a name, but for one that only the next version reads.</summary>
+    [Fact]
+    public async Task AfterDeployWithout_ANewVersionAsksOnlyForNewNames()
+    {
+        string source = Reads("shop", "SHOP_DB");
+        DeployElementViewModel card = await AddAsync(Project("shop", source: source));
+        List<string[]> asks = [];
+        _answer = async model =>
+        {
+            Assert.True(model.IsBeforeDeploy);
+            IReadOnlyList<string> known = (await _store.ReadAsync(card.Id)).Asked.GetValueOrDefault(card.Rows[0].Project.Id) ?? [];
+            asks.Add([.. model.Rows.Where(r => r.NeedsLook).Select(r => r.Name).Except(known)]);
+            await model.WithoutCommand.ExecuteAsync();
+        };
+        await RunAsync(card.Rows[0].PublishAndDeployCommand);
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await RunAsync(card.Rows[0].PublishAndDeployCommand);
+        Assert.Equal([["SHOP_DB"]], asks);
+        Assert.Equal(2, _iis.Deployed.Select(d => d.Version.Id).Distinct().Count());
+
+        await File.AppendAllTextAsync(Path.Combine(source, "Program.cs"), "\n_ = Environment.GetEnvironmentVariable(\"SHOP_MAIL\");");
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await RunAsync(card.Rows[0].PublishAndDeployCommand);
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await RunAsync(card.Rows[0].PublishAndDeployCommand);
+        Assert.Equal([["SHOP_DB"], ["SHOP_MAIL"]], asks);
+        Assert.Equal(4, _iis.Deployed.Count);
+    }
+
+    [Fact]
+    public async Task DeployingWhatIsLive_SaysSo_AndBringsChangedVariables()
+    {
+        DeployElementViewModel card = await AddAsync(Project("Vars API", source: Reads("api", "COLOR", "API_KEY")), Project("Vars Report", source: Reads("report", "COLOR")), Project("Site"));
+        _answer = model => model.WithoutCommand.ExecuteAsync();
+        await RunAsync(card.DeployAllCommand);
+        Assert.Equal(3, _iis.Deployed.Count);
+        Guid api = card.Rows[0].Project.Id, report = card.Rows[1].Project.Id;
+        _iis.Taken();
+        _askedFor.Clear();
+
+        // Nothing differs.
+        await DeployAsync(card.Rows[0]);
+        Assert.Equal("Vars API already runs its newest version.", card.Notice);
+        await DeployAsync([.. card.Rows]);
+        Assert.Equal("Vars API, Vars Report and Site already run their newest versions.", card.Notice);
+        Assert.Empty(_iis.Taken());
+        Assert.Empty(_iisVariables.Calls);
+        Assert.Empty(_askedFor);
+
+        // The card has other values than IIS: they go there, and a secret only to who reads it.
+        await _setter.KeepAsync(On(card), [new VariableWish("COLOR", null, VariableState.Set, "blue", false), new VariableWish("API_KEY", null, VariableState.Set, "planted-secret-9", true)]);
+        await DeployAsync(card.Rows[0]);
+        Assert.Equal("Vars API already runs its newest version. Changed environment variables were set.", card.Notice);
+        Assert.Equal(("blue", "planted-secret-9"), (_iisVariables.Installed[api]["COLOR"].Value, _iisVariables.Installed[api]["API_KEY"].Value));
+        await DeployAsync([.. card.Rows]);
+        Assert.Equal("Vars API already runs its newest version. Vars Report and Site already run their newest versions. Changed environment variables were set.", card.Notice);
+        Assert.Equal("COLOR", Assert.Single(_iisVariables.Installed[report].Keys));
+        Assert.Equal(3, _iisVariables.Calls.Count(c => c.StartsWith("set", StringComparison.Ordinal)));
+
+        // What IIS got later stays, and a refusal is said.
+        _iisVariables.Installed[report]["COLOR"] = new VariableChange("COLOR", "by hand", false, _h.Clock.UtcNow.AddHours(1), IsOfProject: true);
+        await DeployAsync(card.Rows[1]);
+        Assert.Equal("Vars Report already runs its newest version.", card.Notice);
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await _setter.KeepAsync(On(card), [new VariableWish("COLOR", null, VariableState.Set, "red", false)]);
+        _iisVariables.Refuses[api] = "It ended when it started.";
+        await DeployAsync(card.Rows[0]);
+        Assert.Equal("Vars API did not take its changed environment variables and has its old values: It ended when it started.", card.Notice);
+        Assert.DoesNotContain(_iis.Taken(), c => c.StartsWith("deploy", StringComparison.Ordinal));
+
+        async Task DeployAsync(params DeployRow[] rows)
+        {
+            await card.AskAsync(rows, DeployAct.Deploy);
+            foreach (DeployAskItem item in card.Ask!.Items)
+            {
+                item.IsChecked = true;
+            }
+
+            await RunAsync(card.Ask!.AcceptCommand);
+        }
+    }
+
     [Fact]
     public async Task WhatIsChangedWhileItIsPublished_IsDeployed()
     {
@@ -460,6 +542,26 @@ public sealed partial class DeployCardTests
             System.Windows.Application.Current.Resources = ElementScreen.LoadResources(theme);
             await HiddenDesktop.SettleAsync();
             CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), $"fixed-card-addresses-{theme}", 1.5);
+        }
+
+        // Deployed again by clicks: nothing is new, and the card says so.
+        _iis.Taken();
+        await card.AskAsync([.. card.Rows], DeployAct.Deploy);
+        foreach (DeployAskItem item in card.Ask!.Items)
+        {
+            item.IsChecked = true;
+        }
+
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && b.Command == card.Ask!.AcceptCommand));
+        await Eventually.TrueAsync(() => card.Notice is not null);
+        Assert.Equal("vars_api and vars_report already run their newest versions.", card.Notice);
+        Assert.Empty(_iis.Taken());
+        foreach (string theme in new[] { "Dark", "Light" })
+        {
+            System.Windows.Application.Current.Resources = ElementScreen.LoadResources(theme);
+            await HiddenDesktop.SettleAsync();
+            CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), $"already-live-{theme}", 1.5);
         }
 
         // A screen reader hears the names as they are: in the lines, in the setup and in IIS.

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Maswadda.Application.Deploy;
 
-/// <summary>Where Set writes. Values are stored: never renumber.</summary>
+/// <summary>Where Set writes.</summary>
 public enum VariableTarget
 {
     /// <summary>The web.config of the installed copy of each app.</summary>
@@ -86,8 +86,6 @@ public sealed record DeployVariables
     /// <summary>The computer that <see cref="Suggested"/> is from.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? From { get; init; }
-
-    public VariableTarget SetFor { get; init; }
 
     /// <summary>
     /// A row that became another project: its new id, and the one its values are under. Both ids then have the same values, so it does not

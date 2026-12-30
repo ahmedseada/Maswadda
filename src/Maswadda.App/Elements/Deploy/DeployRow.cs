@@ -254,7 +254,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     private string? WhyNotPublish => WhyNotNow ?? (HasSource ? null : "It was added published, so there is nothing to build");
 
     internal string? WhyNotNewest => WhyNotDeploy ?? (Newest is null ? "It has no version yet. Publish it first."
-        : Newest.Id == Live && State is not (DeployState.FailedToStart or DeployState.Missing) ? "The newest version is live already" : null);
+        : IsNewestLive ? "The newest version is live already" : null);
 
     internal string? WhyNotInIis => WhyNotChanged ?? (_installed is not null && _isConnected ? null : !_isConnected ? "Connect to IIS first" : "Not deployed from this card");
 
@@ -268,6 +268,9 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     /// <summary>IIS runs another version than the newest one of the card, or none.</summary>
     internal bool IsNewestNotLive => Newest is not null && Newest.Id != Live;
+
+    /// <summary>A deploy would change no file. An app that did not start is deployed again.</summary>
+    internal bool IsNewestLive => Newest is { } newest && newest.Id == Live && State is not (DeployState.FailedToStart or DeployState.Missing);
 
     // ---------------------------------------------------------------- the setup in the row
 

@@ -564,7 +564,15 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         // Somebody else can have deployed it since the card looked.
         if (!publishes && !askPlace && row.WhyNotNewest is { } why)
         {
-            Notice = $"{row.Name}: {why}";
+            if (row.WhyNotDeploy is not null || !row.IsNewestLive)
+            {
+                Notice = $"{row.Name}: {why}";
+            }
+            else if (await AskVariablesAsync(row.Project))
+            {
+                await KeepLiveAsync([row.Project]);
+            }
+
             return;
         }
 
@@ -613,7 +621,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         IisPicture picture = await Task.Run(() => Runs!.Iis!.ReadAsync());
         List<(DeployProject Project, DeployPlace Place)> all = [];
         List<string> direct = [];
-        foreach (DeployRow row in rows.Where(r => !r.IsBusy && ((publishes && r.Project.Source.Length > 0) || r.IsNewestNotLive)))
+        DeployRow[] free = [.. rows.Where(r => !r.IsBusy)], live = [.. free.Where(r => !IsPublished(r) && r.IsNewestLive)];
+        foreach (DeployRow row in free.Where(r => IsPublished(r) || (r.Newest is not null && !r.IsNewestLive)))
         {
             if (!IsReady(row.Project))
             {
@@ -637,8 +646,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             direct.Add($"{row.Name}: {place.Target.Site}{(place.Target.Path == "/" ? string.Empty : place.Target.Path)}");
         }
 
-        if (all.Count == 0 || !await ConfirmAsync($"{DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy, builds: true)} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", string.Join('\n', direct), "Deploy", DialogTone.Info)
-            || !await AskVariablesAsync([.. all.Select(a => a.Project)]))
+        if ((all.Count > 0 && !await ConfirmAsync($"{DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy, builds: true)} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", string.Join('\n', direct), "Deploy", DialogTone.Info))
+            || !await AskVariablesAsync([.. all.Select(a => a.Project), .. live.Select(r => r.Project)]))
         {
             return;
         }
@@ -650,6 +659,51 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
                 return; // its row says why
             }
         }
+
+        await KeepLiveAsync([.. live.Select(r => r.Project)]);
+
+        bool IsPublished(DeployRow row) => publishes && row.Project.Source.Length > 0;
+    }
+
+    /// <summary>These run their newest version, so no files are copied. What their variables on the card say is brought to IIS, and the card says what was done.</summary>
+    private async Task KeepLiveAsync(IReadOnlyList<DeployProject> projects)
+    {
+        List<string> same = [], changed = [], said = [];
+        foreach (DeployProject project in projects)
+        {
+            if (Runs is not { } runs || IsDisposed)
+            {
+                return;
+            }
+
+            IReadOnlyList<WishResult> brought = Variables is { } variables ? await variables.BringAsync(CardOf(project.List, runs), project.Id) : [];
+            if (brought.FirstOrDefault(b => b.Problem is not null) is { } refused)
+            {
+                said.Add($"{project.Name} did not take its changed environment variables and has its old values: {refused.Problem}");
+            }
+            else
+            {
+                (brought.Count > 0 ? changed : same).Add(project.Name);
+            }
+        }
+
+        if (changed.Count > 0)
+        {
+            said.Insert(0, $"{Already(changed)} Changed environment variables were set.");
+        }
+
+        if (same.Count > 0)
+        {
+            said.Insert(0, Already(same));
+        }
+
+        if (said.Count > 0 && !IsDisposed)
+        {
+            Notice = string.Join(' ', said);
+        }
+
+        static string Already(List<string> names) => names is [var one] ? $"{one} already runs its newest version."
+            : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} already run their newest versions.";
     }
 
     /// <summary>What an ASP.NET Core project needs on this computer is there.</summary>
