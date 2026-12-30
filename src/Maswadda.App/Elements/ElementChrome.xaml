@@ -436,8 +436,9 @@
                                             Margin="3,0,0,0"
                                             VerticalAlignment="Center"/>
 
-                                    <!-- What the header does with the content. Made only while the card is hovered or selected (triggers below). -->
-                                    <ContentPresenter x:Name="PART_ContentActions" DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{x:Null}" Visibility="Collapsed"
+                                    <!-- What the header does with the content. Collapsed, it is not made until the card is first hovered or selected. The triggers below
+                                         must not set the template: each time one takes over from another the buttons were made anew, and a click on them was lost. -->
+                                    <ContentPresenter x:Name="PART_ContentActions" DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource ElementContentActionsTemplate}" Visibility="Collapsed"
                                                       VerticalAlignment="Center"/>
 
                                     <Border DockPanel.Dock="Right"
@@ -660,15 +661,12 @@
                             <Setter TargetName="PART_HeaderHost" Property="Visibility" Value="Visible"/>
                         </MultiDataTrigger>
                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                            <Setter TargetName="PART_ContentActions" Property="ContentTemplate" Value="{StaticResource ElementContentActionsTemplate}"/>
                             <Setter TargetName="PART_ContentActions" Property="Visibility" Value="Visible"/>
                         </DataTrigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="PART_ContentActions" Property="ContentTemplate" Value="{StaticResource ElementContentActionsTemplate}"/>
                             <Setter TargetName="PART_ContentActions" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="PART_ContentActions" Property="ContentTemplate" Value="{StaticResource ElementContentActionsTemplate}"/>
                             <Setter TargetName="PART_ContentActions" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="elements:ElementChrome.IsPreview" Value="True">

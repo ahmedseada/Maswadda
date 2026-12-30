@@ -52,6 +52,21 @@ public sealed class ClearCardTests(ITestOutputHelper output) : IAsyncLifetime
         Directory.Delete(_folder, recursive: true);
     }
 
+    /// <summary>
+    /// Selected, hovered and focused take over from each other during one click. In the app a template set by them was made anew each time:
+    /// the button that was pressed was gone before it was released, and Clear did nothing.
+    /// </summary>
+    [Fact]
+    public void TheHeadersButtons_AreMadeOnce_AndTheTriggersOnlyShowThem()
+    {
+        const string part = "PART_ContentActions";
+        System.Xml.Linq.XDocument chrome = System.Xml.Linq.XDocument.Load(RepoPaths.File("src/Maswadda.App/Elements/ElementChrome.xaml"));
+        System.Xml.Linq.XElement host = Assert.Single(chrome.Descendants(), e => e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == part));
+        Assert.Equal(("{StaticResource ElementContentActionsTemplate}", "Collapsed"), (host.Attribute("ContentTemplate")?.Value, host.Attribute("Visibility")?.Value));
+        string[] set = [.. chrome.Descendants().Where(e => e.Name.LocalName == "Setter" && e.Attribute("TargetName")?.Value == part).Select(e => e.Attribute("Property")!.Value)];
+        Assert.Equal(["Visibility", "Visibility", "Visibility"], set);
+    }
+
     [Fact]
     public void EveryType_IsAskedAbout_Cleared_BroughtBackExactly_AndClearAfterAReload() => ElementScreen.OnUi(async () =>
     {
