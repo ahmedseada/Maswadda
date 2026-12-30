@@ -1,0 +1,777 @@
+using System.Net.NetworkInformation;
+using System.Security.Principal;
+using Maswadda.Application.Deploy;
+
+namespace Maswadda.DeployHost;
+
+/// <summary>
+/// The rules of publishing to IIS: where files go, who may read them, in which order IIS is changed, and what is taken back when
+/// a step fails. IIS, Windows' rights and accounts are behind small interfaces. One change runs at a time.
+/// </summary>
+internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRights rights, IAccounts accounts, IAsCaller caller, IProbe probe, IWindowsEvents events, TimeProvider clock, Func<int, bool>? isPortTaken = null)
+{
+    /// <summary>The live version and the two before it.</summary>
+    private const int KeptVersions = 3;
+    private const string LogFolder = "logs";
+    private const string SiteFolders = "_sites";
+
+    private readonly InstalledList _list = new(places, rights);
+    private readonly Func<int, bool> _isPortTaken = isPortTaken ?? IsPortTakenHere;
+
+    /// <summary>Before the first command.</summary>
+    public void Open() => _list.Secure();
+
+    public IReadOnlyList<InstalledProject> Installed() => [.. _list.All().Select(e => e.Project)];
+
+    public IisPicture Read()
+    {
+        StoredIis now = iis.Read();
+        Made made = _list.Made();
+        IReadOnlyList<InstalledEntry> all = _list.All();
+        return new IisPicture(
+            [.. now.Sites.Select(s => new IisSite(s.Name, s.State, s.Bindings, [.. s.Applications.Select(a => new IisApplication(a.Path, a.Pool, a.Folder, OwnerOf(all, s, a) is not null || (a.Path == "/" && made.Has(s))))], made.Has(s)))],
+            [.. now.Pools.Select(p => new IisPool(p.Name, p.State, p.Identity, p.UserName, [.. now.InPool(p.Name).Select(u => u.Site.Name + (u.Application.Path == "/" ? string.Empty : u.Application.Path))], made.HasPool(p.Name)))]);
+    }
+
+    public async Task<DeployStatus> DeployAsync(DeployRequest request, Action<string> step, CancellationToken ct)
+    {
+        // Everything that can be known is checked before anything is changed.
+        string version = Names.Version(request.Version.Id);
+        string from = Names.Folder(request.From);
+        string path = Names.ApplicationPath(request.Target.Path);
+        if (request.ProjectId == Guid.Empty || !Enum.IsDefined(request.Kind))
+        {
+            throw new DeployException("This is not a project.");
+        }
+
+        StoredIis now = iis.Read();
+        if (request.Kind == DeployKind.AspNetCore && !now.HasAspNetCore)
+        {
+            throw new DeployException("ASP.NET Core apps need Microsoft's Hosting Bundle on this computer. Install it, and then deploy again.");
+        }
+
+        StoredSite? site = now.Site(request.Target.Site);
+        StoredPool? pool = now.Pool(request.Target.Pool);
+        IisBinding? binding = site is null ? NewBinding(now, new IisBinding("http", "*", request.Target.Port, request.Target.HostName)) : null;
+        DeployTarget target = request.Target with
+        {
+            Site = site?.Name ?? Names.New(request.Target.Site, "a website"),
+            Path = path,
+            Pool = pool?.Name ?? Names.New(request.Target.Pool, "an application pool")
+        };
+        IReadOnlyList<InstalledEntry> all = _list.All();
+        InstalledEntry? before = all.FirstOrDefault(e => e.Project.ProjectId == request.ProjectId);
+        if (all.FirstOrDefault(e => e.Project.ProjectId != request.ProjectId && IsAt(e, target.Site, path)) is { } other && site?.At(path) is not null)
+        {
+            throw new DeployException($"“{other.Project.Name}” is already at this place. Choose another path.");
+        }
+
+        StoredApplication? there = site?.At(path);
+        bool isUpdate = before is not null && IsAt(before, target.Site, path);
+        string projectName = before?.Folder ?? Names.ProjectFolder(request.Name, request.ProjectId);
+        string project = Path.Combine(places.Installed, projectName);
+        string logs = Path.Combine(project, LogFolder);
+        var undo = new Undo();
+        try
+        {
+            step("Preparing the folder");
+            rights.Secure(places.Installed, everyoneReads: false);
+            rights.Secure(project, everyoneReads: false);
+            string folder = NewFolder(project, version);
+            undo.Add(() => DeleteFolder(folder));
+
+            // Until the copy is complete only administrators see it.
+            Directory.CreateDirectory(folder);
+            rights.LetRead(folder, []);
+            await VersionCopy.RunAsync(from, folder, caller, step, ct).ConfigureAwait(false);
+            Directory.CreateDirectory(logs);
+            if (request.Kind == DeployKind.AspNetCore)
+            {
+                WebConfig.PrepareAspNetCore(folder, logs, path, now.HasRewrite);
+            }
+            else
+            {
+                foreach (string warning in WebConfig.PrepareStatic(folder, path, now.HasRewrite))
+                {
+                    step(warning);
+                }
+            }
+
+            ct.ThrowIfCancellationRequested();
+            if (pool is null)
+            {
+                step($"Making the application pool {target.Pool}");
+                pool = MakePool(target.Pool, new IisAccount(IisIdentity.ApplicationPool), byItself: true, undo);
+            }
+
+            StoredPool? oldPool = isUpdate && there is not null ? now.Pool(there.Pool) : null;
+            Grant(pool, request.Kind, folder, logs, oldPool);
+            CheckPool(now, target.Pool, folder, site is null ? null : (site.Name, path));
+
+            // From here on nothing stops half way: it is done, or taken back.
+            ct.ThrowIfCancellationRequested();
+            step("Switching IIS to this version");
+            if (site is null)
+            {
+                string root = path == "/" ? folder : RootFor(target.Site, undo);
+                iis.CreateSite(target.Site, binding!, target.Pool, root);
+                undo.Add(() => iis.DeleteSite(target.Site));
+                if (path != "/")
+                {
+                    LetPoolRead(root, pool);
+                    iis.SetApplication(target.Site, path, target.Pool, folder);
+                }
+
+                StoredSite made = iis.Read().Site(target.Site) ?? throw new DeployException("IIS did not make the website.");
+                Made without = _list.Made();
+                undo.Add(() => _list.Save(without));
+                _list.Save(without.With(new MadeSite(made.Name, made.Id, ByItself: true)));
+            }
+            else
+            {
+                undo.Add(there is null ? () => iis.RemoveApplication(site.Name, path) : () => PutBack(site.Name, there));
+                iis.SetApplication(site.Name, path, target.Pool, folder);
+            }
+
+            step("Starting");
+            StartAgain(target.Pool, undo);
+            iis.StartSite(target.Site);
+
+            // Versions from another place are made for its address there. The card still has them to deploy here.
+            IReadOnlyList<DeployVersion> versions = Keep([request.Version, .. (isUpdate ? before!.Project.Versions : []).Where(v => v.Id != version)], version);
+            Dictionary<string, string> folders = versions.ToDictionary(v => v.Id, v => v.Id == version ? Path.GetFileName(folder) : before!.Folders[v.Id]);
+            StoredApplication? replaced = isUpdate ? before!.Before : there is null || OwnerOf(all, site!, there) is not null ? null : there;
+            var entry = new InstalledEntry(new InstalledProject(request.ProjectId, request.Name, request.Kind, target, version, versions), projectName, folders, replaced);
+            if (before is null)
+            {
+                undo.Add(() => _list.Forget(request.ProjectId));
+            }
+            else
+            {
+                undo.Add(() => _list.Save(before));
+            }
+
+            _list.Save(entry);
+            undo.Forget();
+            if (oldPool is not null && oldPool != pool)
+            {
+                Grant(pool, request.Kind, folder, logs);
+            }
+        }
+        catch (Exception ex)
+        {
+            throw Failed(ex, undo, ct);
+        }
+
+        if (before is not null && !isUpdate)
+        {
+            step("Removing it from where it was");
+            try
+            {
+                TakeOut(before);
+            }
+            catch (DeployException ex)
+            {
+                step($"It is still at its old place too: {ex.Message}");
+            }
+        }
+
+        step("Deleting versions that are too old");
+        CleanUp(project);
+        step("Asking the app");
+        return (await StatusAsync([request.ProjectId], CancellationToken.None).ConfigureAwait(false))[request.ProjectId];
+    }
+
+    public async Task<DeployStatus> SwitchAsync(Guid projectId, string version, CancellationToken ct)
+    {
+        InstalledEntry entry = Find(projectId);
+        if (entry.Project.Versions.All(v => v.Id != version) || !Directory.Exists(FolderOf(entry, version)))
+        {
+            throw new DeployException("This version is not installed any more. Deploy it again.");
+        }
+
+        StoredIis now = iis.Read();
+        DeployTarget target = entry.Project.Target;
+        StoredSite site = now.Site(target.Site) ?? throw new DeployException($"The website {target.Site} is not in IIS any more. Deploy the project again.");
+        StoredPool pool = now.Pool(target.Pool) ?? throw new DeployException($"The application pool {target.Pool} is not in IIS any more. Deploy the project again.");
+        StoredApplication? there = site.At(target.Path);
+        if (there is not null && !Names.IsIn(there.Folder, places.Installed))
+        {
+            throw new DeployException("Something else is at this place in IIS now. Deploy the project again to put it back.");
+        }
+
+        string folder = FolderOf(entry, version);
+        var undo = new Undo();
+        try
+        {
+            Grant(pool, entry.Project.Kind, folder, LogsOf(entry));
+            CheckPool(now, pool.Name, folder, (site.Name, target.Path));
+            ct.ThrowIfCancellationRequested();
+            undo.Add(there is null ? () => iis.RemoveApplication(site.Name, target.Path) : () => PutBack(site.Name, there));
+            iis.SetApplication(site.Name, target.Path, pool.Name, folder);
+            StartAgain(pool.Name, undo);
+            iis.StartSite(site.Name);
+            undo.Add(() => _list.Save(entry));
+            _list.Save(entry with { Project = entry.Project with { LiveVersion = version } });
+            undo.Forget();
+        }
+        catch (Exception ex)
+        {
+            throw Failed(ex, undo, ct);
+        }
+
+        return (await StatusAsync([projectId], CancellationToken.None).ConfigureAwait(false))[projectId];
+    }
+
+    public void DeleteVersion(Guid projectId, string version)
+    {
+        InstalledEntry entry = Find(projectId);
+        DeployVersion? old = entry.Project.Versions.FirstOrDefault(v => v.Id == version);
+        if (old is null)
+        {
+            return;
+        }
+
+        if (Live(entry, iis.Read()) == version || entry.Project.LiveVersion == version)
+        {
+            throw new DeployException("This is the version that runs now. Switch to another one first.");
+        }
+
+        if (entry.Project.Versions.MaxBy(v => v.PublishedAt) == old)
+        {
+            throw new DeployException("The newest version stays.");
+        }
+
+        _list.Save(entry with
+        {
+            Project = entry.Project with { Versions = [.. entry.Project.Versions.Where(v => v != old)] },
+            Folders = entry.Folders.Where(f => f.Key != version).ToDictionary()
+        });
+        CleanUp(ProjectOf(entry));
+    }
+
+    public void Remove(Guid projectId)
+    {
+        InstalledEntry entry = Find(projectId);
+        TakeOut(entry);
+        _list.Forget(projectId);
+
+        // IIS lets an app end by itself, and until then it holds its files.
+        string project = ProjectOf(entry);
+        DeleteFolder(project);
+        for (int i = 0; i < 60 && Directory.Exists(project); i++)
+        {
+            Thread.Sleep(250);
+            DeleteFolder(project);
+        }
+    }
+
+    public void CreatePool(string name, IisAccount account)
+    {
+        name = Names.New(name, "an application pool");
+        account = WindowsAccounts.Clean(account);
+        if (iis.Read().Pool(name) is not null)
+        {
+            throw new DeployException($"There is already an application pool {name}.");
+        }
+
+        accounts.Check(account);
+        var undo = new Undo();
+        try
+        {
+            _ = MakePool(name, account, byItself: false, undo);
+            undo.Forget();
+        }
+        catch (Exception ex)
+        {
+            throw Failed(ex, undo, CancellationToken.None);
+        }
+    }
+
+    public void SetPoolAccount(string name, IisAccount account)
+    {
+        StoredIis now = iis.Read();
+        StoredPool pool = PoolIn(now, name);
+        account = WindowsAccounts.Clean(account);
+        accounts.Check(account);
+        StoredPool changed = pool with { Identity = account.Identity, UserName = account.UserName };
+
+        // First the new account may read, then IIS uses it: no moment in which the apps cannot start.
+        foreach (InstalledEntry entry in _list.All())
+        {
+            if (now.Site(entry.Project.Target.Site)?.At(entry.Project.Target.Path) is { } at && Names.Same(at.Pool, pool.Name))
+            {
+                foreach (string folder in entry.Folders.Values.Select(f => Path.Combine(ProjectOf(entry), f)).Where(Directory.Exists))
+                {
+                    Grant(changed, entry.Project.Kind, folder, LogsOf(entry), pool);
+                }
+            }
+        }
+
+        foreach (StoredSite site in now.Sites.Where(s => s.At("/") is { } root && Names.IsIn(root.Folder, Path.Combine(places.Installed, SiteFolders)) && s.Applications.Any(a => Names.Same(a.Pool, pool.Name))))
+        {
+            LetPoolRead(site.At("/")!.Folder, changed, pool);
+        }
+
+        iis.SetAccount(pool.Name, account);
+        bool stoppedByIis = pool.State != IisRunState.Started && FailureOf(pool.Name, events.Read(TimeSpan.FromDays(1), 200), _list.Made()) is not null;
+        Touch(pool.Name);
+        if (pool.State == IisRunState.Started)
+        {
+            iis.RecyclePool(pool.Name);
+        }
+        else if (stoppedByIis)
+        {
+            // IIS had stopped it because of the account. A pool that the user stopped stays so.
+            iis.StartPool(pool.Name);
+        }
+    }
+
+    public void ChangePool(string name, PoolAction action)
+    {
+        StoredIis now = iis.Read();
+        StoredPool pool = PoolIn(now, name);
+        switch (action)
+        {
+            case PoolAction.Start:
+                iis.StartPool(pool.Name);
+                break;
+            case PoolAction.Stop:
+                iis.StopPool(pool.Name);
+                break;
+            case PoolAction.Recycle:
+                iis.RecyclePool(pool.Name);
+                break;
+            case PoolAction.Delete:
+                if (now.InPool(pool.Name).Select(u => u.Site.Name + (u.Application.Path == "/" ? string.Empty : u.Application.Path)).ToArray() is { Length: > 0 } uses)
+                {
+                    throw new DeployException($"This pool is still used by {string.Join(", ", uses.Take(5))}.");
+                }
+
+                iis.DeletePool(pool.Name);
+                _list.Save(_list.Made().WithoutPool(pool.Name));
+                return;
+            default:
+                throw new DeployException("This cannot be done.");
+        }
+
+        Touch(pool.Name);
+    }
+
+    public void CreateSite(string name, IisBinding binding, string pool)
+    {
+        name = Names.New(name, "a website");
+        StoredIis now = iis.Read();
+        if (now.Site(name) is not null)
+        {
+            throw new DeployException($"There is already a website {name}.");
+        }
+
+        binding = NewBinding(now, binding);
+        var undo = new Undo();
+        try
+        {
+            rights.Secure(places.Installed, everyoneReads: false);
+            StoredPool used = now.Pool(pool) ?? MakePool(Names.New(pool, "an application pool"), new IisAccount(IisIdentity.ApplicationPool), byItself: true, undo);
+            string root = RootFor(name, undo);
+            LetPoolRead(root, used);
+            iis.CreateSite(name, binding, used.Name, root);
+            undo.Add(() => iis.DeleteSite(name));
+            StoredSite made = iis.Read().Site(name) ?? throw new DeployException("IIS did not make the website.");
+            _list.Save(_list.Made().With(new MadeSite(made.Name, made.Id, ByItself: false)));
+            iis.StartSite(name);
+            undo.Forget();
+        }
+        catch (Exception ex)
+        {
+            throw Failed(ex, undo, CancellationToken.None);
+        }
+    }
+
+    public void SetSiteBindings(string name, IReadOnlyList<IisBinding> bindings)
+    {
+        StoredIis now = iis.Read();
+        StoredSite site = SiteIn(now, name);
+        if (bindings.Count is 0 or > 50)
+        {
+            throw new DeployException("A website needs at least one address.");
+        }
+
+        List<IisBinding> wanted = [];
+        foreach (IisBinding binding in bindings.Where(b => b.Protocol is "http" or "https"))
+        {
+            // What is there already stays as it is, also https with its certificate.
+            wanted.Add(site.Bindings.Contains(binding) ? binding : NewBinding(now with { Sites = [.. now.Sites.Where(s => s != site)] }, binding, site));
+        }
+
+        if (wanted.Distinct().Count() != wanted.Count)
+        {
+            throw new DeployException("The same address is there twice.");
+        }
+
+        iis.SetBindings(site.Name, wanted);
+    }
+
+    public void SetFolder(string siteName, string path, string folder)
+    {
+        StoredIis now = iis.Read();
+        StoredSite site = SiteIn(now, siteName);
+        StoredApplication application = ApplicationIn(site, path);
+        if (OwnerOf(_list.All(), site, application) is { } owner)
+        {
+            throw new DeployException($"The folder of “{owner.Project.Name}” is chosen by its versions.");
+        }
+
+        folder = Names.Folder(folder);
+        if (!Directory.Exists(folder))
+        {
+            throw new DeployException("This folder is not there.");
+        }
+
+        if (Names.IsIn(folder, places.Installed) || Names.IsIn(places.Installed, folder))
+        {
+            throw new DeployException("This folder belongs to the projects that Deploy cards installed. Choose another one.");
+        }
+
+        iis.SetApplication(site.Name, application.Path, application.Pool, folder);
+    }
+
+    public void SetPoolOf(string siteName, string path, string poolName)
+    {
+        StoredIis now = iis.Read();
+        StoredSite site = SiteIn(now, siteName);
+        StoredApplication application = ApplicationIn(site, path);
+        StoredPool pool = PoolIn(now, poolName);
+        InstalledEntry? owner = OwnerOf(_list.All(), site, application);
+        var undo = new Undo();
+        try
+        {
+            if (owner is not null)
+            {
+                foreach (string folder in owner.Folders.Values.Select(f => Path.Combine(ProjectOf(owner), f)).Where(Directory.Exists))
+                {
+                    Grant(pool, owner.Project.Kind, folder, LogsOf(owner), PoolOrNull(now, application.Pool));
+                }
+            }
+
+            CheckPool(now, pool.Name, application.Folder, (site.Name, application.Path));
+            undo.Add(() => iis.SetApplication(site.Name, application.Path, application.Pool, application.Folder));
+            iis.SetApplication(site.Name, application.Path, pool.Name, application.Folder);
+            if (owner is not null)
+            {
+                _list.Save(owner with { Project = owner.Project with { Target = owner.Project.Target with { Pool = pool.Name } } });
+            }
+
+            undo.Forget();
+        }
+        catch (Exception ex)
+        {
+            throw Failed(ex, undo, CancellationToken.None);
+        }
+    }
+
+    public void ChangeSite(string name, SiteAction action)
+    {
+        StoredSite site = SiteIn(iis.Read(), name);
+        switch (action)
+        {
+            case SiteAction.Start:
+                iis.StartSite(site.Name);
+                break;
+            case SiteAction.Stop:
+                iis.StopSite(site.Name);
+                break;
+            case SiteAction.Delete:
+                DeleteSite(site);
+                break;
+            default:
+                throw new DeployException("This cannot be done.");
+        }
+    }
+
+    /// <summary>The live version, the newest, and then the newest of the rest, up to three.</summary>
+    internal static IReadOnlyList<DeployVersion> Keep(IReadOnlyList<DeployVersion> versions, string live)
+    {
+        DeployVersion[] byDate = [.. versions.OrderByDescending(v => v.PublishedAt)];
+        HashSet<DeployVersion> kept = [.. byDate.Where((v, i) => i == 0 || v.Id == live)];
+        foreach (DeployVersion version in byDate.TakeWhile(_ => kept.Count < KeptVersions))
+        {
+            kept.Add(version);
+        }
+
+        return [.. byDate.Where(kept.Contains)];
+    }
+
+    private static bool IsPortTakenHere(int port) => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port);
+
+    private static bool IsAt(InstalledEntry entry, string site, string path) => Names.Same(entry.Project.Target.Site, site) && Names.Same(entry.Project.Target.Path, path);
+
+    private static StoredSite SiteIn(StoredIis now, string name) => now.Site(name) ?? throw new DeployException("This website is not in IIS any more.");
+
+    private static StoredPool PoolIn(StoredIis now, string name) => PoolOrNull(now, name) ?? throw new DeployException("This application pool is not in IIS any more.");
+
+    private static StoredPool? PoolOrNull(StoredIis now, string name) => now.Pool(name);
+
+    private static StoredApplication ApplicationIn(StoredSite site, string path) => site.At(path) ?? throw new DeployException("There is no application at this path any more.");
+
+    private static void DeleteFolder(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A program still holds it. It is no part of any project now, so the next change deletes it.
+        }
+    }
+
+    /// <summary>Never one that is there, so never over a version that runs.</summary>
+    private static string NewFolder(string project, string version)
+    {
+        string folder = Path.Combine(project, version);
+        for (int i = 2; Directory.Exists(folder) || File.Exists(folder); i++)
+        {
+            folder = Path.Combine(project, $"{version}.{i}");
+        }
+
+        return folder;
+    }
+
+    private static DeployException Failed(Exception ex, Undo undo, CancellationToken ct)
+    {
+        bool all = undo.Run();
+        string rest = all ? string.Empty : " Not everything could be put back: look at the websites and pools in the card.";
+        return ex switch
+        {
+            OperationCanceledException when ct.IsCancellationRequested && all => throw ex,
+            DeployException known when all => known,
+            DeployException => new DeployException(ex.Message + rest, ex),
+            UnauthorizedAccessException => new DeployException($"Windows does not allow it: {ex.Message}{rest}", ex),
+            _ => new DeployException(ex.Message + rest, ex)
+        };
+    }
+
+    private InstalledEntry Find(Guid project) => _list.Find(project) ?? throw new DeployException("This project is not installed on this computer.");
+
+    private string ProjectOf(InstalledEntry entry) => Path.Combine(places.Installed, entry.Folder);
+
+    private string LogsOf(InstalledEntry entry) => Path.Combine(ProjectOf(entry), LogFolder);
+
+    private string FolderOf(InstalledEntry entry, string version) => Path.Combine(ProjectOf(entry), entry.Folders[version]);
+
+    /// <summary>The project that this application of IIS is, by its place and by its folder.</summary>
+    private InstalledEntry? OwnerOf(IEnumerable<InstalledEntry> all, StoredSite site, StoredApplication application) =>
+        all.FirstOrDefault(e => IsAt(e, site.Name, application.Path) && Names.IsIn(application.Folder, ProjectOf(e)));
+
+    /// <summary>The version that IIS runs; null when it runs none of them.</summary>
+    private string? Live(InstalledEntry entry, StoredIis now)
+    {
+        string? folder = now.Site(entry.Project.Target.Site)?.At(entry.Project.Target.Path)?.Folder;
+        return folder is null ? null : entry.Folders.FirstOrDefault(f => Names.Same(Path.TrimEndingDirectorySeparator(folder), Path.Combine(ProjectOf(entry), f.Value))).Key;
+    }
+
+    private IisBinding NewBinding(StoredIis now, IisBinding binding, StoredSite? site = null)
+    {
+        binding = Names.Binding(binding);
+        if (now.Sites.FirstOrDefault(s => s.Bindings.Any(b => b.Port == binding.Port && Names.Same(b.HostName, binding.HostName) && (b.Address == binding.Address || b.Address is "*" or "" || binding.Address == "*"))) is { } other)
+        {
+            throw new DeployException($"The website {other.Name} already uses port {binding.Port}{(binding.HostName.Length > 0 ? $" with the name {binding.HostName}" : string.Empty)}. Choose another port or host name.");
+        }
+
+        // Windows shares a port between the websites of IIS, but not with other programs.
+        bool isOfIis = now.Sites.Append(site).Any(s => s is { State: IisRunState.Started or IisRunState.Starting } && s.Bindings.Any(b => b.Port == binding.Port));
+        return !isOfIis && _isPortTaken(binding.Port) ? throw new DeployException($"Port {binding.Port} is used by another program. Choose another one.") : binding;
+    }
+
+    private StoredPool MakePool(string name, IisAccount account, bool byItself, Undo undo)
+    {
+        Made before = _list.Made();
+        iis.CreatePool(name, account);
+        undo.Add(() => iis.DeletePool(name));
+        undo.Add(() => _list.Save(before));
+        _list.Save(before.With(new MadePool(name, byItself)).Touch(name, clock.GetUtcNow()));
+        return new StoredPool(name, IisRunState.Started, account.Identity, account.UserName);
+    }
+
+    /// <param name="also">The pool's account so far, which goes on reading until IIS uses the new one.</param>
+    private void Grant(StoredPool pool, DeployKind kind, string folder, string logs, StoredPool? also = null)
+    {
+        List<SecurityIdentifier> users = [.. new[] { pool, also }.OfType<StoredPool>().Select(p => accounts.SidOf(p.Name, p.Identity, p.UserName)).OfType<SecurityIdentifier>().Distinct()];
+        Directory.CreateDirectory(logs);
+        rights.LetLog(logs, users);
+
+        // IIS opens files that it gives out as they are with its account for visitors. An app may hold secrets, and opens its files itself.
+        rights.LetRead(folder, kind == DeployKind.Static ? [.. users, new SecurityIdentifier("S-1-5-17")] : users);
+    }
+
+    private void LetPoolRead(string root, StoredPool pool, StoredPool? also = null) =>
+        rights.LetRead(root, [.. new[] { pool, also }.OfType<StoredPool>().Select(p => accounts.SidOf(p.Name, p.Identity, p.UserName)).OfType<SecurityIdentifier>().Distinct(), new SecurityIdentifier("S-1-5-17")]);
+
+    /// <summary>
+    /// Every app from a Deploy card has a process of its own, so any number of them share a pool. IIS does not mix them with an app
+    /// that runs in its own process, and one that is not ours is never changed for that.
+    /// </summary>
+    private void CheckPool(StoredIis now, string pool, string folder, (string Site, string Path)? place)
+    {
+        if (WebConfig.HostingModelOf(folder) is not { } mine)
+        {
+            return;
+        }
+
+        foreach ((StoredSite site, StoredApplication application) in now.InPool(pool))
+        {
+            bool isThis = place is { } p && Names.Same(site.Name, p.Site) && Names.Same(application.Path, p.Path);
+            if (!isThis && WebConfig.HostingModelOf(application.Folder) is { } model && (model == "inprocess" || mine == "inprocess"))
+            {
+                throw new DeployException($"The application pool {pool} already runs {site.Name}{(application.Path == "/" ? string.Empty : application.Path)}, a .NET app that cannot share a pool with this one. Choose another pool.");
+            }
+        }
+    }
+
+    /// <summary>A pool that runs begins anew, so that no app goes on from the folder before.</summary>
+    private void StartAgain(string pool, Undo undo)
+    {
+        if (iis.Read().Pool(pool)?.State is IisRunState.Stopped or IisRunState.Stopping)
+        {
+            iis.StartPool(pool);
+            undo.Add(() => iis.StopPool(pool));
+        }
+        else
+        {
+            iis.RecyclePool(pool);
+        }
+
+        Touch(pool);
+    }
+
+    private void PutBack(string site, StoredApplication before)
+    {
+        iis.SetApplication(site, before.Path, before.Pool, before.Folder);
+        if (iis.Read().Pool(before.Pool)?.State == IisRunState.Started)
+        {
+            iis.RecyclePool(before.Pool);
+        }
+    }
+
+    private void Touch(string pool) => _list.Save(_list.Made().Touch(pool, clock.GetUtcNow()));
+
+    /// <summary>An empty folder for a website that has only applications below it.</summary>
+    private string RootFor(string site, Undo undo)
+    {
+        string sites = Path.Combine(places.Installed, SiteFolders);
+        rights.Secure(sites, everyoneReads: false);
+        string root = NewFolder(sites, Names.ProjectFolder(site, Guid.NewGuid()));
+        undo.Add(() => DeleteFolder(root));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
+    /// <summary>Takes a project out of IIS. What was at its place before comes back, and what only it needed goes.</summary>
+    private void TakeOut(InstalledEntry entry)
+    {
+        StoredIis now = iis.Read();
+        DeployTarget target = entry.Project.Target;
+        string poolName = target.Pool;
+        if (now.Site(target.Site) is { } site && site.At(target.Path) is { } application && Names.IsIn(application.Folder, ProjectOf(entry)))
+        {
+            poolName = application.Pool;
+            bool isAlone = site.Applications.All(a => a == application || (a.Path == "/" && IsPlaceholder(a.Folder)));
+            if (isAlone && _list.Made().Sites.Any(s => s.ByItself && Names.Same(s.Name, site.Name) && s.Id == site.Id))
+            {
+                DeleteSite(site);
+                if (entry.Before is { } placeholder && IsPlaceholder(placeholder.Folder))
+                {
+                    DeleteFolder(placeholder.Folder);
+                }
+            }
+            else if (entry.Before is { } before && (now.Pool(before.Pool) is not null))
+            {
+                PutBack(site.Name, before);
+            }
+            else if (target.Path == "/")
+            {
+                // A website is never without a folder.
+                var undo = new Undo();
+                string root = RootFor(site.Name, undo);
+                if (now.Pool(application.Pool) is { } pool)
+                {
+                    LetPoolRead(root, pool);
+                }
+
+                iis.SetApplication(site.Name, "/", application.Pool, root);
+            }
+            else
+            {
+                iis.RemoveApplication(site.Name, target.Path);
+            }
+        }
+
+        StoredIis after = iis.Read();
+        if (_list.Made().Pools.Any(p => p.ByItself && Names.Same(p.Name, poolName)) && after.Pool(poolName) is not null && !after.InPool(poolName).Any())
+        {
+            iis.DeletePool(poolName);
+            _list.Save(_list.Made().WithoutPool(poolName));
+        }
+        else if (after.Pool(poolName) is { State: IisRunState.Started })
+        {
+            // Otherwise the app would go on for a while and hold its files.
+            iis.RecyclePool(poolName);
+        }
+    }
+
+    private bool IsPlaceholder(string folder) => Names.IsIn(folder, Path.Combine(places.Installed, SiteFolders));
+
+    private void DeleteSite(StoredSite site)
+    {
+        iis.DeleteSite(site.Name);
+        _list.Save(_list.Made().Without(site.Name));
+        if (site.At("/") is { } root && IsPlaceholder(root.Folder))
+        {
+            DeleteFolder(root.Folder);
+        }
+    }
+
+    /// <summary>Deletes every folder of a project that no version uses and IIS does not run, and old output.</summary>
+    private void CleanUp(string project)
+    {
+        try
+        {
+            InstalledEntry? entry = _list.All().FirstOrDefault(e => Names.Same(ProjectOf(e), project));
+            if (entry is null || !Directory.Exists(project))
+            {
+                return;
+            }
+
+            StoredIis now = iis.Read();
+            foreach (string folder in Directory.EnumerateDirectories(project))
+            {
+                string name = Path.GetFileName(folder);
+                if (!Names.Same(name, LogFolder) && !entry.Folders.Values.Any(f => Names.Same(f, name)) && !now.Sites.Any(s => s.Applications.Any(a => Names.IsIn(a.Folder, folder))))
+                {
+                    DeleteFolder(folder);
+                }
+            }
+
+            OutputFiles.Trim(LogsOf(entry), clock.GetUtcNow());
+
+            // Also what a removed project left because an app still held it.
+            IReadOnlyList<InstalledEntry> all = _list.All();
+            foreach (string folder in Directory.EnumerateDirectories(places.Installed))
+            {
+                string name = Path.GetFileName(folder);
+                if (!Names.Same(name, SiteFolders) && !all.Any(e => Names.Same(e.Folder, name)) && !now.Sites.Any(s => s.Applications.Any(a => Names.IsIn(a.Folder, folder))))
+                {
+                    DeleteFolder(folder);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DeployException)
+        {
+            // The project runs; what is left over goes next time.
+        }
+    }
+}

@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Without a console, so that nothing shows. One runs per Maswadda, as administrator, from its own folder "DeployHost"
+         (Maswadda.App.csproj puts it there with everything it needs and nothing else). -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Maswadda.DeployHost</RootNamespace>
+    <AssemblyName>Maswadda.DeployHost</AssemblyName>
+    <!-- What Windows shows when it asks the user. -->
+    <AssemblyTitle>Maswadda: publish to IIS</AssemblyTitle>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Built once for every kind of publish, as Maswadda.LauncherHost. -->
+    <IsRidAgnostic>true</IsRidAgnostic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- It has administrator rights: .NET comes from the exported app or from Program Files, never from a place that a
+         variable of the user names, and no variable can add code at the start. -->
+    <AppHostDotNetSearch>AppRelative;Global</AppHostDotNetSearch>
+    <AppHostRelativeDotNet>../dotnet</AppHostRelativeDotNet>
+    <StartupHookSupport>false</StartupHookSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- For the event log. Maswadda needs it too, so it is always there. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <!-- Microsoft's own way to IIS, in its version for .NET. It uses the parts of IIS only when it is called. -->
+    <PackageReference Include="Microsoft.Web.Administration" Version="11.1.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Maswadda.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Maswadda.Application\Maswadda.Application.csproj" />
+  </ItemGroup>
+</Project>

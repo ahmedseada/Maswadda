@@ -301,6 +301,7 @@ public partial class App : System.Windows.Application
     {
         services.AddMaswaddaInfrastructure(MaswaddaStorageOptions.Default);
         Elements.CardWebView.DataFolder = System.IO.Path.Combine(MaswaddaStorageOptions.Default.DataDirectory, "WebView2");
+        services.AddSingleton<Maswadda.Application.Deploy.IIisManager>(_ => new Maswadda.Infrastructure.Deploy.HelperIisManager(Maswadda.Infrastructure.Deploy.HelperFolder.Of(typeof(App).Assembly)));
         services.AddMaswaddaIdrakAi();
         services.AddMaswaddaMcpApp();
 

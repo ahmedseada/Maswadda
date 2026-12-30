@@ -207,7 +207,7 @@ public sealed class AppExporterTests : IAsyncLifetime
         Assert.Contains(names, n => n.StartsWith(@"Assets\Mermaid\", StringComparison.Ordinal));
         Assert.Contains(names, n => n.StartsWith("Idrak", StringComparison.Ordinal));
         Assert.Contains(names, n => n.StartsWith(@"dotnet\host\fxr\", StringComparison.Ordinal) && n.EndsWith("hostfxr.dll", StringComparison.Ordinal));
-        Assert.DoesNotContain(names, n => Path.GetExtension(n) is ".pdb" or ".xml" or ".lib" || n.Contains("Tests", StringComparison.Ordinal) || (n.EndsWith(".exe", StringComparison.Ordinal) && !n.StartsWith("dotnet", StringComparison.Ordinal)));
+        Assert.DoesNotContain(names, n => Path.GetExtension(n) is ".pdb" or ".xml" or ".lib" || n.Contains("Tests", StringComparison.Ordinal) || (n.EndsWith(".exe", StringComparison.Ordinal) && !n.StartsWith("dotnet", StringComparison.Ordinal) && n != @"DeployHost\Maswadda.DeployHost.exe"));
         Assert.DoesNotContain("Maswadda.AppStarter.exe", names); // it gets the app's name
         Assert.NotNull(ProgramFiles.Read(_root, _root, _root).Problem);
     }

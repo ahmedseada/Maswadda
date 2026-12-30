@@ -29,6 +29,8 @@
     <ProjectReference Include="..\Maswadda.Infrastructure\Maswadda.Infrastructure.csproj" />
     <ProjectReference Include="..\Maswadda.Ai.Idrak\Maswadda.Ai.Idrak.csproj" />
     <ProjectReference Include="..\Maswadda.McpBridge\Maswadda.McpBridge.csproj" />
+    <!-- Only built: AddDeployHost puts its files into a folder of their own. -->
+    <ProjectReference Include="..\Maswadda.DeployHost\Maswadda.DeployHost.csproj" ReferenceOutputAssembly="false" OutputItemType="DeployHostOutput" />
   </ItemGroup>
 
   <ItemGroup>
@@ -52,6 +54,36 @@
                    WindowsGraphicalUserInterface="true"
                    DotNetSearchLocations="AppLocal;AppRelative;EnvironmentVariable;Global"
                    AppRelativeDotNet="dotnet"/>
+  </Target>
+  <!--
+    The administrator helper of the Deploy card, in the folder DeployHost with everything it needs and nothing else. Its hashes
+    go into Maswadda, which starts it only when it is exactly this one (see HelperFolder).
+  -->
+  <Target Name="AddDeployHost" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes;AssignTargetPaths">
+    <PropertyGroup>
+      <DeployHostFolder>@(DeployHostOutput->'%(RootDir)%(Directory)')</DeployHostFolder>
+    </PropertyGroup>
+    <ItemGroup>
+      <DeployHostFile Include="$(DeployHostFolder)**\*" Exclude="$(DeployHostFolder)**\*.pdb;$(DeployHostFolder)**\*.xml" />
+      <DeployHostFile>
+        <InFolder>%(RecursiveDir)%(Filename)%(Extension)</InFolder>
+      </DeployHostFile>
+    </ItemGroup>
+    <GetFileHash Files="@(DeployHostFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="DeployHostHash" />
+    </GetFileHash>
+    <ItemGroup>
+      <AssemblyMetadata Include="@(DeployHostHash->'DeployHost:%(InFolder)')" Value="%(DeployHostHash.FileHash)" />
+      <None Include="@(DeployHostFile)" Link="DeployHost\%(DeployHostFile.InFolder)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+  <!-- A file that an earlier build left there would keep Maswadda from starting the helper. -->
+  <Target Name="CleanDeployHost" AfterTargets="CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <DeployHostLeft Include="$(OutDir)DeployHost\**\*" />
+      <DeployHostLeft Remove="@(DeployHostFile->'$(OutDir)DeployHost\%(InFolder)')" />
+    </ItemGroup>
+    <Delete Files="@(DeployHostLeft)" />
   </Target>
   <Target Name="CopyAppStarter" BeforeTargets="AssignTargetPaths">
     <ItemGroup>

@@ -32,6 +32,7 @@
     <ProjectReference Include="..\..\src\Maswadda.Infrastructure\Maswadda.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Maswadda.App\Maswadda.App.csproj" />
     <ProjectReference Include="..\..\src\Maswadda.Ai.Idrak\Maswadda.Ai.Idrak.csproj" />
+    <ProjectReference Include="..\..\src\Maswadda.DeployHost\Maswadda.DeployHost.csproj" />
     <ProjectReference Include="..\Maswadda.LauncherTestProgram\Maswadda.LauncherTestProgram.csproj" />
   </ItemGroup>
 </Project>

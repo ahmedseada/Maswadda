@@ -34,8 +34,8 @@ public sealed partial class IdrakOnlyTests
     [
         "DiffPlex", "Markdig", "Microsoft.Data.SqlClient", "Microsoft.Data.Sqlite", "Microsoft.Extensions.DependencyInjection",
         "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions",
-        "Microsoft.Web.WebView2", "QRCoder", "SQLitePCLRaw.lib.e_sqlite3", "Serilog", "Serilog.Extensions.Logging",
-        "Serilog.Sinks.File", "WpfMath", "XamlAnimatedGif", "YamlDotNet"
+        "Microsoft.Web.Administration", "Microsoft.Web.WebView2", "QRCoder", "SQLitePCLRaw.lib.e_sqlite3", "Serilog", "Serilog.Extensions.Logging",
+        "Serilog.Sinks.File", "System.ServiceProcess.ServiceController", "WpfMath", "XamlAnimatedGif", "YamlDotNet"
     ];
 
     /// <summary>Windows libraries the app calls (windows, shell, terminal, encryption, numbers as words, colour emoji, the closed box of the Test Server card). None runs a model.</summary>
@@ -47,6 +47,7 @@ public sealed partial class IdrakOnlyTests
         "src/Maswadda.Ai.Idrak/IdrakMcpToolHubService.cs",                // web search, handed to Idrak's WebTools
         "src/Maswadda.Ai.Idrak/Mcp/McpServiceCollectionExtensions.cs",    // the client of RemoteImportService
         "src/Maswadda.Application/Mcp/Import/RemoteImportService.cs",     // descriptions of repositories, as cards
+        "src/Maswadda.DeployHost/Probe.cs",                               // asks a deployed site on this computer whether it answers
         "src/Maswadda.Infrastructure/Giphy/GiphyApiClient.cs",            // GIPHY pictures
         "src/Maswadda.Infrastructure/LoadTests/HttpLoadSender.cs",        // the requests of a Load Test card
         "src/Maswadda.Infrastructure/Repositories/RepositoryApi.cs",      // GitHub and Azure DevOps, for Repository cards

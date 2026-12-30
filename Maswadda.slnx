@@ -6,6 +6,7 @@
     <Project Path="src/Maswadda.Ai.Idrak/Maswadda.Ai.Idrak.csproj" />
     <Project Path="src/Maswadda.App/Maswadda.App.csproj" />
     <Project Path="src/Maswadda.LauncherHost/Maswadda.LauncherHost.csproj" />
+    <Project Path="src/Maswadda.DeployHost/Maswadda.DeployHost.csproj" />
     <Project Path="src/Maswadda.McpBridge/Maswadda.McpBridge.csproj" />
   </Folder>
   <Folder Name="/tests/">
