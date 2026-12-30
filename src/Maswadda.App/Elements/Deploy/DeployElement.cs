@@ -46,6 +46,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
 
     private string? _notice;
     private readonly SemaphoreSlim _refreshing = new(1, 1);
+    private bool _isLookWaiting;
     private bool _isBusy;
     private bool _isRegistered;
     private DeployIisView? _iis;
@@ -55,7 +56,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     public DeployElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
-        ConnectCommand = new AsyncRelayCommand(() => ConnectAsync(), () => CanUse && !_isBusy, ex => Report("Connect to IIS", ex));
+        ConnectCommand = new AsyncRelayCommand(() => ConnectAsync(waitsForAll: true), () => CanUse && !_isBusy, ex => Report("Connect to IIS", ex));
         RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), onError: ex => Report("State of the Projects", ex));
         WatchCommand = new AsyncRelayCommand(() => RefreshAsync(isWatch: true), onError: ex => Report("State of the Projects", ex));
         OpenNoticeCommand = new RelayCommand(() => Open(NoticeAddress ?? string.Empty));
@@ -318,7 +319,8 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     // ---------------------------------------------------------------- IIS and what it says
 
     /// <summary>True when IIS answers. It is called only from a click, because Windows may ask for an administrator.</summary>
-    internal async Task<bool> ConnectAsync()
+    /// <param name="waitsForAll">Until the state of every project is known. Otherwise only IIS itself is asked, and the projects in the background.</param>
+    internal async Task<bool> ConnectAsync(bool waitsForAll = false)
     {
         if (Runs is not { } runs || !CanUse)
         {
@@ -354,7 +356,17 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             }
         }
 
-        await RefreshAsync();
+        if (waitsForAll)
+        {
+            await RefreshAsync();
+        }
+        else
+        {
+            await runs.LookForFilesAsync(Id, ElementCore.Data);
+            await runs.RefreshAsync([]);
+            LookLater();
+        }
+
         return !IsDisposed && runs.IsConnected;
     }
 
@@ -367,6 +379,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         }
 
         await _refreshing.WaitAsync();
+        _isLookWaiting = false;
         try
         {
             await runs.LookForFilesAsync(Id, ElementCore.Data);
@@ -376,6 +389,16 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         finally
         {
             _refreshing.Release();
+        }
+    }
+
+    /// <summary>Looks at all projects in the background. One look that waits for its turn is enough.</summary>
+    private void LookLater()
+    {
+        if (!_isLookWaiting)
+        {
+            _isLookWaiting = true;
+            _ = Guard("State of the Projects", () => RefreshAsync());
         }
     }
 
@@ -802,6 +825,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             });
         }
 
+        InstalledProject? before = runs.InstalledOf(project.Id);
         bool isDone = await runs.RunAsync(project.Id, DeployState.Deploying, async (run, ct) =>
         {
             string from = runs.FolderOf(Id, project.Id, version.Id) ?? string.Empty;
@@ -838,7 +862,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
 
             runs.Keep(project.Id, await iis.DeployAsync(new DeployRequest(project.Id, project.Name, project.Kind, version, from, place.Target), steps, ct).ConfigureAwait(false));
         });
-        await RefreshAsync();
+        await LookAfterAsync(DeployReach.OfProject(project.Id, before?.Target.Pool, place.Target.Pool));
         return isDone;
     }
 
@@ -848,7 +872,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     /// Starts or stops a project. IIS starts and stops websites and pools, not applications: a project with a website of its own is that
     /// website, any other one is its pool, and the question names what else is in it.
     /// </summary>
-    internal async Task ToggleAsync(DeployRow row)
+    internal async Task ToggleAsync(DeployRow row, bool stops)
     {
         if (Runs?.Iis is not { } iis || row.Installed is not { } installed)
         {
@@ -856,20 +880,27 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         }
 
         Notice = null;
-        bool stops = row.IsUp;
         IisPicture picture = await Task.Run(() => iis.ReadAsync());
         IisSite? site = picture.Sites.FirstOrDefault(s => IisPlaces.Same(s.Name, installed.Target.Site));
         IisPool? pool = picture.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, installed.Target.Pool));
         bool hasOwnSite = installed.Target.Path == "/" && site is { Ours: true } && site.Applications.All(a => a.Path == "/") == true;
+        DeployReach reach = hasOwnSite ? new DeployReach([installed.Target.Site], [installed.Target.Pool], [row.Project.Id]) : DeployReach.OfProject(row.Project.Id, installed.Target.Pool);
+        bool isUp = site?.State is IisRunState.Started or IisRunState.Starting && pool?.State is IisRunState.Started or IisRunState.Starting;
+        if (stops != isUp && row.State != DeployState.FailedToStart)
+        {
+            await LookAfterAsync(reach); // it changed since the card looked, so what the user clicked is done already
+            return;
+        }
+
         if (stops)
         {
             if (hasOwnSite)
             {
-                await ActAsync(() => iis.StopSiteAsync(installed.Target.Site));
+                await ActAsync(reach, () => iis.StopSiteAsync(installed.Target.Site));
             }
             else if (await MayTouchPoolAsync(installed.Target.Pool, pool, "Stop"))
             {
-                await ActAsync(() => iis.StopPoolAsync(installed.Target.Pool));
+                await ActAsync(reach, () => iis.StopPoolAsync(installed.Target.Pool));
             }
 
             return;
@@ -885,7 +916,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             return;
         }
 
-        await ActAsync(async () =>
+        await ActAsync(new DeployReach([installed.Target.Site], [installed.Target.Pool], [row.Project.Id]), async () =>
         {
             if (pool?.State != IisRunState.Started)
             {
@@ -910,7 +941,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         IisPicture picture = await Task.Run(() => iis.ReadAsync());
         if (await MayTouchPoolAsync(installed.Target.Pool, picture.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, installed.Target.Pool)), "Restart"))
         {
-            await ActAsync(() => iis.RecyclePoolAsync(installed.Target.Pool));
+            await ActAsync(DeployReach.OfProject(row.Project.Id, installed.Target.Pool), () => iis.RecyclePoolAsync(installed.Target.Pool));
         }
     }
 
@@ -919,26 +950,45 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         if (Runs?.Iis is { } iis && await ConfirmAsync($"Remove “{row.Name}” from IIS?",
             $"{row.Address}\n\nIt stops answering, and its files on this computer's IIS are deleted, with the versions there. What was at this place before it comes back. The card keeps the project and its published files.", "Remove from IIS", DialogTone.Danger))
         {
-            await ActAsync(() => iis.RemoveAsync(row.Project.Id));
+            await ActAsync(DeployReach.OfProject(row.Project.Id, row.Installed?.Target.Pool), () => iis.RemoveAsync(row.Project.Id));
         }
     }
 
-    /// <summary>Does something in IIS in the background and looks again; what went wrong is said on the card.</summary>
-    internal async Task ActAsync(Func<Task> work)
+    /// <summary>
+    /// Does something in IIS in the background. It ends when the state of what it reaches is known; what went wrong is said on the card.
+    /// </summary>
+    internal async Task ActAsync(DeployReach reach, Func<Task> work)
     {
-        try
+        if (Runs is not { } runs)
         {
-            await Task.Run(work);
-        }
-        catch (DeployException ex)
-        {
-            if (!IsDisposed)
-            {
-                Notice = ex.Message;
-            }
+            return;
         }
 
-        await RefreshAsync();
+        string? problem = null;
+        await runs.ChangeAsync(reach, async () =>
+        {
+            try
+            {
+                await work().ConfigureAwait(false);
+            }
+            catch (DeployException ex)
+            {
+                problem = ex.Message;
+            }
+        });
+        if (problem is not null && !IsDisposed)
+        {
+            Notice = problem;
+        }
+
+        LookLater();
+    }
+
+    /// <summary>Looks at what was changed in IIS, and at the rest in the background.</summary>
+    internal async Task LookAfterAsync(DeployReach reach)
+    {
+        await (Runs?.LookForFilesAsync(Id, ElementCore.Data) ?? Task.CompletedTask);
+        await ActAsync(reach, () => Task.CompletedTask);
     }
 
     private async Task<bool> MayTouchPoolAsync(string name, IisPool? pool, string verb)

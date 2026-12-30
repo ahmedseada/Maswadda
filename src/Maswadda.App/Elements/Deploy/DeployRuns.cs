@@ -66,6 +66,23 @@ public sealed class DeployRun
     }
 }
 
+/// <summary>What a change in IIS reaches: the projects in these websites and pools, and these projects.</summary>
+internal sealed record DeployReach(IReadOnlyList<string> Sites, IReadOnlyList<string> Pools, IReadOnlyList<Guid> Projects)
+{
+    public static DeployReach OfSite(string site) => new([site], [], []);
+
+    public static DeployReach OfPool(params string[] pools) => new([], pools, []);
+
+    /// <summary>A project, and what shares its pool: that begins anew with it.</summary>
+    public static DeployReach OfProject(Guid project, params string?[] pools) => new([], [.. pools.OfType<string>()], [project]);
+
+    public bool HasSite(string site) => Sites.Any(s => IisPlaces.Same(s, site));
+
+    public bool HasPool(string pool) => Pools.Any(p => IisPlaces.Same(p, pool));
+
+    public bool Has(InstalledProject project) => Projects.Contains(project.ProjectId) || HasSite(project.Target.Site) || HasPool(project.Target.Pool);
+}
+
 /// <summary>
 /// What the Deploy cards of the app share: the way to IIS, what it last said, the publishing and deploying that goes on while another pad
 /// is open, and the published files. Nothing here says that something runs: that is asked from IIS each time.
@@ -91,6 +108,12 @@ public sealed class DeployRuns : IDisposable
     private readonly ConcurrentDictionary<Guid, Task> _copies = new();
     private readonly ConcurrentDictionary<(Guid Card, Guid Project, string Version), bool> _there = new();
     private readonly ConcurrentDictionary<Guid, long> _asked = new();
+    private readonly Lock _looking = new();
+    private readonly Dictionary<Guid, long> _lookOf = [];
+    private readonly List<DeployReach> _changing = [];
+    private long _looks;
+    private long _lookOfPicture;
+    private long _changedAt;
     private readonly List<DeployElementViewModel> _open = [];
     private readonly SemaphoreSlim _writing = new(1, 1);
     private readonly DateTime _started = DateTime.UtcNow;
@@ -194,25 +217,52 @@ public sealed class DeployRuns : IDisposable
             }
         }
 
-        if (!IsConnected)
+        // An answer from before a change says nothing about now, so then it is asked again.
+        while (IsConnected && !await LookOnceAsync(iis, projects, ct).ConfigureAwait(false))
         {
-            return;
         }
+    }
 
+    /// <returns>False when IIS was changed meanwhile.</returns>
+    private async Task<bool> LookOnceAsync(IIisManager iis, IReadOnlyCollection<Guid> projects, CancellationToken ct)
+    {
         try
         {
+            long look = NextLook();
             (IisPicture picture, IReadOnlyList<InstalledProject> installed) = await Task.Run(async () => (await iis.ReadAsync(ct).ConfigureAwait(false), await iis.GetInstalledAsync(ct).ConfigureAwait(false)), ct).ConfigureAwait(false);
-            (Picture, Installed) = (picture, installed);
+            lock (_looking)
+            {
+                if (look < _changedAt)
+                {
+                    return false;
+                }
+
+                if (look > _lookOfPicture)
+                {
+                    (_lookOfPicture, Picture, Installed) = (look, picture, installed);
+                    TakeVersions(look);
+                }
+            }
+
             Changed?.Invoke(null); // a project can take long to answer
             long at = Stopwatch.GetTimestamp();
             IReadOnlyDictionary<Guid, DeployStatus> states = projects.Count == 0 ? new Dictionary<Guid, DeployStatus>() : await Task.Run(() => iis.GetStatusAsync(projects, ct), ct).ConfigureAwait(false);
-            foreach (Guid project in projects)
+            lock (_looking)
             {
-                _asked[project] = at;
-                Keep(project, states.GetValueOrDefault(project) ?? new DeployStatus(DeployState.NotDeployed));
+                if (look < _changedAt)
+                {
+                    return false;
+                }
+
+                foreach (Guid project in projects.Where(p => look >= _lookOf.GetValueOrDefault(p)))
+                {
+                    _asked[project] = at;
+                    Take(project, states.GetValueOrDefault(project) ?? new DeployStatus(DeployState.NotDeployed), look);
+                }
             }
 
             Changed?.Invoke(null);
+            return true;
         }
         catch (DeployException)
         {
@@ -221,6 +271,8 @@ public sealed class DeployRuns : IDisposable
             {
                 throw;
             }
+
+            return true;
         }
     }
 
@@ -234,9 +286,89 @@ public sealed class DeployRuns : IDisposable
         }
     }
 
+    /// <summary>What IIS answered to a change of the project. Looks that began before it are not believed any more.</summary>
     internal void Keep(Guid project, DeployStatus status)
     {
-        _statuses[project] = status;
+        lock (_looking)
+        {
+            _changedAt = NextLook();
+            Take(project, status, _changedAt);
+        }
+    }
+
+    /// <summary>A change goes on that reaches this, so its state on the screen can be an old one.</summary>
+    internal bool IsChanging(Func<DeployReach, bool> isIt)
+    {
+        lock (_looking)
+        {
+            return _changing.Any(isIt);
+        }
+    }
+
+    /// <summary>
+    /// Changes something in IIS and ends when the state of all that it reaches is known. Nothing else is waited for: another project can
+    /// take long to answer. A second change of the same waits for no answer from before this one.
+    /// </summary>
+    /// <param name="change">It tells the user what went wrong itself.</param>
+    internal async Task ChangeAsync(DeployReach reach, Func<Task> change, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        HashSet<Guid> projects = [.. reach.Projects];
+        lock (_looking)
+        {
+            _changing.Add(reach);
+            projects.UnionWith(Installed.Where(reach.Has).Select(i => i.ProjectId));
+        }
+
+        Changed?.Invoke(null);
+        try
+        {
+            try
+            {
+                await Task.Run(change, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_looking)
+                {
+                    _changedAt = NextLook();
+                }
+            }
+
+            await RefreshAsync(projects, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_looking)
+            {
+                _changing.Remove(reach);
+            }
+
+            Changed?.Invoke(null);
+        }
+    }
+
+    /// <summary>Which version is live is known at once, also when a project takes long to answer or another program deployed it.</summary>
+    private void TakeVersions(long look)
+    {
+        foreach ((Guid project, DeployStatus status) in _statuses.Where(s => look > _lookOf.GetValueOrDefault(s.Key)))
+        {
+            if (Installed.FirstOrDefault(i => i.ProjectId == project) is not { } installed)
+            {
+                Take(project, new DeployStatus(DeployState.NotDeployed), look);
+            }
+            else if (status.LiveVersion is { } live && live != installed.LiveVersion)
+            {
+                Take(project, status with { LiveVersion = installed.LiveVersion }, look);
+            }
+        }
+    }
+
+    private long NextLook() => Interlocked.Increment(ref _looks);
+
+    private void Take(Guid project, DeployStatus status, long look)
+    {
+        (_lookOf[project], _statuses[project]) = (look, status);
         if (Find(project) is not { IsOver: false })
         {
             DeployStates.Set(project, status.State);
@@ -255,7 +387,11 @@ public sealed class DeployRuns : IDisposable
         Readiness = now;
         if (!now.Connected)
         {
-            (Picture, Installed) = (null, []);
+            lock (_looking)
+            {
+                (_changedAt, Picture, Installed) = (NextLook(), null, []);
+            }
+
             _asked.Clear();
             foreach (Guid project in _statuses.Keys)
             {

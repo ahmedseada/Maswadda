@@ -31,14 +31,14 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
         _card = card;
         Project = project;
         DeployCommand = Command(() => card.DeployAsync(this), () => CanDeploy, "Deploy");
-        ToggleCommand = Command(() => card.ToggleAsync(this), () => CanToggle, "Start or Stop");
+        ToggleCommand = Command(() => card.ToggleAsync(this, IsUp), () => CanToggle, "Start or Stop");
         RestartCommand = Command(() => card.RestartAsync(this), () => CanToggle, "Restart");
         PublishCommand = Command(() => card.PublishAsync(Project), () => CanPublish, "Publish");
         UpdateCommand = Command(() => card.UpdateFromFolderAsync(Project), () => card.CanUse && !IsBusy, "Update from a Folder");
         PlaceCommand = Command(() => card.DeployAsync(this, askPlace: true), () => CanDeploy, "Change Place");
         EnvironmentCommand = Command(() => card.ChooseEnvironmentAsync(Project), () => CanPublish, "Environment");
         RenameCommand = Command(() => card.RenameAsync(Project), () => card.CanUse, "Rename");
-        RemoveFromIisCommand = Command(() => card.RemoveFromIisAsync(this), () => card.CanUse && _installed is not null && !IsBusy, "Remove from IIS");
+        RemoveFromIisCommand = Command(() => card.RemoveFromIisAsync(this), () => CanToggle, "Remove from IIS");
         RemoveCommand = Command(() => card.RemoveAsync(this), () => card.CanUse && !IsBusy, "Remove from Card");
         CancelCommand = new RelayCommand(() => card.Runs?.Cancel(Project.Id), () => card.CanUse);
         OpenCommand = new RelayCommand(() => card.Open(Address), () => Address.Length > 0);
@@ -159,15 +159,39 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
 
     public string DeployText => Newest is not { } newest ? "Publish it, then deploy"
         : newest.Id == Live && Project.Source.Length > 0 ? "Publish again, then deploy"
-        : $"Deploy the version of {When(newest.PublishedAt)}";
+        : $"Deploy the version of {DateOf(newest)}";
 
-    private bool CanDeploy => _card.CanUse && !IsBusy && (Newest is not null || Project.Source.Length > 0);
+    private bool CanDeploy => _card.CanUse && !IsBusy && !IsChanging && (Newest is not null || Project.Source.Length > 0);
 
-    private bool CanToggle => _card.CanUse && !IsBusy && _isConnected && _installed is not null;
+    private bool CanToggle => _card.CanUse && !IsBusy && !IsChanging && _isConnected && _installed is not null;
 
     private bool CanPublish => _card.CanUse && !IsBusy && Project.Source.Length > 0;
 
-    public static string When(DateTimeOffset at) => at.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.CurrentCulture);
+    /// <summary>IIS is being changed where the project is, and its new state is not known yet.</summary>
+    internal bool IsChanging => _card.Runs?.IsChanging(r => r.Projects.Contains(Project.Id) || (_installed is not null && r.Has(_installed))) == true;
+
+    /// <summary>The versions that the card or IIS has, newest first.</summary>
+    internal IReadOnlyList<DeployVersion> Versions =>
+        [.. Project.Versions.Where(v => _card.Runs?.IsGone(_card.Id, Project.Id, v.Id) != true).Concat(_installed?.Versions ?? []).DistinctBy(v => v.Id).OrderByDescending(v => v.PublishedAt).ThenByDescending(v => v.Id, StringComparer.Ordinal)];
+
+    /// <summary>The date of a version: to the minute, and as exactly as it takes to tell it from the project's other versions.</summary>
+    internal string DateOf(DeployVersion version)
+    {
+        DeployVersion[] others = [.. Versions.Where(v => v.Id != version.Id)];
+        string date = string.Empty;
+        foreach (string format in new[] { "d MMM yyyy, HH:mm", "d MMM yyyy, HH:mm:ss", "d MMM yyyy, HH:mm:ss.fff" })
+        {
+            date = Text(version, format);
+            if (others.All(o => Text(o, format) != date))
+            {
+                break;
+            }
+        }
+
+        return date;
+
+        static string Text(DeployVersion version, string format) => version.PublishedAt.ToLocalTime().ToString(format, CultureInfo.CurrentCulture);
+    }
 
     public IReadOnlyList<ActionDescriptor> BuildMenu()
     {
@@ -195,7 +219,8 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
 
         if (_installed is not null)
         {
-            menu.Add("deploy.toggle", ToggleText, ToggleCommand, ActionGroups.Element, 0);
+            bool stops = IsUp; // what the open menu says, also when the state changes under it
+            menu.Add("deploy.toggle", ToggleText, Command(() => _card.ToggleAsync(this, stops), () => CanToggle, "Start or Stop"), ActionGroups.Element, 0);
             menu.Add("deploy.restart", "Restart", RestartCommand, ActionGroups.Element, 1, toolTip: "Recycles its application pool");
             menu.Add("deploy.open", "Open in the Browser", OpenCommand, ActionGroups.Element, 2, toolTip: Address);
             menu.Add("deploy.copy", "Copy Address", CopyCommand, ActionGroups.Element, 3);

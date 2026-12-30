@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
@@ -19,6 +20,9 @@ internal sealed class PretendIis : IIisManager
     public Exception? DeployFails { get; set; }
 
     public TimeSpan Slow { get; set; }
+
+    /// <summary>Projects whose address does not answer until the test says so.</summary>
+    public ConcurrentDictionary<Guid, TaskCompletionSource> SlowProjects { get; } = new();
 
     public int Connects { get; private set; }
 
@@ -186,8 +190,16 @@ internal sealed class PretendIis : IIisManager
     public async Task<IReadOnlyDictionary<Guid, DeployStatus>> GetStatusAsync(IReadOnlyCollection<Guid> projectIds, CancellationToken ct = default)
     {
         Asked++;
+        Dictionary<Guid, DeployStatus> answer;
+        lock (_gate)
+        {
+            answer = projectIds.Where(_states.ContainsKey).ToDictionary(p => p, p => _states[p]);
+        }
+
+        // As the helper does: every answer waits for the slowest project, and says how things were when it was asked.
         await Task.Delay(Slow, ct);
-        return projectIds.Where(_states.ContainsKey).ToDictionary(p => p, p => _states[p]);
+        await Task.WhenAll(projectIds.Where(SlowProjects.ContainsKey).Select(p => SlowProjects[p].Task));
+        return answer;
     }
 
     public Task<IReadOnlyList<DeployLogLine>> ReadLogAsync(Guid projectId, int limit = 500, CancellationToken ct = default)
@@ -287,6 +299,10 @@ internal sealed class PretendIis : IIisManager
         {
             int at = Pools.FindIndex(p => p.Name == name);
             Pools[at] = Pools[at] with { State = state };
+            foreach (InstalledProject project in _installed.Values.Where(p => p.Target.Pool == name))
+            {
+                _states[project.ProjectId] = _states[project.ProjectId] with { State = state == IisRunState.Started ? DeployState.Running : DeployState.Stopped };
+            }
         }
 
         return Do($"{what} {name}");
