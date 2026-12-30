@@ -206,7 +206,7 @@ public sealed class DeployIisView : ObservableObject
 
         await _card.ActAsync(async () =>
         {
-            if (form.Pool.Length > 0 && picture.Pools.All(p => !DeployPlaces.Same(p.Name, form.Pool)))
+            if (form.Pool.Length > 0 && picture.Pools.All(p => !IisPlaces.Same(p.Name, form.Pool)))
             {
                 await iis.CreatePoolAsync(form.Pool, new IisAccount(IisIdentity.ApplicationPool)).ConfigureAwait(false);
             }
@@ -267,7 +267,7 @@ public sealed class DeployIisView : ObservableObject
 
         DialogChoice? choice = await dialogs.PickAsync("Application pool", $"{NameOf(row)} runs in the one you choose.",
             [.. picture.Pools.Select(p => new DialogChoice(p.Name, p.Name, DeployFormViewModel.AccountText(p)))], selectedKey: row.Pool);
-        if (choice is not null && _card.CanUse && !DeployPlaces.Same(choice.Key, row.Pool))
+        if (choice is not null && _card.CanUse && !IisPlaces.Same(choice.Key, row.Pool))
         {
             (string site, string path) = PlaceOf(row);
             await _card.ActAsync(() => iis.SetPoolOfAsync(site, path, choice.Key));
@@ -318,14 +318,14 @@ public sealed class DeployIisView : ObservableObject
     private InstalledProject? InstalledAt(DeployIisRow row)
     {
         (string site, string path) = PlaceOf(row);
-        return _card.Runs?.Installed.FirstOrDefault(i => DeployPlaces.Same(i.Target.Site, site) && DeployPlaces.Same(i.Target.Path, path));
+        return _card.Runs?.Installed.FirstOrDefault(i => IisPlaces.Same(i.Target.Site, site) && IisPlaces.Same(i.Target.Path, path));
     }
 
     private static (string Site, string Path) PlaceOf(DeployIisRow row) => row.IsApplication ? (row.Site, row.Name) : (row.Name, "/");
 
     private static string NameOf(DeployIisRow row) => row.IsApplication ? row.Site + row.Name : row.Name;
 
-    private string AddressOf(DeployIisRow row) => SiteOf(row) is { } site ? DeployPlaces.AddressOf(site.Bindings, row.IsApplication ? row.Name : string.Empty) : string.Empty;
+    private string AddressOf(DeployIisRow row) => SiteOf(row) is { } site ? IisPlaces.AddressOf(site.Bindings, row.IsApplication ? row.Name : string.Empty) : string.Empty;
 
     // ---------------------------------------------------------------- the lines
 

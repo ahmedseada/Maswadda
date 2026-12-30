@@ -705,7 +705,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
 
             // A place the card knows needs no window, unless a password belongs to it or something else is there on this computer.
             DeployPlace? place = row.Installed is null && row.Project.Target is { } target && Question(row, row.Project, picture) is var question && question.Accept(string.Empty)
-                && question.Result is { Replaces: null } known && known.Target.Path == target.Path && DeployPlaces.Same(known.Target.Site, target.Site) ? known : await AskPlaceAsync(row, false);
+                && question.Result is { Replaces: null } known && known.Target.Path == target.Path && IisPlaces.Same(known.Target.Site, target.Site) ? known : await AskPlaceAsync(row, false);
             if (place is null)
             {
                 return;
@@ -809,7 +809,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             {
                 steps.Report("Setting up the application pool…");
                 IisPicture picture = await iis.ReadAsync(ct).ConfigureAwait(false);
-                if (picture.Pools.Any(p => DeployPlaces.Same(p.Name, place.Target.Pool)))
+                if (picture.Pools.Any(p => IisPlaces.Same(p.Name, place.Target.Pool)))
                 {
                     throw new DeployException($"Somebody else made an application pool “{place.Target.Pool}” meanwhile. Choose the place again.");
                 }
@@ -818,12 +818,12 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             }
 
             // A website that is there keeps its addresses, so a new port or host name of the project's own one is set first.
-            if (runs.InstalledOf(project.Id)?.Target is { Path: "/" } old && place.Target.Path == "/" && DeployPlaces.Same(old.Site, place.Target.Site) && (old.Port, old.HostName) != (place.Target.Port, place.Target.HostName)
-                && (await iis.ReadAsync(ct).ConfigureAwait(false)).Sites.FirstOrDefault(s => DeployPlaces.Same(s.Name, old.Site)) is { } own)
+            if (runs.InstalledOf(project.Id)?.Target is { Path: "/" } old && place.Target.Path == "/" && IisPlaces.Same(old.Site, place.Target.Site) && (old.Port, old.HostName) != (place.Target.Port, place.Target.HostName)
+                && (await iis.ReadAsync(ct).ConfigureAwait(false)).Sites.FirstOrDefault(s => IisPlaces.Same(s.Name, old.Site)) is { } own)
             {
                 steps.Report("Changing the address…");
                 await iis.SetSiteBindingsAsync(own.Name,
-                    [.. own.Bindings.Where(b => b.Protocol != "http" || b.Port != old.Port || !DeployPlaces.Same(b.HostName, old.HostName)), new IisBinding("http", "*", place.Target.Port, place.Target.HostName)], ct).ConfigureAwait(false);
+                    [.. own.Bindings.Where(b => b.Protocol != "http" || b.Port != old.Port || !IisPlaces.Same(b.HostName, old.HostName)), new IisBinding("http", "*", place.Target.Port, place.Target.HostName)], ct).ConfigureAwait(false);
             }
 
             runs.Keep(project.Id, await iis.DeployAsync(new DeployRequest(project.Id, project.Name, project.Kind, version, from, place.Target), steps, ct).ConfigureAwait(false));
@@ -848,8 +848,8 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         Notice = null;
         bool stops = row.IsUp;
         IisPicture picture = await Task.Run(() => iis.ReadAsync());
-        IisSite? site = picture.Sites.FirstOrDefault(s => DeployPlaces.Same(s.Name, installed.Target.Site));
-        IisPool? pool = picture.Pools.FirstOrDefault(p => DeployPlaces.Same(p.Name, installed.Target.Pool));
+        IisSite? site = picture.Sites.FirstOrDefault(s => IisPlaces.Same(s.Name, installed.Target.Site));
+        IisPool? pool = picture.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, installed.Target.Pool));
         bool hasOwnSite = installed.Target.Path == "/" && site is { Ours: true } && site.Applications.All(a => a.Path == "/") == true;
         if (stops)
         {
@@ -898,7 +898,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
 
         Notice = null;
         IisPicture picture = await Task.Run(() => iis.ReadAsync());
-        if (await MayTouchPoolAsync(installed.Target.Pool, picture.Pools.FirstOrDefault(p => DeployPlaces.Same(p.Name, installed.Target.Pool)), "Restart"))
+        if (await MayTouchPoolAsync(installed.Target.Pool, picture.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, installed.Target.Pool)), "Restart"))
         {
             await ActAsync(() => iis.RecyclePoolAsync(installed.Target.Pool));
         }

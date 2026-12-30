@@ -34,7 +34,7 @@ internal sealed class PretendIis : IIisManager
 
     public List<DeployLogLine> Log { get; } = [];
 
-    public List<IisSite> Sites { get; } = [new(DeployPlaces.DefaultSite, IisRunState.Started, [new("http", "*", 80, "")], [new("/", "DefaultAppPool", @"C:\inetpub\wwwroot", false)], false)];
+    public List<IisSite> Sites { get; } = [new(IisPlaces.DefaultSite, IisRunState.Started, [new("http", "*", 80, "")], [new("/", "DefaultAppPool", @"C:\inetpub\wwwroot", false)], false)];
 
     public List<IisPool> Pools { get; } = [new("DefaultAppPool", IisRunState.Started, IisIdentity.ApplicationPool, "", ["Default Web Site/"], false)];
 
@@ -149,7 +149,7 @@ internal sealed class PretendIis : IIisManager
         _installed[request.ProjectId] = new(request.ProjectId, request.Name, request.Kind, request.Target, request.Version.Id,
             [.. (isMove ? [] : before?.Versions ?? []).Where(v => v.Id != request.Version.Id).Append(request.Version).OrderByDescending(v => v.PublishedAt).Take(3)]);
         IisSite site = Sites.First(s => s.Name == request.Target.Site);
-        return _states[request.ProjectId] = new(DeployState.Running, null, request.Version.Id, new Uri(DeployPlaces.AddressOf(site.Bindings, request.Target.Path)));
+        return _states[request.ProjectId] = new(DeployState.Running, null, request.Version.Id, new Uri(IisPlaces.AddressOf(site.Bindings, request.Target.Path)));
     }
 
     public Task<DeployStatus> SwitchAsync(Guid projectId, string versionId, CancellationToken ct = default)

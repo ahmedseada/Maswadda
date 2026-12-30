@@ -140,27 +140,27 @@ public sealed class DeployPlaceViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(picture);
         (Project, _picture, _now, _isThere, _others) = (project, picture, now, isThere, others ?? []);
-        OtherSites = [.. picture.Sites.Where(s => !DeployPlaces.Same(s.Name, DeployPlaces.DefaultSite)).Select(s => s.Name)];
-        HasDefaultSite = picture.Sites.Any(s => DeployPlaces.Same(s.Name, DeployPlaces.DefaultSite));
-        string own = DeployPlaces.NameFrom(project);
-        Pools = [now?.Pool ?? own, .. picture.Pools.Select(p => p.Name).Where(n => !DeployPlaces.Same(n, now?.Pool ?? own))];
+        OtherSites = [.. picture.Sites.Where(s => !IisPlaces.Same(s.Name, IisPlaces.DefaultSite)).Select(s => s.Name)];
+        HasDefaultSite = picture.Sites.Any(s => IisPlaces.Same(s.Name, IisPlaces.DefaultSite));
+        string own = IisPlaces.NameFrom(project);
+        Pools = [now?.Pool ?? own, .. picture.Pools.Select(p => p.Name).Where(n => !IisPlaces.Same(n, now?.Pool ?? own))];
         _pool = Pools[0];
         _siteName = own;
-        _port = $"{DeployPlaces.FreePort(picture)}";
+        _port = $"{IisPlaces.FreePort(picture)}";
         _hostName = string.Empty;
-        _path = DeployPlaces.PathFrom(project);
+        _path = IisPlaces.PathFrom(project);
         _otherSite = OtherSites.FirstOrDefault();
         if (now is not null)
         {
-            if (now.Path == "/" && (!isThere || _picture.Sites.FirstOrDefault(s => DeployPlaces.Same(s.Name, now.Site)) is null or { Ours: true }))
+            if (now.Path == "/" && (!isThere || _picture.Sites.FirstOrDefault(s => IisPlaces.Same(s.Name, now.Site)) is null or { Ours: true }))
             {
                 (_siteName, _port, _hostName) = (now.Site, now.Port > 0 ? $"{now.Port}" : _port, now.HostName);
             }
-            else if (DeployPlaces.Same(now.Site, DeployPlaces.DefaultSite))
+            else if (IisPlaces.Same(now.Site, IisPlaces.DefaultSite))
             {
                 (_kind, _path) = (DeployPlaceKind.DefaultSite, now.Path);
             }
-            else if (OtherSites.FirstOrDefault(s => DeployPlaces.Same(s, now.Site)) is { } site)
+            else if (OtherSites.FirstOrDefault(s => IisPlaces.Same(s, now.Site)) is { } site)
             {
                 (_kind, _path, _otherSite) = (DeployPlaceKind.OtherSite, now.Path, site);
             }
@@ -265,8 +265,8 @@ public sealed class DeployPlaceViewModel : ObservableObject
 
     /// <summary>What a browser on this computer opens then.</summary>
     public string Address => IsOwnSite
-        ? DeployPlaces.PortFrom(Port) is { } port && DeployPlaces.IsHostName(HostName) ? DeployPlaces.AddressOf([new IisBinding("http", "*", port, HostName.Trim())], string.Empty) : string.Empty
-        : SiteNow is { } site ? DeployPlaces.AddressOf(site.Bindings, DeployPlaces.CleanPath(Path)) : string.Empty;
+        ? IisPlaces.PortFrom(Port) is { } port && IisPlaces.IsHostName(HostName) ? IisPlaces.AddressOf([new IisBinding("http", "*", port, HostName.Trim())], string.Empty) : string.Empty
+        : SiteNow is { } site ? IisPlaces.AddressOf(site.Bindings, IisPlaces.CleanPath(Path)) : string.Empty;
 
     public string? Problem
     {
@@ -277,24 +277,24 @@ public sealed class DeployPlaceViewModel : ObservableObject
     public DeployPlace? Result { get; private set; }
 
     /// <summary>What no Deploy card made and stands at the chosen place now.</summary>
-    public string? Replaces => !IsOwnSite && !IsWhereItIs && SiteNow is { } site && site.Applications.FirstOrDefault(a => DeployPlaces.Same(a.Path, DeployPlaces.CleanPath(Path))) is { Ours: false } other
+    public string? Replaces => !IsOwnSite && !IsWhereItIs && SiteNow is { } site && site.Applications.FirstOrDefault(a => IisPlaces.Same(a.Path, IisPlaces.CleanPath(Path))) is { Ours: false } other
         ? site.Name + (other.Path == "/" ? string.Empty : other.Path) : null;
 
     public string ReplacesText => Replaces is { } other ? $"“{other}” is there now, and no Deploy card made it. It would stop answering. Removing {Project} from IIS puts it back." : string.Empty;
 
-    private bool IsWhereItIs => _isThere && DeployPlaces.Same(_now?.Site, SiteText) && DeployPlaces.Same(_now?.Path, DeployPlaces.CleanPath(Path));
+    private bool IsWhereItIs => _isThere && IisPlaces.Same(_now?.Site, SiteText) && IisPlaces.Same(_now?.Path, IisPlaces.CleanPath(Path));
 
-    private string SiteText => IsOwnSite ? SiteName.Trim() : IsDefaultSite ? DeployPlaces.DefaultSite : OtherSite ?? string.Empty;
+    private string SiteText => IsOwnSite ? SiteName.Trim() : IsDefaultSite ? IisPlaces.DefaultSite : OtherSite ?? string.Empty;
 
-    private IisSite? SiteNow => _picture.Sites.FirstOrDefault(s => DeployPlaces.Same(s.Name, SiteText));
+    private IisSite? SiteNow => _picture.Sites.FirstOrDefault(s => IisPlaces.Same(s.Name, SiteText));
 
-    private IisPool? PoolNow => _picture.Pools.FirstOrDefault(p => DeployPlaces.Same(p.Name, Pool.Trim()));
+    private IisPool? PoolNow => _picture.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, Pool.Trim()));
 
     /// <summary>Takes the choices when they can be used. False says why in <see cref="Problem"/>.</summary>
     public bool Accept(string password)
     {
         ArgumentNullException.ThrowIfNull(password);
-        Problem = FindProblem() ?? DeployPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0) : null);
+        Problem = FindProblem() ?? IisPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0) : null);
         if (Problem is not null)
         {
             return false;
@@ -302,8 +302,8 @@ public sealed class DeployPlaceViewModel : ObservableObject
 
         IisBinding? first = SiteNow?.Bindings.Count > 0 ? SiteNow.Bindings[0] : null;
         DeployTarget target = IsOwnSite
-            ? new DeployTarget(SiteText, "/", DeployPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
-            : new DeployTarget(SiteText, DeployPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
+            ? new DeployTarget(SiteText, "/", IisPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
+            : new DeployTarget(SiteText, IisPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
         Result = new DeployPlace(target, IsNewPool ? Account.With(password) : null, Replaces);
         return true;
     }
@@ -314,11 +314,11 @@ public sealed class DeployPlaceViewModel : ObservableObject
         {
             // Its own website from before can be there already: then it goes on in it.
             string? except = _isThere && _now is { Path: "/" } ? _now.Site : null;
-            return DeployPlaces.ProblemOfName(SiteName, "The website")
-                ?? (DeployPlaces.PortFrom(Port) is not { } port ? "A port is a number from 1 to 65535."
-                : !DeployPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
-                : SiteNow is { } same && !DeployPlaces.Same(same.Name, except) ? $"There is a website “{same.Name}” already. Choose another name, or a path under it."
-                : DeployPlaces.SiteAt(_picture, port, HostName, except) is { } there ? $"“{there.Name}” already answers there. Choose another port or host name."
+            return IisPlaces.ProblemOfName(SiteName, "The website")
+                ?? (IisPlaces.PortFrom(Port) is not { } port ? "A port is a number from 1 to 65535."
+                : !IisPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
+                : SiteNow is { } same && !IisPlaces.Same(same.Name, except) ? $"There is a website “{same.Name}” already. Choose another name, or a path under it."
+                : IisPlaces.SiteAt(_picture, port, HostName, except) is { } there ? $"“{there.Name}” already answers there. Choose another port or host name."
                 : null);
         }
 
@@ -327,9 +327,9 @@ public sealed class DeployPlaceViewModel : ObservableObject
             return "Choose a website.";
         }
 
-        string path = DeployPlaces.CleanPath(Path);
-        return (path == "/" && Path.Trim().Length > 0 ? null : DeployPlaces.ProblemOfPath(path))
-            ?? (_others.FirstOrDefault(o => DeployPlaces.Same(o.Target.Site, site.Name) && DeployPlaces.Same(o.Target.Path, path)) is { } other ? $"“{other.Name}” is already at this place. Choose another path." : null);
+        string path = IisPlaces.CleanPath(Path);
+        return (path == "/" && Path.Trim().Length > 0 ? null : IisPlaces.ProblemOfPath(path))
+            ?? (_others.FirstOrDefault(o => IisPlaces.Same(o.Target.Site, site.Name) && IisPlaces.Same(o.Target.Path, path)) is { } other ? $"“{other.Name}” is already at this place. Choose another path." : null);
     }
 
     private void Take(bool isChosen, DeployPlaceKind kind)
@@ -378,10 +378,10 @@ public sealed class DeployFormViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(picture);
         (Kind, _picture, _site) = (kind, picture, site);
         _name = site?.Name ?? pool?.Name ?? string.Empty;
-        _port = $"{DeployPlaces.FreePort(picture)}";
+        _port = $"{IisPlaces.FreePort(picture)}";
         Pools = [.. picture.Pools.Select(p => p.Name)];
         _pool = string.Empty;
-        _bindings = DeployPlaces.BindingsText(site?.Bindings ?? []);
+        _bindings = IisPlaces.BindingsText(site?.Bindings ?? []);
         Account = new DeployAccountViewModel(pool?.Identity ?? IisIdentity.ApplicationPool, pool?.UserName ?? string.Empty);
         Account.PropertyChanged += (_, _) => Problem = null;
     }
@@ -471,30 +471,30 @@ public sealed class DeployFormViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(password);
         IReadOnlyList<IisBinding> bindings = [];
         string name = Name.Trim();
-        string pool = Pool.Trim().Length == 0 ? DeployPlaces.NameFrom(name) : Pool.Trim();
+        string pool = Pool.Trim().Length == 0 ? IisPlaces.NameFrom(name) : Pool.Trim();
         string? problem = null;
         switch (Kind)
         {
             case DeployFormKind.Site:
-                int port = DeployPlaces.PortFrom(Port) ?? 0;
+                int port = IisPlaces.PortFrom(Port) ?? 0;
                 bindings = [new IisBinding("http", "*", port, HostName.Trim())];
-                problem = DeployPlaces.ProblemOfName(name, "The website")
-                    ?? (_picture.Sites.Any(s => DeployPlaces.Same(s.Name, name)) ? $"There is a website “{name}” already."
+                problem = IisPlaces.ProblemOfName(name, "The website")
+                    ?? (_picture.Sites.Any(s => IisPlaces.Same(s.Name, name)) ? $"There is a website “{name}” already."
                     : port == 0 ? "A port is a number from 1 to 65535."
-                    : !DeployPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
-                    : DeployPlaces.SiteAt(_picture, port, HostName) is { } other ? $"“{other.Name}” already answers there. Choose another port or host name."
-                    : DeployPlaces.ProblemOfName(pool, "The application pool"));
+                    : !IisPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
+                    : IisPlaces.SiteAt(_picture, port, HostName) is { } other ? $"“{other.Name}” already answers there. Choose another port or host name."
+                    : IisPlaces.ProblemOfName(pool, "The application pool"));
                 break;
             case DeployFormKind.Pool:
-                problem = DeployPlaces.ProblemOfName(name, "The application pool")
-                    ?? (_picture.Pools.Any(p => DeployPlaces.Same(p.Name, name)) ? $"There is an application pool “{name}” already." : Account.Problem(password.Length > 0));
+                problem = IisPlaces.ProblemOfName(name, "The application pool")
+                    ?? (_picture.Pools.Any(p => IisPlaces.Same(p.Name, name)) ? $"There is an application pool “{name}” already." : Account.Problem(password.Length > 0));
                 break;
             case DeployFormKind.Account:
                 problem = Account.Problem(password.Length > 0);
                 break;
             default:
-                bindings = DeployPlaces.BindingsFrom(Bindings, _site?.Bindings ?? [], out problem) ?? [];
-                problem ??= bindings.Where(b => b.Protocol == "http").Select(b => (Binding: b, Other: DeployPlaces.SiteAt(_picture, b.Port, b.HostName, name))).FirstOrDefault(b => b.Other is not null) is { Other: { } taken } at
+                bindings = IisPlaces.BindingsFrom(Bindings, _site?.Bindings ?? [], out problem) ?? [];
+                problem ??= bindings.Where(b => b.Protocol == "http").Select(b => (Binding: b, Other: IisPlaces.SiteAt(_picture, b.Port, b.HostName, name))).FirstOrDefault(b => b.Other is not null) is { Other: { } taken } at
                     ? $"“{taken.Name}” already answers at {(at.Binding.HostName.Length > 0 ? at.Binding.HostName : "port")} {at.Binding.Port}." : null;
                 break;
         }

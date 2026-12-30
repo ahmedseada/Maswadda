@@ -68,9 +68,9 @@ public sealed class DeployCoreTests
     [InlineData("  ", "Project", "/app")]
     public void NamesAndPaths_AreMadeFromTheProject(string project, string name, string path)
     {
-        Assert.Equal((name, path), (DeployPlaces.NameFrom(project), DeployPlaces.PathFrom(project)));
-        Assert.Null(DeployPlaces.ProblemOfName(name, "It"));
-        Assert.Null(DeployPlaces.ProblemOfPath(path));
+        Assert.Equal((name, path), (IisPlaces.NameFrom(project), IisPlaces.PathFrom(project)));
+        Assert.Null(IisPlaces.ProblemOfName(name, "It"));
+        Assert.Null(IisPlaces.ProblemOfPath(path));
     }
 
     [Theory]
@@ -82,19 +82,19 @@ public sealed class DeployCoreTests
     [InlineData("/x?y", "/x?y", false)]
     public void ATypedPath_IsCleanedAndChecked(string typed, string path, bool isRight)
     {
-        Assert.Equal(path, DeployPlaces.CleanPath(typed));
-        Assert.Equal(isRight, DeployPlaces.ProblemOfPath(path) is null);
+        Assert.Equal(path, IisPlaces.CleanPath(typed));
+        Assert.Equal(isRight, IisPlaces.ProblemOfPath(path) is null);
     }
 
     [Fact]
     public void Bindings_KeepWhatHasACertificate()
     {
         IReadOnlyList<IisBinding> before = Picture.Sites[1].Bindings;
-        Assert.Equal("portal.example.com:8080", DeployPlaces.BindingsText(before));
-        IReadOnlyList<IisBinding> now = DeployPlaces.BindingsFrom("81\r\nshop.example.com:82", before, out string? problem)!;
+        Assert.Equal("portal.example.com:8080", IisPlaces.BindingsText(before));
+        IReadOnlyList<IisBinding> now = IisPlaces.BindingsFrom("81\r\nshop.example.com:82", before, out string? problem)!;
         Assert.Null(problem);
         Assert.Equal(["http::81", "http:shop.example.com:82", "https:portal.example.com:443"], now.Select(b => $"{b.Protocol}:{b.HostName}:{b.Port}"));
-        Assert.Null(DeployPlaces.BindingsFrom("shop.example.com", before, out problem));
+        Assert.Null(IisPlaces.BindingsFrom("shop.example.com", before, out problem));
         Assert.Contains("no address", problem, StringComparison.Ordinal);
     }
 

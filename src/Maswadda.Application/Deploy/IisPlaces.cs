@@ -4,7 +4,7 @@ using System.Text;
 namespace Maswadda.Application.Deploy;
 
 /// <summary>Plain rules for names, paths and addresses in IIS, for the windows of the Deploy card. The helper checks again for itself.</summary>
-public static class DeployPlaces
+public static class IisPlaces
 {
     public const string DefaultSite = "Default Web Site";
 
