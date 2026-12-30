@@ -49,7 +49,7 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
         IEnumerable<string> names = shown.SelectMany(p => p.Found.Needed.Select(n => n.Name)).Concat(shown.SelectMany(p => p.InIis ?? []).Where(v => v.IsSet && (project is not null || !v.IsOfProject)).Select(v => v.Name))
             .Concat(variables.Suggested.Where(s => (project is not null || s.Origin != VariableOrigin.Project) && shown.Any(p => p.Project.Id == s.Project)).Select(s => s.Name)).Concat(set).Concat(added ?? [])
             .Distinct(StringComparer.OrdinalIgnoreCase);
-        List<SheetRow> rows = [.. names.Select(n => project is { } one ? OfProject(shown.First(p => p.Project.Id == one), n, isAlone: true) : OfCard(shown, n))];
+        List<SheetRow> rows = [.. names.Where(n => project is not null || !IsOnlyOfProjects(shown, n) || added?.Contains(n, StringComparer.OrdinalIgnoreCase) == true).Select(n => project is { } one ? OfProject(shown.First(p => p.Project.Id == one), n, isAlone: true) : OfCard(shown, n))];
         if (project is null)
         {
             // A project's own values stand in the card's window, too.
@@ -73,6 +73,11 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
             .. Rows(p.Project.Id).Where(r => r.IsMissing && !(VariableRules.Same(r.Name, VariableRules.Environment) && r.Value == "Production")).Select(r => r.Name)
                 .Except(variables.Asked.GetValueOrDefault(p.Project.Id) ?? [], StringComparer.OrdinalIgnoreCase)
         ])).Where(p => p.Names.Count > 0).ToDictionary(p => p.Id, p => p.Names);
+
+    /// <summary>Every project that has to do with it has its own value, and the card has none: a second row, for all, would only look like something is missing.</summary>
+    private bool IsOnlyOfProjects(IReadOnlyList<SheetProject> shown, string name) =>
+        variables.OfCard(list, name) is not { State: VariableState.Set } && shown.Any(p => variables.OfProject(p.Project.Id, name) is { State: VariableState.Set })
+        && shown.All(p => variables.OfProject(p.Project.Id, name) is { State: VariableState.Set } || (p.Needs(name) is null && p.Iis(name) is null && !IsSuggestedFor(p, name)));
 
     private IEnumerable<string> OwnNames(SheetProject project) =>
         (variables.Projects.GetValueOrDefault(project.Project.Id) ?? []).Where(v => v.State == VariableState.Set).Select(v => v.Name)

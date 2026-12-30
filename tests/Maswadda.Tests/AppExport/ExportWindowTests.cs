@@ -232,6 +232,29 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
         }
     });
 
+    /// <summary>What the dialog says about the environment variables of a Deploy card.</summary>
+    [Fact]
+    public void Pictures_OfTheVariables() => Run(async rig =>
+    {
+        await rig.NewAsync(CanvasItemType.Text, "tea", "Shopping");
+        ExportPlan plan = await ActivatorUtilities.CreateInstance<AppExporter>(rig.AppServices).PlanAsync(AppTarget.Pad(rig.Pad.Id));
+        plan = plan with { Variables = new ExportedVariables([], ["SHOP_COLOR", "SHOP_DATABASE", "SMTP_HOST"], ["SHOP_API_KEY"]) };
+        foreach (string theme in (string[])["Light", "Dark"])
+        {
+            rig.Theme = theme;
+            var dialog = new ExportAsAppViewModel("Company server", false, new ExportServices(_ => Task.FromResult(plan), (_, _, _, _) => Task.FromResult(string.Empty), @"D:\Apps", () => null, _ => { }, ex => Assert.Fail(ex.ToString())));
+            var window = new ExportAsAppWindow(dialog);
+            await window.OpenAsync();
+            await AppWindowRig.UntilAsync(() => dialog.IsReady, "the plan");
+            Assert.True(dialog.HasSecretVariables);
+            Assert.False(dialog.WithSecretValues);
+            await Task.Delay(200);
+            await HiddenDesktop.SettleAsync();
+            CardPictures.Save((FrameworkElement)window.Content, $"wired-export-{theme}", 2);
+            window.Close();
+        }
+    });
+
     private static IEnumerable<ExportAsAppWindow> Dialogs() => System.Windows.Application.Current.Windows.OfType<ExportAsAppWindow>();
 
     private static async Task<ExportAsAppWindow> DialogAsync(AppWindowRig rig, AppTarget target)

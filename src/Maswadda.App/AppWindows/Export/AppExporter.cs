@@ -104,7 +104,7 @@ public sealed class AppExporter(
             // The exported card has lost its source folders already, and they say best what an app reads.
             DeployElementCore core = DeployElementCore.Load((await items.GetByIdAsync(card.Id, ct).ConfigureAwait(false))?.TextContent);
             VariableProject[] projects = [.. core.Data.Projects.Select(p => new VariableProject(p.Id, p.Name, p.Kind, p.Source, PublishedOf(p), p.Environment, IsDeployed: false))];
-            Func<bool, DeployVariables> of = await deployVariables!.ForExportAsync(card.Id, string.Empty, projects, ct).ConfigureAwait(false);
+            Func<bool, DeployVariables> of = await deployVariables!.ForExportAsync(card.Id, id => DeployVariables.KeyOf(core.Find(id)!.List), projects, ct).ConfigureAwait(false);
             all.Add((card.Id, of));
             foreach (SuggestedVariable variable in of(false).Suggested)
             {

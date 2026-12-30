@@ -70,7 +70,8 @@ what else is in that pool first.
 
 ## Environment variables
 
-Right-click the card, then **Environment Variables…**. For one project, right-click that project. The window looks for the environment
+Right-click the card, then **Card Options**, **Environment Variables…**. For one project, right-click that project, or open its setup and
+choose **Variables…**. The window looks for the environment
 variables that the projects read and lists them. Each has a name, a box with its value and **Set**. What needs a value stands on top.
 
 - It looks in the programs and libraries of the published files, in the source when it is on this PC, and for names such as `%NAME%` in
@@ -78,8 +79,9 @@ variables that the projects read and lists them. Each has a name, a box with its
   while it runs can't be found: add it below the list. You can paste `NAME=value` lines or a whole `.env` file.
 - A value that is not set yet comes from this PC: your user variable, then the system variable, then `launchSettings.json`. It is only a
   suggestion until you choose **Set**.
-- **Deploy** opens the window by itself when a version needs a variable that has no value yet. **Deploy Without** goes on, and the same
-  names are not asked for again.
+- **Deploy** opens the window by itself when a project needs a variable that has no value yet: once for all chosen projects, and before the
+  first one is published. **Deploy Without** goes on, and the same names are not asked for again. **Cancel** stops the deploy: nothing is
+  built, and nothing changes in IIS.
 
 | Set for | Where it goes | When an app has it |
 |---|---|---|
@@ -87,7 +89,9 @@ variables that the projects read and lists them. Each has a name, a box with its
 | This computer | Windows' system variables. Every program sees them, and every user can read them | After IIS restarts |
 | My user | The variables of your Windows user | Only when its pool runs as your account |
 
-A value set for the card is for all its projects, also those you deploy later. Right-click a variable to give one project its own value or
+A value set for the card is for all projects of the list that the card shows, also those you deploy later. Each list has its own values, so
+Test and Live can use different databases. **Duplicate…** starts the new list with the values of the old one, and a duplicated project keeps
+its own values. Clearing the card takes its values away too, and Ctrl+Z brings them back. Right-click a variable to give one project its own value or
 leave it out. A project's own value counts first, then the card's, then what the project's `web.config` brings. New versions, going back
 and moving keep what is set.
 

@@ -3,19 +3,20 @@ namespace Maswadda.Application.Deploy;
 /// <summary>What of a card's variables goes into an export: its values and this computer's as suggestions, and only for names that its projects read.</summary>
 public static class VariableExport
 {
-    /// <param name="list">The key of the card's list.</param>
+    /// <param name="listOf">The key of the list that a project is in.</param>
     /// <param name="reveal">Opens a stored secret.</param>
     /// <param name="withSecrets">The user ticked that secret values go along in clear.</param>
-    public static DeployVariables Of(DeployVariables variables, string list, IReadOnlyList<SheetProject> projects, IWindowsVariables windows, Func<StoredVariable, string?> reveal, bool withSecrets)
+    public static DeployVariables Of(DeployVariables variables, Func<Guid, string> listOf, IReadOnlyList<SheetProject> projects, IWindowsVariables windows, Func<StoredVariable, string?> reveal, bool withSecrets)
     {
         ArgumentNullException.ThrowIfNull(variables);
+        ArgumentNullException.ThrowIfNull(listOf);
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentNullException.ThrowIfNull(windows);
         ArgumentNullException.ThrowIfNull(reveal);
         List<SuggestedVariable> all = [];
         foreach (SheetProject project in projects)
         {
-            IReadOnlyList<ProjectVariable> set = [.. variables.For(project.Project.Id, list).Where(v => v.Variable.State == VariableState.Set)];
+            IReadOnlyList<ProjectVariable> set = [.. variables.For(project.Project.Id, listOf(project.Project.Id)).Where(v => v.Variable.State == VariableState.Set)];
             SuggestedVariable[] carried = [.. variables.Suggested.Where(s => s.Project == project.Project.Id)];
             foreach (string name in project.Found.Needed.Select(n => n.Name).Concat(set.Select(s => s.Variable.Name)).Concat(carried.Select(s => s.Name)).Distinct(StringComparer.OrdinalIgnoreCase))
             {

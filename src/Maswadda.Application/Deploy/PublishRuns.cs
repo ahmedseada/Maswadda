@@ -174,11 +174,13 @@ public sealed class PublishRuns(IDeployPublisher publisher, IDeployFiles files, 
             PublishChoices choices = await publisher.LookAsync(item.Source, ct).ConfigureAwait(false);
             string environment = run.Environment = item.Environment ?? choices.Environments.FirstOrDefault() ?? string.Empty;
             Guid project = await cards!.ProjectIdAsync(boardId, card, item.Source, ct).ConfigureAwait(false);
+            var added = new DeployProject { Id = project, Name = item.Name, Kind = choices.Kind, Source = item.Source, Environment = environment };
+            IReadOnlyList<VariableChange> variables = await cards.BuildVariablesAsync(card, added, ct).ConfigureAwait(false);
             DeployVersion version = await files.AddAsync(card, project, environment,
-                (folder, stop) => publisher.PublishAsync(new PublishRequest(item.Source, environment, folder), run, stop), ct).ConfigureAwait(false);
+                (folder, stop) => publisher.PublishAsync(new PublishRequest(item.Source, environment, folder, variables), run, stop), ct).ConfigureAwait(false);
             try
             {
-                await cards.AddVersionAsync(boardId, card, new DeployProject { Id = project, Name = item.Name, Kind = choices.Kind, Source = item.Source, Environment = environment }, version, ct).ConfigureAwait(false);
+                await cards.AddVersionAsync(boardId, card, added, version, ct).ConfigureAwait(false);
             }
             catch
             {

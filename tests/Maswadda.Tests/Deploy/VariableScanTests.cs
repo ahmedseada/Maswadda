@@ -94,6 +94,16 @@ public sealed class VariableScanTests : IDisposable
         Assert.Empty(AppVariableScan.InProgram(Write("b.dll", string.Empty)));
     }
 
+    /// <summary>Real ones of every kind: most programs ask for no variable at all, some are not of .NET.</summary>
+    [Fact]
+    public void NoRealProgram_BreaksTheLook()
+    {
+        string[] programs = [.. new[] { AppContext.BaseDirectory, Path.GetDirectoryName(typeof(object).Assembly.Location)! }.SelectMany(f => Directory.EnumerateFiles(f, "*.dll"))];
+        Assert.True(programs.Length > 100);
+        Assert.Contains(programs.Select(p => AppVariableScan.InProgram(p)), n => n.Count > 0);
+        Assert.Empty(AppVariableScan.InProgram(typeof(Xunit.Abstractions.ITestOutputHelper).Assembly.Location));
+    }
+
     [Fact]
     public void PastedLines_AreRead()
     {

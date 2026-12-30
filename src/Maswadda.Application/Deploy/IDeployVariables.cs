@@ -4,7 +4,7 @@ namespace Maswadda.Application.Deploy;
 /// <param name="Source">Its folder or file; empty when it is not on this computer.</param>
 /// <param name="Folder">The published files of the version that is deployed or would be; null when there are none.</param>
 /// <param name="Environment">What that version was published for.</param>
-/// <param name="IsDeployed">It is at its place in the IIS of this computer.</param>
+/// <param name="IsDeployed">It is at its place in the IIS of this computer; before IIS was asked: it probably is.</param>
 /// <param name="Pool">The pool it runs in; null when IIS is not known.</param>
 public sealed record VariableProject(Guid Id, string Name, DeployKind Kind, string Source, string? Folder, string Environment, bool IsDeployed, IisPool? Pool = null);
 
@@ -13,9 +13,10 @@ public interface IVariableCard
 {
     Guid Id { get; }
 
-    /// <summary>The key of the card's list of values, for a card that has several later; "" for a card with one.</summary>
+    /// <summary>The key of one list of the card, see <see cref="DeployVariables.KeyOf"/>. It stays the same when the card shows another list.</summary>
     string List { get; }
 
+    /// <summary>The projects of that list. It can be asked on any thread.</summary>
     IReadOnlyList<VariableProject> Projects { get; }
 
     bool IsConnected { get; }
@@ -37,15 +38,25 @@ public interface IDeployVariables
     Task OpenAsync(IVariableCard card, Guid? project = null);
 
     /// <summary>
-    /// Before a deploy and before IIS is changed. It shows the window only when a version needs a variable that has no value yet and
+    /// Before a deploy, before its publish too, and before IIS is changed: once for all projects. It shows the window only when a version needs a variable that has no value yet and
     /// was not asked for.
     /// </summary>
-    /// <returns>What goes into <see cref="DeployRequest.Variables"/> of each project; null when the user cancels the deploy.</returns>
+    /// <returns>What each project would get now; null when the user cancels the deploy.</returns>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<VariableChange>>?> BeforeDeployAsync(IVariableCard card, IReadOnlyCollection<Guid> projects, CancellationToken ct = default);
+
+    /// <summary>What goes into <see cref="DeployRequest.Variables"/>, right before the deploy. It never asks.</summary>
+    Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default);
 
     /// <summary>What goes into <see cref="PublishRequest.Variables"/>.</summary>
     Task<IReadOnlyList<VariableChange>> ForBuildAsync(IVariableCard card, Guid project, CancellationToken ct = default);
 
     /// <summary>After a card was copied, with the old project of each new one. The app does it by itself; asked again it does nothing.</summary>
     Task CopyAsync(Guid from, Guid to, IReadOnlyDictionary<Guid, Guid> oldProjectOf, CancellationToken ct = default);
+
+    /// <summary>After projects were duplicated on a card, with the old one of each new one.</summary>
+    /// <param name="fromList">With <paramref name="toList"/>: a whole list was duplicated, so its card values go along.</param>
+    Task CopyProjectsAsync(Guid card, IReadOnlyDictionary<Guid, Guid> oldProjectOf, string? fromList = null, string? toList = null, CancellationToken ct = default);
+
+    /// <summary>Before a project of the card gets another id: its values are there under both.</summary>
+    Task KeepForAsync(Guid card, Guid project, Guid now, CancellationToken ct = default);
 }

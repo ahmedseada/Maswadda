@@ -37,7 +37,7 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
             all.Add(new SheetProject(project, found, await InIisAsync(card, project, ct).ConfigureAwait(false)));
         }
 
-        return (variables, all);
+        return (variables.OnlyFor([.. projects.Select(p => p.Id)]), all);
     }
 
     public Task<DeployVariables> ChooseAsync(Guid card, VariableTarget target, CancellationToken ct = default) => store.ChangeAsync(card, v => v with { SetFor = target }, ct);
@@ -64,30 +64,13 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
     public async Task<IReadOnlyList<WishResult>> SetAsync(IVariableCard card, IReadOnlyList<VariableWish> wishes, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        IReadOnlyList<VariableProject> projects = card.Projects;
         DeployVariables before = await store.ReadAsync(card.Id, ct).ConfigureAwait(false);
         DeployVariables now = await KeepAsync(card, wishes, ct).ConfigureAwait(false);
-        Dictionary<Guid, IReadOnlyList<VariableChange>> todo = [];
-        foreach (VariableProject project in projects.Where(p => p is { Kind: DeployKind.AspNetCore, IsDeployed: true }))
-        {
-            VariableChange[] changes =
-            [
-                .. ChangesOf(now, card.List, project.Id).Where(c => wishes.Any(w => VariableRules.Same(w.Name, c.Name) && (w.Project == project.Id || (w.Project is null && !c.IsOfProject))))
-            ];
-            if (changes.Length > 0)
-            {
-                todo[project.Id] = changes;
-            }
-        }
-
-        if (todo.Count == 0)
-        {
-            return [];
-        }
-
-        if (!card.IsConnected)
+        Dictionary<Guid, IReadOnlyList<VariableChange>> todo = Todo();
+        if (todo.Count > 0 && !card.IsConnected)
         {
             await card.ConnectAsync(ct).ConfigureAwait(false);
+            todo = Todo(); // only now it is known what really is in IIS
         }
 
         List<WishResult> results = [];
@@ -114,6 +97,11 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
         }
 
         return results;
+
+        Dictionary<Guid, IReadOnlyList<VariableChange>> Todo() => card.Projects.Where(p => p is { Kind: DeployKind.AspNetCore, IsDeployed: true }).Select(p => (p.Id, Changes: (IReadOnlyList<VariableChange>)
+        [
+            .. ChangesOf(now, card.List, p.Id).Where(c => wishes.Any(w => VariableRules.Same(w.Name, c.Name) && (w.Project == p.Id || (w.Project is null && !c.IsOfProject))))
+        ])).Where(p => p.Changes.Count > 0).ToDictionary(p => p.Id, p => p.Changes);
     }
 
     /// <summary>Only on the card: before a deploy, which brings them to IIS.</summary>
@@ -149,6 +137,13 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
         ];
     }
 
+    /// <summary>What a deploy of the project brings to IIS.</summary>
+    public async Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        return card.Projects.FirstOrDefault(p => p.Id == project) is { Kind: DeployKind.AspNetCore } ? ChangesOf(await store.ReadAsync(card.Id, ct).ConfigureAwait(false), card.List, project) : [];
+    }
+
     /// <summary>For a build: what is set for this project, and of the card's values only those that it reads, because a build can put them into files that everybody gets.</summary>
     public async Task<IReadOnlyList<VariableChange>> ForBuildAsync(IVariableCard card, Guid project, CancellationToken ct = default)
     {
@@ -178,12 +173,27 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
         }
     }, ct);
 
-    /// <summary>What an export of the card takes along: called with true, secret values go in clear.</summary>
-    public async Task<Func<bool, DeployVariables>> ForExportAsync(Guid card, string list, IReadOnlyList<VariableProject> projects, CancellationToken ct = default)
+    public Task CopyProjectsAsync(Guid card, IReadOnlyDictionary<Guid, Guid> oldProjectOf, string? fromList = null, string? toList = null, CancellationToken ct = default) =>
+        ChangeWhenThereAsync(card, v => (fromList is not null && toList is not null ? v.WithList(fromList, toList) : v).WithCopies(oldProjectOf), ct);
+
+    public Task KeepForAsync(Guid card, Guid project, Guid now, CancellationToken ct = default) => ChangeWhenThereAsync(card, v => v.WithSame(project, now), ct);
+
+    /// <summary>A card without any values gets no file for it.</summary>
+    private Task ChangeWhenThereAsync(Guid card, Func<DeployVariables, DeployVariables> change, CancellationToken ct) => Task.Run(async () =>
     {
-        DeployVariables all = await store.ReadAsync(card, ct).ConfigureAwait(false);
+        if (store.Has(card))
+        {
+            await store.ChangeAsync(card, change, ct).ConfigureAwait(false);
+        }
+    }, ct);
+
+    /// <summary>What an export of the card takes along: called with true, secret values go in clear.</summary>
+    /// <param name="listOf">The key of the list that a project is in.</param>
+    public async Task<Func<bool, DeployVariables>> ForExportAsync(Guid card, Func<Guid, string> listOf, IReadOnlyList<VariableProject> projects, CancellationToken ct = default)
+    {
+        DeployVariables all = (await store.ReadAsync(card, ct).ConfigureAwait(false)).OnlyFor([.. projects.Select(p => p.Id)]);
         SheetProject[] read = await Task.Run(() => projects.Select(p => new SheetProject(p, Scan(p, ct))).ToArray(), ct).ConfigureAwait(false);
-        return withSecrets => VariableExport.Of(all, list, read, windows, Reveal, withSecrets);
+        return withSecrets => VariableExport.Of(all, listOf, read, windows, Reveal, withSecrets);
 
         string? Reveal(StoredVariable stored)
         {

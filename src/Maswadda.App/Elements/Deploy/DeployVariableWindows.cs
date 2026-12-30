@@ -38,9 +38,16 @@ public sealed class DeployVariableWindows(VariableSetter setter, Func<DeployVari
         return await Task.Run(() => apps.ToDictionary(id => id, id => setter.ChangesOf(variables, card.List, id)), ct);
     }
 
+    public Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default) => setter.ForDeployAsync(card, project, ct);
+
     public Task<IReadOnlyList<VariableChange>> ForBuildAsync(IVariableCard card, Guid project, CancellationToken ct = default) => setter.ForBuildAsync(card, project, ct);
 
     public Task CopyAsync(Guid from, Guid to, IReadOnlyDictionary<Guid, Guid> oldProjectOf, CancellationToken ct = default) => setter.CopyAsync(from, to, oldProjectOf, ct);
+
+    public Task CopyProjectsAsync(Guid card, IReadOnlyDictionary<Guid, Guid> oldProjectOf, string? fromList = null, string? toList = null, CancellationToken ct = default) =>
+        setter.CopyProjectsAsync(card, oldProjectOf, fromList, toList, ct);
+
+    public Task KeepForAsync(Guid card, Guid project, Guid now, CancellationToken ct = default) => setter.KeepForAsync(card, project, now, ct);
 
     private static Task ShowAsync(DeployVariablesViewModel question)
     {

@@ -10,7 +10,7 @@ using Maswadda.Domain.ValueObjects;
 namespace Maswadda.App.Elements;
 
 /// <inheritdoc />
-public sealed class DeployCards(DeployRuns runs, ICanvasItemRepository items, ICardGraphRewriter rewriter, IDialogService dialogs, IDateTimeProvider clock) : IDeployCards
+public sealed class DeployCards(DeployRuns runs, ICanvasItemRepository items, ICardGraphRewriter rewriter, IDialogService dialogs, IDateTimeProvider clock, IDeployVariables? variables = null) : IDeployCards
 {
     private const double Gap = 44;
 
@@ -45,6 +45,19 @@ public sealed class DeployCards(DeployRuns runs, ICanvasItemRepository items, IC
 
     public async Task<Guid> ProjectIdAsync(Guid boardId, Guid cardId, string source, CancellationToken ct) =>
         (await runs.ReadAsync(cardId, ct).ConfigureAwait(false))?.FindSource(source ?? string.Empty)?.Id ?? Guid.NewGuid();
+
+    public async Task<IReadOnlyList<VariableChange>> BuildVariablesAsync(Guid cardId, DeployProject project, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (variables is null || await runs.ReadAsync(cardId, ct).ConfigureAwait(false) is not { } core)
+        {
+            return [];
+        }
+
+        DeployProject here = core.Find(project.Id) ?? New(core, project);
+        core.Put(here with { Kind = project.Kind, Source = project.Source, Environment = project.Environment });
+        return await variables.ForBuildAsync(new DeployVariableCard(cardId, here.List, () => core, runs), project.Id, ct).ConfigureAwait(false);
+    }
 
     public async Task AddVersionAsync(Guid boardId, Guid cardId, DeployProject project, DeployVersion version, CancellationToken ct)
     {

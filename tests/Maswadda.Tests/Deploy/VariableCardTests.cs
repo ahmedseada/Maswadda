@@ -300,7 +300,7 @@ public sealed class VariableCardTests : IDisposable
         _b.Windows.OfUser["NOT_READ"] = "private";
         await _b.Setter.SetAsync(_b, [Wish("SHOP_KEY", Secret, isSecret: true)]);
 
-        Func<bool, DeployVariables> of = await _b.Setter.ForExportAsync(_b.Id, string.Empty, _b.Projects);
+        Func<bool, DeployVariables> of = await _b.Setter.ForExportAsync(_b.Id, _ => string.Empty, _b.Projects);
         using VariableBench without = _b.Exported("SERVER01", of(false));
         Assert.DoesNotContain(Secret, without.StoredText, StringComparison.Ordinal);
         Assert.DoesNotContain("private", without.StoredText, StringComparison.Ordinal);
@@ -324,6 +324,18 @@ public sealed class VariableCardTests : IDisposable
         await key.SetCommand.ExecuteAsync();
         Assert.DoesNotContain(Secret, with.StoredText, StringComparison.Ordinal); // set, so no longer in clear
         _ = shop;
+    }
+
+    [Fact]
+    public async Task ANameThatOnlyOneProjectReads_AndHasItsOwnValueFor_StandsThereOnce()
+    {
+        Guid shop = _b.App("Shop", true, "ONE", "BOTH"), admin = _b.App("Admin", true, "BOTH");
+        await _b.Setter.SetAsync(_b, [Wish("ONE", "1", shop), Wish("BOTH", "2", shop)]);
+        DeployVariablesViewModel window = await OpenAsync();
+        Assert.Equal("only Shop", Assert.Single(window.Rows, r => r.Name == "ONE").Note.Split("  ·  ")[1]);
+        Assert.Equal(2, window.Rows.Count(r => r.Name == "BOTH")); // Admin still has none
+        Assert.Contains("read by Admin", window.Rows.First(r => r.Name == "BOTH" && r.NeedsLook).Note, StringComparison.Ordinal);
+        _ = admin;
     }
 
     [Fact]

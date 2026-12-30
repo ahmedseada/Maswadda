@@ -89,15 +89,24 @@ public sealed record DeployVariables
 
     public VariableTarget SetFor { get; init; }
 
+    /// <summary>
+    /// A row that became another project: its new id, and the one its values are under. Both ids then have the same values, so it does not
+    /// matter which one an undo leaves on the card.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, Guid> SameAs { get; init; } = new Dictionary<Guid, Guid>();
+
+    /// <summary>The key of a list's values. The first list of a card, and the only one of an old card, has "".</summary>
+    public static string KeyOf(Guid list) => list == Guid.Empty ? string.Empty : list.ToString("N");
+
     public StoredVariable? OfCard(string list, string name) => Card.GetValueOrDefault(list)?.FirstOrDefault(v => VariableRules.Same(v.Name, name));
 
-    public StoredVariable? OfProject(Guid project, string name) => Projects.GetValueOrDefault(project)?.FirstOrDefault(v => VariableRules.Same(v.Name, name));
+    public StoredVariable? OfProject(Guid project, string name) => Projects.GetValueOrDefault(IdOf(project))?.FirstOrDefault(v => VariableRules.Same(v.Name, name));
 
     /// <summary>Sets one on the card, or with a project on that one.</summary>
     public DeployVariables With(string list, Guid? project, StoredVariable variable)
     {
         ArgumentNullException.ThrowIfNull(variable);
-        return project is { } id
+        return project is { } now && IdOf(now) is var id
             ? this with { Projects = new Dictionary<Guid, IReadOnlyList<StoredVariable>>(Projects) { [id] = Put(Projects.GetValueOrDefault(id)) } }
             : this with { Card = new Dictionary<string, IReadOnlyList<StoredVariable>>(Card) { [list] = Put(Card.GetValueOrDefault(list)) } };
 
@@ -107,7 +116,7 @@ public sealed record DeployVariables
     /// <summary>As if it had never been set there.</summary>
     public DeployVariables Without(string list, Guid? project, string name)
     {
-        return project is { } id
+        return project is { } now && IdOf(now) is var id
             ? this with { Projects = new Dictionary<Guid, IReadOnlyList<StoredVariable>>(Projects) { [id] = Rest(Projects.GetValueOrDefault(id)) } }
             : this with { Card = new Dictionary<string, IReadOnlyList<StoredVariable>>(Card) { [list] = Rest(Card.GetValueOrDefault(list)) } };
 
@@ -122,13 +131,13 @@ public sealed record DeployVariables
 
     public DeployVariables WithAsked(Guid project, IEnumerable<string> names) => this with
     {
-        Asked = new Dictionary<Guid, IReadOnlyList<string>>(Asked) { [project] = [.. (Asked.GetValueOrDefault(project) ?? []).Concat(names).Distinct(StringComparer.OrdinalIgnoreCase)] }
+        Asked = new Dictionary<Guid, IReadOnlyList<string>>(Asked) { [IdOf(project)] = [.. (Asked.GetValueOrDefault(IdOf(project)) ?? []).Concat(names).Distinct(StringComparer.OrdinalIgnoreCase)] }
     };
 
     /// <summary>What counts for a project: its own word first, then the card's.</summary>
     public IReadOnlyList<ProjectVariable> For(Guid project, string list)
     {
-        IReadOnlyList<StoredVariable> own = Projects.GetValueOrDefault(project) ?? [], card = Card.GetValueOrDefault(list) ?? [];
+        IReadOnlyList<StoredVariable> own = Projects.GetValueOrDefault(IdOf(project)) ?? [], card = Card.GetValueOrDefault(list) ?? [];
         List<ProjectVariable> all = [];
         foreach (StoredVariable variable in own)
         {
@@ -141,23 +150,43 @@ public sealed record DeployVariables
         return all;
     }
 
-    /// <summary>Without what belongs to projects that are gone.</summary>
-    public DeployVariables OnlyFor(IReadOnlySet<Guid> projects) => this with
-    {
-        Projects = Projects.Where(p => projects.Contains(p.Key)).ToDictionary(),
-        Asked = Asked.Where(p => projects.Contains(p.Key)).ToDictionary(),
-        Suggested = [.. Suggested.Where(s => projects.Contains(s.Project))]
-    };
+    /// <summary>What these projects have, each under its own id.</summary>
+    public DeployVariables OnlyFor(IReadOnlyCollection<Guid> projects) => For(projects.Distinct().ToDictionary(p => p));
+
+    /// <summary>Without the values of lists that are gone.</summary>
+    public DeployVariables OnlyLists(IReadOnlySet<string> lists) => this with { Card = Card.Where(c => lists.Contains(c.Key)).ToDictionary() };
 
     /// <summary>For a copied card, whose projects are new ones.</summary>
-    public DeployVariables ForCopy(IReadOnlyDictionary<Guid, Guid> oldProjectOf)
+    public DeployVariables ForCopy(IReadOnlyDictionary<Guid, Guid> oldProjectOf) => For(oldProjectOf) with { Asked = new Dictionary<Guid, IReadOnlyList<string>>() };
+
+    /// <summary>New projects of this card get the values of those they were made from. A copy was never deployed, so it is asked for its own.</summary>
+    public DeployVariables WithCopies(IReadOnlyDictionary<Guid, Guid> oldProjectOf)
+    {
+        DeployVariables copies = ForCopy(oldProjectOf);
+        return this with { Projects = Projects.Concat(copies.Projects).ToDictionary(), Suggested = [.. Suggested, .. copies.Suggested] };
+    }
+
+    /// <summary>A new list gets the values that the other one has now.</summary>
+    public DeployVariables WithList(string from, string to) =>
+        Card.GetValueOrDefault(from) is { } values ? this with { Card = new Dictionary<string, IReadOnlyList<StoredVariable>>(Card) { [to] = values } } : this;
+
+    /// <summary>See <see cref="SameAs"/>. A project without values here takes none along.</summary>
+    public DeployVariables WithSame(Guid project, Guid now) =>
+        IdOf(project) is var id && id != now && (Projects.ContainsKey(id) || Asked.ContainsKey(id) || Suggested.Any(s => s.Project == id))
+            ? this with { SameAs = new Dictionary<Guid, Guid>(SameAs) { [now] = id } } : this;
+
+    private Guid IdOf(Guid project) => SameAs.GetValueOrDefault(project, project);
+
+    private DeployVariables For(IReadOnlyDictionary<Guid, Guid> oldProjectOf)
     {
         ArgumentNullException.ThrowIfNull(oldProjectOf);
+        (Guid New, Guid Old)[] all = [.. oldProjectOf.Select(p => (p.Key, IdOf(p.Value)))];
         return this with
         {
-            Projects = oldProjectOf.Where(p => Projects.ContainsKey(p.Value)).ToDictionary(p => p.Key, p => Projects[p.Value]),
-            Asked = new Dictionary<Guid, IReadOnlyList<string>>(),
-            Suggested = [.. oldProjectOf.SelectMany(p => Suggested.Where(s => s.Project == p.Value).Select(s => s with { Project = p.Key }))]
+            Projects = all.Where(p => Projects.ContainsKey(p.Old)).ToDictionary(p => p.New, p => Projects[p.Old]),
+            Asked = all.Where(p => Asked.ContainsKey(p.Old)).ToDictionary(p => p.New, p => Asked[p.Old]),
+            Suggested = [.. all.SelectMany(p => Suggested.Where(s => s.Project == p.Old).Select(s => s with { Project = p.New }))],
+            SameAs = new Dictionary<Guid, Guid>()
         };
     }
 }

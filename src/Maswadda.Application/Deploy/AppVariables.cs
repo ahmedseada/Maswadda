@@ -106,7 +106,12 @@ public static partial class AppVariableScan
                 }
             }
 
-            foreach (MethodDefinitionHandle handle in asks.Count == 0 ? default : reader.MethodDefinitions)
+            if (asks.Count == 0)
+            {
+                return [];
+            }
+
+            foreach (MethodDefinitionHandle handle in reader.MethodDefinitions)
             {
                 ct.ThrowIfCancellationRequested();
                 if (reader.GetMethodDefinition(handle).RelativeVirtualAddress is > 0 and var at && program.GetMethodBody(at).GetILBytes() is { } code)
