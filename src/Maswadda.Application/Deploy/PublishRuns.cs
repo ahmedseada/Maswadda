@@ -44,7 +44,7 @@ public sealed class PublishRun : IProgress<string>
     /// <summary>What it was published with, once that is known.</summary>
     public string Environment { get; internal set; } = string.Empty;
 
-    /// <summary>Why it failed, for the user.</summary>
+    /// <summary>Why it failed, or what did not work beside it, for the user.</summary>
     public string Reason { get; private set; } = string.Empty;
 
     /// <summary>Its end, however it went; it never fails.</summary>
@@ -186,7 +186,7 @@ public sealed class PublishRuns(IDeployPublisher publisher, IDeployFiles files, 
                 throw;
             }
 
-            run.End(PublishState.Done);
+            run.End(PublishState.Done, await CopyAsync(run, card, project, version).ConfigureAwait(false) ?? string.Empty);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -203,6 +203,19 @@ public sealed class PublishRuns(IDeployPublisher publisher, IDeployFiles files, 
         }
 
         Changed?.Invoke(item.AppId);
+    }
+
+    /// <summary>The version is on the card already, so nothing here makes the publish a failed one.</summary>
+    private async Task<string?> CopyAsync(PublishRun run, Guid card, Guid project, DeployVersion version)
+    {
+        try
+        {
+            return await cards!.CopyToFolderAsync(card, project, version, run, run.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
+        {
+            return "The copy to the publish folder was cancelled. The version is on the Deploy card.";
+        }
     }
 
     private async Task RememberAsync(IReadOnlyList<PublishRun> runs, CancellationToken ct)

@@ -11,13 +11,16 @@ using Maswadda.App.ViewModels;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Deploy;
 using Maswadda.Application.Elements;
+using Maswadda.Application.Launcher;
 using Maswadda.Application.Mcp;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Sharing;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Domain.ValueObjects;
+using Maswadda.Tests.Automation;
 using Maswadda.Tests.Elements;
+using Maswadda.Tests.Launcher;
 using Maswadda.Tests.TestDoubles;
 using Maswadda.Tests.TestServers;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +33,7 @@ namespace Maswadda.Tests.Deploy;
 /// <summary>The card with a pretend IIS, a pretend publisher and real folders for the published files.</summary>
 [Trait("Category", "Integration")]
 [Collection(PauseTests.Name)]
-public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
+public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string OwnProcess = "MASWADDA_DEPLOY_MENUS";
     private const string Password = "planted-password";
@@ -41,6 +44,8 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
     private readonly PretendPublisher _publisher = new();
     private readonly PretendWindows _windows = new();
     private readonly Creation _creation = new();
+    private readonly PretendPublishFolder _published = new();
+    private readonly FakeState _state = new();
     private PretendFiles _files = null!;
     private PadWorkspaceHarness _h = null!;
     private Board _pad = null!;
@@ -155,13 +160,14 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         DeployElementViewModel card = await AddAsync();
         Assert.True(card.ShowsHint);
         _publisher.Choices = _publisher.Choices with { Environments = ["production", "staging"] };
-        (_creation.Folder, _dialogs.Pick) = (Path.Combine(_folder, "work", "shop"), "staging");
-        await RunAsync(card.AddProjectCommand);
+        _creation.Folder = Path.Combine(_folder, "work", "shop");
+        await RunAsync(card.AddFolderCommand);
+        Assert.Equal((0, 0), (card.Rows.Count, _publisher.Requests.Count)); // the question comes first
+        card.Ask!.Items[0].Environment = "staging";
+        await RunAsync(card.Ask.AcceptCommand);
+        Assert.False(card.HasAsk);
+        Assert.Empty(_iis.Taken());
         DeployRow row = Assert.Single(card.Rows);
-        Assert.Equal(("shop", "staging", 0, "Not published"), (row.Name, row.Project.Environment, row.Project.Versions.Count, row.StateText));
-        Assert.True(row.DeployCommand.CanExecute(null));
-        Assert.Null(_runs.Find(row.Project.Id));
-        await RunAsync(row.PublishCommand);
         Assert.Equal(("shop", "staging", 1), (row.Name, row.Project.Environment, row.Project.Versions.Count));
         Assert.True(File.Exists(Path.Combine(_files.FolderOf(card.Id, row.Project.Id, row.Newest!.Id), "shop.dll")));
 
@@ -183,9 +189,10 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.DoesNotContain("Running", stored, StringComparison.Ordinal);
         Assert.DoesNotContain(_runs.Find(row.Project.Id)!.Lines(), l => l.Text.Contains(Password, StringComparison.Ordinal));
 
-        // The same place without a question; its source is published again first.
+        // The same place without a question. What is live is not deployed once more.
         _windows.Places.Clear();
-        await RunAsync(row.DeployCommand);
+        Assert.False(row.DeployCommand.CanExecute(null));
+        await RunAsync(row.PublishAndDeployCommand);
         Assert.Empty(_windows.Places);
         Assert.Equal((2, 2), (row.Project.Versions.Count, _publisher.Requests.Count));
         Assert.Equal(row.Newest!.Id, row.Live);
@@ -554,7 +561,7 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         DeployElementViewModel card = await AddAsync(project);
         DeployRow row = card.Rows[0];
         string minute = at.ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
-        Assert.Equal($"Deploy the version of {minute}:23.007", row.DeployText);
+        Assert.Equal($"Deploy the version of {minute}:23.007", row.AskText);
         await RunAsync(row.DeployCommand);
         _iis.Install(_runs.InstalledOf(project.Id)! with { Versions = project.Versions }, _runs.StatusOf(project.Id)!);
         await RunAsync(card.RefreshCommand);
@@ -687,26 +694,26 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
     {
         DeployElementViewModel card = await AddAsync();
         _creation.Folder = Path.Combine(_folder, "work", "shop");
-        await RunAsync(card.AddProjectCommand);
+        await OnlyAddAsync();
         DeployRow row = Assert.Single(card.Rows);
         Task? publishing = null;
         switch (what)
         {
             case "publishing":
                 _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                publishing = RunAsync(row.PublishCommand);
+                publishing = AskedAsync(row.PublishCommand);
                 await Eventually.TrueAsync(() => row.IsBusy);
                 break;
             case "published":
-                await RunAsync(row.PublishCommand);
+                await AskedAsync(row.PublishCommand);
                 break;
             case "deployed":
-                await RunAsync(row.DeployCommand);
+                await AskedAsync(row.PublishAndDeployCommand);
                 Assert.Equal("Running", row.StateText);
                 break;
             case "failed":
                 _publisher.Fails = new DeployException("It does not build.");
-                await RunAsync(row.PublishCommand);
+                await AskedAsync(row.PublishCommand);
                 Assert.Equal("Publish failed", row.StateText);
                 break;
         }
@@ -724,8 +731,21 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Empty(card.Rows);
         Assert.Empty(DeployElementCore.Load(await StoredAsync(card.Id)).Data.Projects);
         Assert.False(card.HasContent);
-        await RunAsync(card.AddProjectCommand);
+        await OnlyAddAsync();
         Assert.Equal(("shop", "Not published"), (Assert.Single(card.Rows).Name, card.Rows[0].StateText));
+
+        async Task OnlyAddAsync()
+        {
+            await RunAsync(card.AddFolderCommand);
+            await RunAsync(card.Ask!.OnlyAddCommand);
+        }
+
+        // The first time the card asks.
+        async Task AskedAsync(ICommand command)
+        {
+            await RunAsync(command);
+            await RunAsync(card.Ask!.AcceptCommand);
+        }
     }
 
     [Fact]
@@ -735,7 +755,9 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         TestServerKit.PublishStatic(site);
         DeployElementViewModel card = await AddAsync();
         _creation.Folder = site;
-        await RunAsync(card.AddPublishedCommand);
+        await RunAsync(card.AddFolderCommand);
+        Assert.Equal(("Add", false, false), (card.Ask!.ActText, card.Ask.CanOnlyAdd, card.Ask.HasWhere));
+        await RunAsync(card.Ask.AcceptCommand);
         DeployRow row = Assert.Single(card.Rows);
         Assert.Equal((DeployKind.Static, "", 1), (row.Project.Kind, row.Project.Source, row.Project.Versions.Count));
         Assert.NotEmpty(Directory.GetFiles(_files.FolderOf(card.Id, row.Project.Id, row.Newest!.Id)));
@@ -743,7 +765,9 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Equal(2, Assert.Single(card.Rows).Project.Versions.Count);
 
         await RunAsync(card.DropCommand, new[] { Path.Combine(_folder, "work", "api") });
-        Assert.Equal(("api", 0), (card.Rows[^1].Name, card.Rows[^1].Project.Versions.Count));
+        await RunAsync(card.Ask!.OnlyAddCommand);
+        Assert.Equal(("work api", 0), (card.Rows[^1].Name, card.Rows[^1].Project.Versions.Count));
+        Assert.Empty(_publisher.Requests);
         await RunAsync(card.DropCommand, new[] { Path.Combine(_folder, "nothing.txt") });
         Assert.Contains("no project", card.Notice, StringComparison.Ordinal);
     }
@@ -853,11 +877,12 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
     public async Task TheMenu_HasWhatTheRowHides_AndNothingForASpectator()
     {
         DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
-        Assert.Equal(["deploy.addProject", "deploy.addPublished", "deploy.all", "deploy.iis", "deploy.refresh"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
-        Assert.Equal(["deploy.deploy", "deploy.publish", "deploy.environment", "deploy.log", "deploy.versions", "deploy.place", "deploy.rename", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
+        Assert.Equal(["deploy.add", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
+        Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.log", "deploy.versions", "deploy.setup", "deploy.rename", "deploy.place", "deploy.folder", "deploy.openFolder",
+            "deploy.copyPath", "deploy.copy", "deploy.duplicate", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
         await RunAsync(card.Rows[0].DeployCommand);
         string[] menu = [.. card.Rows[0].BuildMenu().Select(a => a.Id)];
-        Assert.All(["deploy.toggle", "deploy.restart", "deploy.open", "deploy.copy", "deploy.undeploy"], id => Assert.Contains(id, menu));
+        Assert.Contains("deploy.undeploy", menu);
     }
 
     [Fact]
@@ -932,12 +957,12 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         await Eventually.TrueAsync(() => Lines().Length == 2);
         await HiddenDesktop.SettleAsync();
 
-        Assert.Contains("Remove from Card…", await MenuAsync(Lines()[0]));
+        Assert.Contains("Remove from This Card…", await MenuAsync(Lines()[0]));
         Assert.Contains("Remove from IIS…", await MenuAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(b => b.Text == "shop")));
         Assert.Contains("Versions", await MenuAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(b => b.Text == "Running")));
         Assert.DoesNotContain("Remove from IIS…", await MenuAsync(Lines()[1]));
         string[] whole = await MenuAsync(SmallCard.In<TextBlock>(pad).First(b => b.Text == "Deploy" && b.IsVisible));
-        Assert.DoesNotContain("Remove from Card…", whole);
+        Assert.DoesNotContain("Remove from This Card…", whole);
         Assert.NotEmpty(whole);
 
         await RunAsync(card.ShowIisCommand);
@@ -1018,11 +1043,49 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
             await RunAsync(card.Rows[0].VersionsCommand);
             await PictureAsync(card, "versions", theme);
             await RunAsync(card.ShowProjectsCommand);
-
             await RemoveCardsAsync();
+
+            // The question, the publish folder, the setup, a narrow card, and what another card deployed.
+            _iis.Reset();
+            _windows.Place = _ => { };
+            DeployElementViewModel shop = await AddAsync();
+            shop.Title = "Company server";
+            shop.UpdateSizeFromResize(480, 340, _h.Clock.UtcNow);
+            await RunAsync(shop.DropCommand, new[] { Source("shop") });
+            await PictureAsync(shop, "question", theme);
+            await RunAsync(shop.DropCommand, new[] { Source("store"), Source("reports") });
+            await PictureAsync(shop, "question-several", theme);
+            await RunAsync(shop.Ask!.AcceptCommand);
+            _creation.Folder = Out;
+            await RunAsync(Choice(shop.PublishFolderChoices, "deploy.folder.choose"));
+            if (shop.HasAsk)
+            {
+                await RunAsync(shop.Ask!.AcceptCommand);
+            }
+
+            await RunAsync(shop.Rows[0].DeployCommand);
+            await RunAsync(shop.Rows[1].DeployCommand);
+            Assert.Equal("Running", shop.Rows[0].StateText);
+            await PictureAsync(shop, "publish-folder", theme);
+            await RunAsync(shop.Rows[0].ToggleSetupCommand);
+            shop.UpdateSizeFromResize(480, 420, _h.Clock.UtcNow);
+            await PictureAsync(shop, "setup", theme);
+            await RunAsync(shop.Rows[0].ToggleSetupCommand);
+            shop.UpdateSizeFromResize(300, 340, _h.Clock.UtcNow);
+            await PictureAsync(shop, "narrow", theme);
+            DeployProject same = Project("shop");
+            DeployElementViewModel other = await AddAsync(same, Project("reports api"));
+            await RunAsync(other.RefreshCommand);
+            await PictureAsync(other, "another-card", theme);
+            await RemoveCardsAsync();
+
+            await using EnvironmentTestKit kit = await EnvironmentTestKit.CreateAsync();
+            await kit.Catalog.AddAppsAsync([.. new[] { "Shop", "Shop API", "Reports" }.Select(n => new LauncherApp { Name = n, Path = Source(n), StartCommand = "npm start" })], null);
+            await EnvironmentTestKit.WaitAsync(() => kit.Card.Rows.Count == 3);
+            await PictureAsync(kit.Card, "environment", theme);
         }
 
-        async Task PictureAsync(DeployElementViewModel card, string name, string theme)
+        async Task PictureAsync(CanvasItemViewModel card, string name, string theme)
         {
             (Window window, _) = await SmallCard.ShowAsync(card, theme);
             (window.Width, window.Height) = (card.Width + 60, card.Height + 90);
@@ -1038,7 +1101,7 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
 
     private static CardGraphRewriter Rewriter(PadWorkspaceHarness h) => new(h.Items, h.Connections, h.Vault, h.Clock, h.History, DefaultCardPlainTextProvider.Instance);
 
-    private DeployRuns Runs(PadWorkspaceHarness h, bool connectsByItself = false) => new(h.Items, Rewriter(h), h.History, h.Clock, NullLogger<DeployRuns>.Instance, _iis, _files, _publisher, _windows, connectsByItself);
+    private DeployRuns Runs(PadWorkspaceHarness h, bool connectsByItself = false) => new(h.Items, Rewriter(h), h.History, h.Clock, NullLogger<DeployRuns>.Instance, _iis, _files, _publisher, _windows, connectsByItself, _published, _state);
 
     private DeployProject Project(string name, int versions = 1, string source = "") => new()
     {
@@ -1105,6 +1168,8 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
 
         public Task<ElementBoardChoice?> PickBoardAsync(string title) => Task.FromResult<ElementBoardChoice?>(null);
 
-        public string? PickFile(string title, string filter) => null;
+        public string? File { get; set; }
+
+        public string? PickFile(string title, string filter) => File;
     }
 }

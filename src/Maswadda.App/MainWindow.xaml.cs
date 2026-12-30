@@ -410,7 +410,7 @@ public partial class MainWindow : Window, AppWindows.IFullWindow
                 return;
             }
 
-            if (Elements.FolderTreePanel.TakesKey(key, modifiers))
+            if (Elements.FolderTreePanel.TakesKey(key, modifiers) || Elements.CardLinePanel.TakesKey(key, modifiers, e.IsRepeat))
             {
                 e.Handled = true;
                 return;
