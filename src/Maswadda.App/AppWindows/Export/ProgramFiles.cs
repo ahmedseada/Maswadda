@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using Maswadda.Infrastructure.Configuration;
+using Maswadda.Infrastructure.Deploy;
 
 namespace Maswadda.App.AppWindows.Export;
 
@@ -44,7 +45,7 @@ public sealed record ProgramFiles(IReadOnlyList<ProgramFile> Program, IReadOnlyL
     {
         try
         {
-            List<string> names = [Starter, $"{App}.deps.json", $"{App}.runtimeconfig.json", .. Listed(Path.Combine(folder, $"{App}.deps.json")), .. Assets(folder)];
+            List<string> names = [Starter, $"{App}.deps.json", $"{App}.runtimeconfig.json", .. Listed(Path.Combine(folder, $"{App}.deps.json")), .. Assets(folder), .. DeployHost(folder)];
             List<ProgramFile> program = [];
             foreach (string name in names.Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -75,6 +76,10 @@ public sealed record ProgramFiles(IReadOnlyList<ProgramFile> Program, IReadOnlyL
 
     private static IEnumerable<string> Assets(string folder) =>
         Directory.EnumerateFiles(Path.Combine(folder, "Assets", "Mermaid")).Select(f => Path.GetRelativePath(folder, f));
+
+    /// <summary>The administrator helper of the Deploy card, which has a folder of its own. It takes .NET from beside that folder.</summary>
+    private static IEnumerable<string> DeployHost(string folder) =>
+        Directory.EnumerateFiles(Path.Combine(folder, HelperFolder.Name), "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f));
 
     /// <summary>The files the list names for Windows and this kind of processor.</summary>
     private static List<string> Listed(string list)
