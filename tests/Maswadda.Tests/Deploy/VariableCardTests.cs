@@ -1,3 +1,4 @@
+using Maswadda.App.Actions;
 using Maswadda.App.Elements;
 using Maswadda.Application.Deploy;
 using Maswadda.Tests.Elements.Conversion;
@@ -232,7 +233,8 @@ public sealed class VariableCardTests : IDisposable
 
         await window.Rows.Single(r => r.Name == "HOSTS").Actions().Single(a => a.Id == "variable.put-back").Command!.RunAsync();
         Assert.Equal("old", _b.Windows.OfComputer["HOSTS"]);
-        Assert.Equal(VariableTarget.Computer, (await _b.Store.ReadAsync(_b.Id)).SetFor); // the choice is kept with the card
+        Assert.Equal(VariableTarget.Computer, window.Target);
+        Assert.True((await OpenAsync()).IsForApps); // the choice is for this window only
     }
 
     [Fact]
@@ -515,7 +517,7 @@ public sealed class VariableCardTests : IDisposable
         Assert.Equal("user variable of DEV-PC", Row("OTHER").Note);
         Row("COLOR").Value = "mine";
         window.IsForApps = true;
-        Assert.Equal("mine", Row("COLOR").Value); // typed, so it stays
+        Assert.Equal("of the app", Row("COLOR").Value); // what is typed for my user is not for the apps
         window.IsForUser = true;
         await Row("COLOR").SetCommand.ExecuteAsync();
         Assert.Equal(("mine", "mine"), (Row("COLOR").Value, _b.Windows.OfUser["COLOR"]));
@@ -553,6 +555,229 @@ public sealed class VariableCardTests : IDisposable
         window.AddCommand.Execute(null);
         Assert.Equal("1", window.Rows.Single(r => r.Name == "X").Value);
         Assert.True(window.Rows.Single(r => r.Name == "X").SetCommand.CanExecute(null));
+    }
+
+    /// <summary>Every text that a control could be bound to, at every moment.</summary>
+    private static List<string> Watch(DeployVariablesViewModel window, string secret)
+    {
+        List<string> seen = [];
+        var known = new HashSet<VariableRowViewModel>();
+        window.PropertyChanged += (_, _) => Look(window);
+        window.Rows.CollectionChanged += (_, _) => Rows();
+        Rows();
+        return seen;
+
+        void Rows()
+        {
+            foreach (VariableRowViewModel row in window.Rows)
+            {
+                if (known.Add(row))
+                {
+                    row.PropertyChanged += (_, _) => Look(row);
+                }
+
+                Look(row);
+            }
+        }
+
+        void Look(object source) => seen.AddRange(source.GetType().GetProperties().Where(p => p.PropertyType == typeof(string) && p.GetIndexParameters().Length == 0)
+            .Where(p => ((string?)p.GetValue(source))?.Contains(secret, StringComparison.Ordinal) == true).Select(p => p.Name));
+    }
+
+    [Theory]
+    [InlineData("set")]
+    [InlineData("all")]
+    [InlineData("refused")]
+    [InlineData("deploy")]
+    [InlineData("choice")]
+    [InlineData("back")]
+    public async Task AStoredSecret_IsNeverInAnyText_WhenNobodyClickedTheEye(string how)
+    {
+        Guid shop = _b.App("Shop", true, "SHOP_KEY", "COLOR");
+        await _b.Setter.KeepAsync(_b, [Wish("SHOP_KEY", Secret, isSecret: true)]); // the app is behind, so Set needs it
+        _b.Windows.OfComputer["SHOP_KEY"] = "of the computer";
+        DeployVariablesViewModel window = how == "deploy" ? new DeployVariablesViewModel(_b, _b.Setter, deploying: [shop]) : new DeployVariablesViewModel(_b, _b.Setter);
+        List<string> seen = Watch(window, Secret);
+        await window.LoadAsync();
+        Assert.True(Key().SaysSet);
+        switch (how)
+        {
+            case "set":
+                await Key().SetCommand.ExecuteAsync();
+                Assert.Equal((Secret, "Set"), (_b.Iis.Installed[shop]["SHOP_KEY"].Value, Key().Said));
+                break;
+            case "all":
+            case "deploy":
+                window.Rows.Single(r => r.Name == "COLOR").Value = "blue";
+                await window.SetAllCommand.ExecuteAsync();
+                Assert.Equal((Secret, "blue"), ((await ForAsync(shop))["SHOP_KEY"], (await ForAsync(shop))["COLOR"]));
+                break;
+            case "refused":
+                _b.Iis.Refuses[shop] = "It ended.";
+                await Key().SetCommand.ExecuteAsync();
+                Assert.Contains("It ended.", Key().Problem, StringComparison.Ordinal);
+                break;
+            case "choice":
+                window.IsForComputer = true;
+                window.IsForApps = true;
+                Key().Actions().Single(a => a.Id == "variable.set-for").Children.Single(c => c.Label == "My User").Command!.Execute(null);
+                Key().Actions().Single(a => a.Id == "variable.set-for").Children.Single(c => c.Label == "These Apps").Command!.Execute(null);
+                ActionDescriptor mark = Key().Actions().Single(a => a.Id == "variable.secret");
+                Assert.Equal((false, "Show the value with the eye first"), (mark.IsEnabled, mark.ToolTip));
+                mark.Command!.Execute(null);
+                break;
+            default:
+                window.IsForComputer = true;
+                Key().HiddenText = "another";
+                await Key().SetCommand.ExecuteAsync();
+                await Key().PutBackCommand.ExecuteAsync();
+                Assert.Equal(("of the computer", string.Empty), (Key().HiddenText, Key().ShownText));
+                window.IsForApps = true;
+                break;
+        }
+
+        Assert.Empty(seen);
+        Assert.False(Key().IsRevealed);
+
+        VariableRowViewModel Key() => window.Rows.Single(r => r.Name == "SHOP_KEY");
+    }
+
+    [Fact]
+    public async Task TheEye_ShowsIt_AndEverythingElseHidesItAgain()
+    {
+        Guid shop = _b.App("Shop", true, "SHOP_KEY");
+        await _b.Setter.KeepAsync(_b, [Wish("SHOP_KEY", Secret, isSecret: true)]);
+        DeployVariablesViewModel window = await OpenAsync();
+        await Key().RevealCommand.ExecuteAsync();
+        Assert.Equal((Secret, string.Empty), (Key().ShownText, Key().HiddenText));
+        await Key().RevealCommand.ExecuteAsync();
+        Assert.Equal((string.Empty, string.Empty, true), (Key().ShownText, Key().Value, Key().SaysSet)); // forgotten, not only covered
+
+        await Key().RevealCommand.ExecuteAsync();
+        VariableRowViewModel before = Key();
+        await before.SetCommand.ExecuteAsync();
+        Assert.Equal(Secret, _b.Iis.Installed[shop]["SHOP_KEY"].Value);
+        Assert.All(new[] { before, Key() }, r => Assert.Equal((true, string.Empty), (r.IsHidden, r.ShownText)));
+
+        // Another place, and what is typed over it.
+        await Key().RevealCommand.ExecuteAsync();
+        window.IsForComputer = true;
+        window.IsForApps = true;
+        Assert.Equal((false, true, string.Empty), (Key().IsRevealed, Key().SaysSet, Key().Value));
+        await Key().RevealCommand.ExecuteAsync();
+        Key().ShownText = "typed";
+        _b.Iis.Refuses[shop] = "It ended.";
+        await Key().SetCommand.ExecuteAsync();
+        Assert.Equal((true, "typed", string.Empty), (Key().IsHidden, Key().HiddenText, Key().ShownText)); // still there to try again
+
+        window.IsForComputer = true;
+        Assert.Equal(string.Empty, Key().Value); // a typed secret does not go along to where everybody can read it
+        window.IsForApps = true;
+        Assert.Equal("typed", Key().HiddenText);
+
+        // Erased again: it says that one is set.
+        window = await OpenAsync();
+        Key().Value = "x";
+        Key().Value = string.Empty;
+        Assert.True(Key().SaysSet);
+
+        // Windows has one that looks like a secret under a harmless name, and one that the user marked.
+        _b.App("Other", true, "PLACE", "MARKED");
+        _b.Windows.OfComputer["PLACE"] = "Server=x;Password=hunter2hunter2";
+        window = await OpenAsync();
+        window.IsForComputer = true;
+        VariableRowViewModel place = window.Rows.Single(r => r.Name == "PLACE"), marked = window.Rows.Single(r => r.Name == "MARKED");
+        Assert.Equal((true, string.Empty), (place.IsHidden, place.ShownText));
+        marked.Actions().Single(a => a.Id == "variable.secret").Command!.Execute(null);
+        marked.HiddenText = "mine";
+        await marked.SetCommand.ExecuteAsync();
+        marked = window.Rows.Single(r => r.Name == "MARKED");
+        Assert.Equal((true, "mine"), (marked.IsHidden, marked.HiddenText));
+
+        VariableRowViewModel Key() => window.Rows.Single(r => r.Name == "SHOP_KEY");
+    }
+
+    [Fact]
+    public async Task TheWindow_OpensForTheApps_AlsoWithAFileThatKeptAnotherChoice()
+    {
+        _b.App("Shop", true, "COLOR");
+        await _b.Setter.KeepAsync(_b, [Wish("COLOR", "blue")]);
+        string file = Path.Combine(_b.Options.DataDirectory, Maswadda.Infrastructure.Deploy.VariableStore.PlaceOf(_b.Id)), text = await File.ReadAllTextAsync(file);
+        Assert.DoesNotContain("SetFor", text, StringComparison.OrdinalIgnoreCase);
+        foreach (string name in new[] { "SetFor", "setFor" })
+        {
+            await File.WriteAllTextAsync(file, "{\"" + name + "\":1," + text.TrimStart()[1..]);
+            DeployVariablesViewModel window = await OpenAsync();
+            Assert.Equal((VariableTarget.Apps, true, "blue"), (window.Target, window.IsForApps, window.Rows.Single(r => r.Name == "COLOR").Value));
+            window.IsForComputer = true;
+            Assert.True((await OpenAsync()).IsForApps);
+        }
+    }
+
+    [Fact]
+    public async Task ForTheComputer_ANameHasOneRow_AndWhatWasTypedWaits()
+    {
+        Guid shop = _b.App("Shop", true, "COLOR"), admin = _b.App("Admin", true, "COLOR"), jobs = _b.App("Jobs", true, "COLOR", "ONLY");
+        await _b.Setter.SetAsync(_b, [Wish("COLOR", "card"), Wish("COLOR", "of shop", shop), Wish("COLOR", "of admin", admin), Wish("ONLY", "1", jobs)]);
+        DeployVariablesViewModel window = await OpenAsync();
+        Assert.Equal(3, Colors().Length);
+        Colors()[0].Value = "typed for all";
+        Colors()[1].Value = "typed for one";
+        string[] texts = [.. Colors().Select(r => r.Value)];
+
+        window.IsForComputer = true;
+        VariableRowViewModel only = Assert.Single(Colors());
+        Assert.Equal("no system variable yet  ·  Shop, Admin, Jobs have their own value, which wins", only.Note);
+        Assert.Single(window.Rows, r => r.Name == "ONLY");
+        only.Value = "of the computer";
+        window.IsForUser = true;
+        Assert.Single(Colors()).Value = "of the user";
+        window.IsForApps = true;
+        Assert.Equal(texts, Colors().Select(r => r.Value));
+        window.IsForComputer = true;
+        Assert.Equal("of the computer", Assert.Single(Colors()).Value);
+
+        // Also after it was set, which reads everything again.
+        _b.Iis.Calls.Clear();
+        await window.SetAllCommand.ExecuteAsync();
+        Assert.Equal(["computer COLOR"], _b.Iis.Calls);
+        Assert.Equal("of the computer", Assert.Single(Colors()).Value);
+        window.IsForApps = true;
+        Assert.Equal(texts, Colors().Select(r => r.Value));
+        window.IsForUser = true;
+        Assert.Equal("of the user", Assert.Single(Colors()).Value);
+
+        // Only projects have it: one row that speaks for none of them.
+        await _b.Setter.SetAsync(_b, [Wish("COLOR", null, state: VariableState.LeftOut), Wish("COLOR", "of jobs", jobs)]);
+        window = await OpenAsync();
+        Assert.Equal(3, Colors().Length);
+        window.IsForUser = true;
+        Assert.Equal((string.Empty, "no user variable yet  ·  Shop, Admin, Jobs have their own value, which wins"), (Assert.Single(Colors()).Value, Colors()[0].Note));
+
+        VariableRowViewModel[] Colors() => [.. window.Rows.Where(r => r.Name == "COLOR")];
+    }
+
+    [Fact]
+    public async Task WhatWasTakenForTheDeploy_GoesWhereItWasTakenFor()
+    {
+        Guid shop = _b.App("Shop", true, "COLOR"), admin = _b.App("Admin", true, "COLOR");
+        await _b.Setter.SetAsync(_b, [Wish("COLOR", "a", shop), Wish("COLOR", "b", admin)]);
+        var window = new DeployVariablesViewModel(_b, _b.Setter, deploying: [shop, admin]);
+        await window.LoadAsync();
+        foreach (VariableRowViewModel row in window.Rows.Where(r => r.Name == "COLOR"))
+        {
+            row.Value = "new " + row.Note[^4..];
+            await row.SetCommand.ExecuteAsync();
+            Assert.Equal(("Taken, set with the deploy", "It is set with the deploy", false), (row.Said, row.SetTip, row.SetCommand.CanExecute(null)));
+        }
+
+        window.IsForComputer = true;
+        Assert.Null(window.Rows.Single(r => r.Name == "COLOR").Said);
+        await window.WithoutCommand.ExecuteAsync();
+        Assert.True(window.IsAccepted);
+        Assert.False(_b.Windows.OfComputer.ContainsKey("COLOR"));
+        Assert.StartsWith("new ", (await ForAsync(shop))["COLOR"], StringComparison.Ordinal);
+        Assert.StartsWith("new ", (await ForAsync(admin))["COLOR"], StringComparison.Ordinal);
     }
 
     [Fact]

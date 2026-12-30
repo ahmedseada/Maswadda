@@ -43,9 +43,7 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
         return (variables.OnlyFor([.. projects.Select(p => p.Id)]), all);
     }
 
-    public Task<DeployVariables> ChooseAsync(Guid card, VariableTarget target, CancellationToken ct = default) => store.ChangeAsync(card, v => v with { SetFor = target }, ct);
-
-    /// <summary>Only after a click on the eye.</summary>
+    /// <summary>For the eye, and for a Set that needs a secret which is on the card already. Only the eye may show it.</summary>
     public async Task<string?> RevealAsync(IVariableCard card, SheetRow row, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
@@ -131,6 +129,39 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
 
             return all;
         }
+    }
+
+    /// <summary>
+    /// The version that is to be deployed runs already: only the variables go to IIS that a deploy would bring and that it does not have.
+    /// </summary>
+    /// <returns>Empty when IIS has them all.</returns>
+    public async Task<IReadOnlyList<WishResult>> BringAsync(IVariableCard card, Guid project, CancellationToken ct = default)
+    {
+        IReadOnlyList<VariableChange> all = await ForDeployAsync(card, project, ct).ConfigureAwait(false);
+        if (all.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyList<IisVariable> there = await iis.GetVariablesAsync(project, ct).ConfigureAwait(false);
+        VariableChange[] changes = [.. all.Where(c => Brings(c, there.FirstOrDefault(v => VariableRules.Same(v.Name, c.Name))))];
+        if (changes.Length == 0)
+        {
+            return [];
+        }
+
+        string? problem = (await card.ChangeAsync(project, stop => iis.SetVariablesAsync(project, changes, stop), ct).ConfigureAwait(false)).Refused;
+        return [.. changes.Select(c => new WishResult(project, c.Name, problem))];
+    }
+
+    /// <summary>As the helper decides at a deploy: the later word counts, and a project's own value is not the card's to replace.</summary>
+    private static bool Brings(VariableChange change, IisVariable? there)
+    {
+        bool isSet = there is { IsSet: true }, isOfCard = isSet && (!there!.IsOfProject || change.Decides);
+        return change.Reach == VariableReach.Nowhere ? isOfCard && change.SetAt >= there!.SetAt
+            : change.Reach == VariableReach.WhereItIs && !isOfCard ? false
+            : !isSet ? change.Value is not null
+            : (isOfCard || change.IsOfProject) && change.SetAt > there!.SetAt && (there.Value is null || there.Value != change.Value || there.IsOfProject != change.IsOfProject);
     }
 
     /// <summary>Only on the card: before a deploy, which brings them to IIS.</summary>

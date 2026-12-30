@@ -40,6 +40,8 @@ public sealed class DeployVariableWindows(VariableSetter setter, Func<DeployVari
 
     public Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default) => setter.ForDeployAsync(card, project, ct);
 
+    public Task<IReadOnlyList<WishResult>> BringAsync(IVariableCard card, Guid project, CancellationToken ct = default) => setter.BringAsync(card, project, ct);
+
     public Task<IReadOnlyList<VariableChange>> ForBuildAsync(IVariableCard card, Guid project, CancellationToken ct = default) => setter.ForBuildAsync(card, project, ct);
 
     public Task CopyAsync(Guid from, Guid to, IReadOnlyDictionary<Guid, Guid> oldProjectOf, CancellationToken ct = default) => setter.CopyAsync(from, to, oldProjectOf, ct);

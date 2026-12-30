@@ -89,7 +89,9 @@ variables that the projects read and lists them. Each has a name, a box with its
 | This computer | Windows' system variables. Every program sees them, and every user can read them | After IIS restarts |
 | My user | The variables of your Windows user | Only when its pool runs as your account |
 
-The box shows the value of the place that is chosen. An app's own value wins over both others, and the row says so. The window names the apps
+The window always opens for **These apps**. The box shows the value of the place that is chosen, and what you typed for a place is there again when
+you come back to it. Windows has one variable of each name, so **This computer** and **My user** show one row for it, also when several projects
+have their own value. An app's own value wins over both others, and the row says so. The window names the apps
 that Set restarts. Current versions of Microsoft's ASP.NET Core module start the whole application pool again when a `web.config` changes,
 older ones only that app, so it also names what shares the pool.
 
@@ -114,7 +116,7 @@ reading it loses it with its next deploy or **Set**. When a project's code can't
 says that it does not get the value; it keeps one that it has already. To give a secret to such a project, or to one that puts the name
 together while it runs, open the variables of that project and set it there. On a card with one project it is always for that one.
 
-Passwords and keys are shown as dots, and the card keeps them encrypted for your Windows user. In IIS they are plain text in the
+Only the eye shows a password or key. **Set** and the choice of another place hide it again. They are shown as dots, and the card keeps them encrypted for your Windows user. In IIS they are plain text in the
 `web.config`, which only administrators and the account of the app's pool can read. Apps that share a pool share that account, so each can
 read the other's. Give an app with a password a pool of its own. An export holds only the names of secrets, unless you tick
 **Include these secret values**.
@@ -122,7 +124,8 @@ read the other's. Give an app with a password a pool of its own. An export holds
 ## Update
 
 Publish again on your PC, export the card again and copy it to the server. The new copy finds what is installed and shows "New version, not
-deployed". Choose **Deploy** or **Deploy all**.
+deployed". Choose **Deploy** or **Deploy all**. When a project runs its newest version already, the card says so and copies nothing. Variables
+that are different on the card go to IIS all the same.
 
 ## "IIS has … from another card"
 

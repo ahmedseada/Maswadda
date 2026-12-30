@@ -96,6 +96,69 @@ public sealed class VariableWindowTests
             window.Close();
             Assert.False(((DeployVariablesViewModel)window.DataContext).IsAccepted);
             await ClicksAsync(theme);
+            await SecretAndOneRowAsync(theme);
+        }
+    }
+
+    /// <summary>A click on Set of a secret that is only stored; what other programs can read; and one row for a name of Windows.</summary>
+    private static async Task SecretAndOneRowAsync(string theme)
+    {
+        using var bench = new VariableBench("SERVER01");
+        Guid api = bench.App("Vars API", true, "VARS_API_KEY", "VARS_COLOR"), report = bench.App("Vars Report", true, "VARS_COLOR");
+        await bench.Setter.SetAsync(bench, [new VariableWish("VARS_COLOR", null, VariableState.Set, "blue", false), new VariableWish("VARS_COLOR", api, VariableState.Set, "red", false), new VariableWish("VARS_COLOR", report, VariableState.Set, "green", false)]);
+        await bench.Setter.KeepAsync(bench, [new VariableWish("VARS_API_KEY", null, VariableState.Set, Secret, true)]);
+        DeployVariablesWindow window = await ShowAsync(new DeployVariablesViewModel(bench, bench.Setter));
+        var model = (DeployVariablesViewModel)window.DataContext;
+        List<string> seen = [];
+        window.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((s, e) => seen.Add(((TextBox)e.OriginalSource).Text)), handledEventsToo: true);
+        window.AddHandler(PasswordBox.PasswordChangedEvent, new RoutedEventHandler((s, e) => seen.Add(((PasswordBox)e.OriginalSource).Password)), handledEventsToo: true);
+        await ClickAsync(Key<Button>().Single(b => Equals(b.Content, "Set")));
+        await Eventually.TrueAsync(() => !model.IsBusy);
+        await HiddenDesktop.SettleAsync();
+        Assert.Equal(Secret, bench.Iis.Installed[api]["VARS_API_KEY"].Value);
+        Assert.DoesNotContain(Secret, seen);
+        Assert.Equal("Show the value of VARS_API_KEY", NameOf(Eye()));
+
+        // What is typed behind the dots is in no text that another program can read, also not in the box that is not shown.
+        Key<PasswordBox>().Single().Password = Secret + "2";
+        await HiddenDesktop.SettleAsync();
+        Assert.DoesNotContain(Readable(), t => t.Contains(Secret, StringComparison.Ordinal));
+        await ClickAsync(Eye());
+        Assert.Contains(Secret + "2", Readable());
+        TextBox open = Key<TextBox>().Single();
+        Assert.False(open.IsUndoEnabled);
+        await ClickAsync(Eye());
+        open.Undo();
+        Assert.DoesNotContain(Readable(), t => t.Contains(Secret, StringComparison.Ordinal));
+        Assert.Equal(Secret + "2", Key<PasswordBox>().Single().Password);
+
+        Assert.Equal(3, model.Rows.Count(r => r.Name == "VARS_COLOR"));
+        Save(window, "one-name-apps", theme);
+        await ClickAsync(SmallCard.In<RadioButton>(window).Single(b => Equals(b.Content, "This computer")));
+        Assert.Single(SmallCard.In<TextBox>(window), b => b.IsVisible && b.DataContext is VariableRowViewModel { Name: "VARS_COLOR" });
+        Save(window, "one-name-computer", theme);
+        await ClickAsync(SmallCard.In<RadioButton>(window).Single(b => Equals(b.Content, "These apps")));
+        Assert.Equal(["blue", "red", "green"], SmallCard.In<TextBox>(window).Where(b => b.IsVisible && b.DataContext is VariableRowViewModel { Name: "VARS_COLOR" }).Select(b => b.Text));
+        window.Close();
+
+        IEnumerable<T> Key<T>()
+            where T : FrameworkElement => SmallCard.In<T>(window).Where(b => b.DataContext is VariableRowViewModel { Name: "VARS_API_KEY" });
+
+        Button Eye() => Key<Button>().Single(b => b.Content is System.Windows.Shapes.Path);
+
+        // The raw view of UI Automation: hidden elements too.
+        string[] Readable() => [.. SmallCard.In<UIElement>(window).Select(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement).OfType<System.Windows.Automation.Peers.AutomationPeer>().SelectMany(p => new[]
+        {
+            p.GetName(), p.GetHelpText(), p is System.Windows.Automation.Peers.PasswordBoxAutomationPeer ? null : (p.GetPattern(System.Windows.Automation.Peers.PatternInterface.Value) as System.Windows.Automation.Provider.IValueProvider)?.Value,
+            (p.GetPattern(System.Windows.Automation.Peers.PatternInterface.Text) as System.Windows.Automation.Provider.ITextProvider)?.DocumentRange.GetText(-1)
+        }).OfType<string>()];
+
+        async Task ClickAsync(System.Windows.Controls.Primitives.ButtonBase button)
+        {
+            button.BringIntoView();
+            await HiddenDesktop.SettleAsync();
+            await HiddenDesktop.ClickAsync(button);
+            await HiddenDesktop.SettleAsync();
         }
     }
 

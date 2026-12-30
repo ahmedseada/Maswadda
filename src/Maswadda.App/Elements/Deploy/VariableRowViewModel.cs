@@ -4,24 +4,34 @@ using Maswadda.Application.Deploy;
 
 namespace Maswadda.App.Elements;
 
+/// <summary>What Set takes from a row.</summary>
+/// <param name="IsUnread">The value is a secret on the card that nobody looked at. It is read when it is written and never put into the row.</param>
+internal sealed record VariableWrite(VariableRowViewModel Row, VariableTarget Target, VariableWish Wish, bool IsUnread);
+
 /// <summary>A row of the window: the name, a box with the value, and Set.</summary>
 public sealed class VariableRowViewModel : ObservableObject
 {
     private readonly DeployVariablesViewModel _window;
     private string _value;
     private string _original;
-    private string _ofApps;
+    private readonly string _ofApps;
+    private readonly bool _isOneOfMany;
+
+    /// <summary>What was typed for each place that was shown; null when nothing was.</summary>
+    private readonly Dictionary<VariableTarget, string?> _typed = [];
     private VariableTarget _shown;
     private bool _isSecret;
     private bool _isRevealed;
     private bool _isUnread;
+    private bool _isRead;
     private VariableTarget? _target;
     private string? _said;
     private string? _problem;
 
-    internal VariableRowViewModel(DeployVariablesViewModel window, SheetRow row, string? ofComputer, string? ofUser)
+    internal VariableRowViewModel(DeployVariablesViewModel window, SheetRow row, string? ofComputer, string? ofUser, bool isOneOfMany = false)
     {
         (_window, Row, OfComputer, OfUser) = (window, row, ofComputer, ofUser);
+        _isOneOfMany = isOneOfMany;
         (_value, _isSecret, _isUnread) = (row.Value ?? string.Empty, row.IsSecret, row.IsUnread);
         (_ofApps, _shown) = (_value, Target);
         if (Target != VariableTarget.Apps)
@@ -54,7 +64,7 @@ public sealed class VariableRowViewModel : ObservableObject
         {
             string? there = (Target == VariableTarget.Computer ? OfComputer : OfUser) is null ? null : $"{(Target == VariableTarget.Computer ? "system" : "user")} variable of {_window.Computer}";
             string? wins = _window.WhoWins(this);
-            return there is null && wins is null ? Row.Note : $"{there ?? (Target == VariableTarget.Computer ? "no system variable yet" : "no user variable yet")}{(wins is null ? null : "  ·  " + wins)}";
+            return there is null && wins is null && !_isOneOfMany ? Row.Note : $"{there ?? (Target == VariableTarget.Computer ? "no system variable yet" : "no user variable yet")}{(wins is null ? null : "  ·  " + wins)}";
         }
     }
 
@@ -62,6 +72,7 @@ public sealed class VariableRowViewModel : ObservableObject
 
     public bool NeedsLook => (Row.Check || Row is { IsMissing: true, Value: null }) && (Target == VariableTarget.Apps || ValueFor(Target).Length == 0 || Row.Check);
 
+    /// <summary>What the box has. No control binds to it: they have <see cref="ShownText"/> and <see cref="HiddenText"/>.</summary>
     public string Value
     {
         get => _value;
@@ -71,6 +82,35 @@ public sealed class VariableRowViewModel : ObservableObject
             {
                 (Said, Problem) = (null, VariableRules.ProblemOfValue(_value));
                 Refresh();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The text of the open box. It is empty while the value is hidden: a box that is not shown still tells its text to programs that read
+    /// the window.
+    /// </summary>
+    public string ShownText
+    {
+        get => IsShown ? _value : string.Empty;
+        set
+        {
+            if (IsShown)
+            {
+                Value = value;
+            }
+        }
+    }
+
+    /// <summary>The text behind the dots. A secret that is only stored is not in it.</summary>
+    public string HiddenText
+    {
+        get => IsHidden ? _value : string.Empty;
+        set
+        {
+            if (IsHidden)
+            {
+                Value = value;
             }
         }
     }
@@ -87,6 +127,7 @@ public sealed class VariableRowViewModel : ObservableObject
         }
     }
 
+    /// <summary>The user clicked the eye. Nothing else sets it.</summary>
     public bool IsRevealed
     {
         get => _isRevealed;
@@ -99,7 +140,10 @@ public sealed class VariableRowViewModel : ObservableObject
         }
     }
 
-    public bool IsHidden => IsSecret && !IsRevealed;
+    /// <summary>Also a variable of Windows that looks like a secret, when the one of the apps does not.</summary>
+    public bool HasEye => IsSecret || (Target != VariableTarget.Apps && VariableRules.LooksSecret(Name, ValueFor(Target)));
+
+    public bool IsHidden => HasEye && !IsRevealed;
 
     public bool IsShown => !IsHidden;
 
@@ -146,23 +190,28 @@ public sealed class VariableRowViewModel : ObservableObject
     public string SetTip => CanSet ? Target == VariableTarget.Apps ? "Sets only this variable" : $"Sets only this variable, for {Choice(Target)}"
         : _window.IsBusy ? "Another change is running"
         : VariableRules.ProblemOfValue(_value) is { } problem ? problem
+        : IsTaken ? "It is set with the deploy"
         : SaysSet ? "It is set already. Type a new value to change it"
         : _value.Length == 0 && !(Row.IsSet && Target == VariableTarget.Apps) ? "Type a value first"
-        : IsTaken && !Row.IsSet ? "It is set with the deploy"
         : "It has this value already";
 
-    internal bool IsChanged => _value != _original || IsSecret != Row.IsSecret;
+    internal bool IsChanged => IsTyped || IsSecret != Row.IsSecret;
 
-    internal bool IsTaken { get; set; }
+    private bool IsTyped => _value != _original;
+
+    internal const string TakenText = "Taken, set with the deploy";
+
+    /// <summary>In the window before a deploy: what stands here was taken for it.</summary>
+    internal bool IsTaken => _window.TakenOf(this) is { } taken && (taken.IsUnread ? SaysSet : taken.Wish.Value == _value && taken.Wish.IsSecret == IsSecret);
 
     /// <summary>In the window before a deploy: what a menu chose, until the deploy begins.</summary>
     internal VariableState? Waiting { get; set; }
 
-    internal bool CanSet => !_window.IsBusy && VariableRules.ProblemOfValue(_value) is null && Target switch
+    internal bool CanSet => !_window.IsBusy && !IsTaken && VariableRules.ProblemOfValue(_value) is null && Target switch
     {
         VariableTarget.Computer => _value.Length > 0 && _value != OfComputer,
         VariableTarget.User => _value.Length > 0 && _value != OfUser,
-        _ => Row.IsSet ? (IsChanged && !SaysSet) || Row.IsBehind : _value.Length > 0 && !(IsTaken && !IsChanged)
+        _ => Row.IsSet ? (IsChanged && !SaysSet) || Row.IsBehind : _value.Length > 0
     };
 
     /// <summary>Set All takes it, too.</summary>
@@ -170,42 +219,58 @@ public sealed class VariableRowViewModel : ObservableObject
 
     internal VariableWish Wish(VariableState state = VariableState.Set) => new(Name, Row.Project, state, state == VariableState.Set ? _value : null, IsSecret);
 
-    /// <summary>It is set on the card and only the installed app is behind, and nobody read the secret.</summary>
-    internal bool IsOnlyBehind => Row.IsBehind && SaysSet;
-
-    internal void TakeOver(VariableRowViewModel old)
+    /// <summary>For Set. A secret is behind its dots again from then on.</summary>
+    internal VariableWrite ToWrite()
     {
-        if (old.IsChanged)
+        var write = new VariableWrite(this, Target, Wish(), IsUnread: SaysSet);
+        if (HasEye)
         {
-            _isSecret = old.IsSecret;
-            Value = old._value;
+            Hide();
         }
+
+        return write;
     }
 
-    /// <summary>What the user chose for this row stays, also after Set.</summary>
-    internal void TakeTarget(VariableRowViewModel old)
+    /// <summary>After everything was read again: what the user chose and typed in the row before stays.</summary>
+    /// <param name="isSet">The text in the box was set just now.</param>
+    internal void TakeOver(VariableRowViewModel old, bool isSet)
     {
         _target = old._target;
-        ShowTarget();
+        foreach ((VariableTarget target, string? typed) in old._typed)
+        {
+            _typed[target] = typed;
+        }
+
+        _shown = Target;
+        _value = _original = ValueFor(_shown);
+        if (old.IsSecret != old.Row.IsSecret && (!isSet || _shown != VariableTarget.Apps))
+        {
+            _isSecret = old.IsSecret; // Windows keeps no word about it
+        }
+
+        if (!isSet && old.IsTyped)
+        {
+            _value = old._value;
+        }
+
+        Refresh();
     }
 
-    /// <summary>The box has the value of the chosen target. What was typed stays.</summary>
+    /// <summary>
+    /// The box has the value of the chosen target. What was typed is there again when the user comes back, and goes along to a target that
+    /// was not shown before. A secret does not go along: every user can read the computer's variables.
+    /// </summary>
     internal void ShowTarget()
     {
         if (_shown != Target)
         {
-            if (_shown == VariableTarget.Apps && !_isUnread)
-            {
-                _ofApps = _original;
-            }
-
-            bool isTyped = _value != _original;
+            Hide();
+            string? typed = IsTyped ? _value : null;
+            _typed[_shown] = typed;
             _shown = Target;
-            _original = ValueFor(Target);
-            if (!isTyped)
-            {
-                Value = _original;
-            }
+            _original = ValueFor(_shown);
+            Value = (_typed.TryGetValue(_shown, out string? before) ? before : IsSecret ? null : typed) ?? _original;
+            Said = IsTaken ? TakenText : null;
         }
 
         Refresh();
@@ -228,12 +293,33 @@ public sealed class VariableRowViewModel : ObservableObject
     private string ValueFor(VariableTarget target) => target switch
     {
         VariableTarget.Apps => _ofApps,
-        VariableTarget.Computer => OfComputer ?? (Row.IsSet || Row.Origin == VariableOrigin.WebConfig ? string.Empty : _ofApps),
-        _ => OfUser ?? (Row.IsSet || Row.Origin == VariableOrigin.WebConfig ? string.Empty : _ofApps)
+        VariableTarget.Computer => OfComputer ?? OfferForWindows,
+        _ => OfUser ?? OfferForWindows
     };
+
+    /// <summary>One of several projects with a value of its own does not speak for the computer.</summary>
+    private string OfferForWindows => Row.IsSet || _isOneOfMany || Row.Origin == VariableOrigin.WebConfig ? string.Empty : _ofApps;
+
+    /// <summary>Dots again. A stored secret that the eye had read is forgotten, unless something else was typed.</summary>
+    private void Hide()
+    {
+        if (_isRead)
+        {
+            (_isRead, _isUnread) = (false, true);
+            string typed = IsTyped ? _value : string.Empty;
+            _original = string.Empty;
+            _value = typed;
+        }
+
+        _isRevealed = false;
+        Refresh();
+    }
 
     internal void Refresh()
     {
+        OnPropertyChanged(nameof(HasEye));
+        OnPropertyChanged(nameof(ShownText));
+        OnPropertyChanged(nameof(HiddenText));
         OnPropertyChanged(nameof(IsHidden));
         OnPropertyChanged(nameof(IsShown));
         OnPropertyChanged(nameof(SaysSet));
@@ -252,16 +338,13 @@ public sealed class VariableRowViewModel : ObservableObject
         OnPropertyChanged(nameof(SetTip));
     }
 
-    internal async Task MarkSecretAsync()
+    /// <summary>Without the mark the value would stand there in clear, and only the eye shows a hidden one.</summary>
+    private string? WhyNotUnmarked => IsSecret && IsHidden && (SaysSet || _value.Length > 0) ? "Show the value with the eye first" : null;
+
+    private void MarkSecret()
     {
-        if (IsSecret && await ReadAsync())
-        {
-            IsSecret = false;
-        }
-        else if (!IsSecret)
-        {
-            IsSecret = true;
-        }
+        _isRevealed = false;
+        IsSecret = !IsSecret;
     }
 
     /// <summary>The right-click menu.</summary>
@@ -269,7 +352,7 @@ public sealed class VariableRowViewModel : ObservableObject
     {
         var actions = new ActionList();
         const string mark = "1", level = "2", place = "3";
-        actions.Add(new ActionDescriptor("variable.secret", "Secret", Do(MarkSecretAsync)) { Group = mark, IsChecked = IsSecret });
+        actions.Add(new ActionDescriptor("variable.secret", "Secret", new RelayCommand(MarkSecret, () => WhyNotUnmarked is null)) { Group = mark, IsChecked = IsSecret, IsEnabled = WhyNotUnmarked is null, ToolTip = WhyNotUnmarked });
         if (Target == VariableTarget.Apps)
         {
             if (Row.Project is null && _window.Projects.Count > 1)
@@ -305,6 +388,7 @@ public sealed class VariableRowViewModel : ObservableObject
             {
                 _target = t == _window.Target ? null : t;
                 ShowTarget();
+                _window.ShowRows();
             })) { Group = place, IsChecked = Target == t })]
         });
         return [.. actions.Build().OrderBy(a => a.Group, StringComparer.Ordinal)];
@@ -321,32 +405,32 @@ public sealed class VariableRowViewModel : ObservableObject
 
     private async Task RevealAsync()
     {
-        if (IsRevealed || await ReadAsync())
+        if (IsRevealed)
         {
-            IsRevealed = !IsRevealed;
-        }
-    }
-
-    /// <summary>Reads a secret that is set, unless something else was typed.</summary>
-    private async Task<bool> ReadAsync()
-    {
-        if (!SaysSet)
-        {
-            return true;
+            Hide();
+            return;
         }
 
-        try
+        if (SaysSet)
         {
-            string value = await _window.ReadSecretAsync(Row) ?? string.Empty;
-            _isUnread = false;
-            _original = value;
-            Value = value;
-            return true;
+            try
+            {
+                string value = await _window.ReadSecretAsync(Row) ?? string.Empty;
+                if (!SaysSet)
+                {
+                    return; // meanwhile something was typed, or another place is shown
+                }
+
+                (_isUnread, _isRead) = (false, true);
+                _value = _original = value;
+            }
+            catch (DeployException ex)
+            {
+                Problem = ex.Message;
+                return;
+            }
         }
-        catch (DeployException ex)
-        {
-            Problem = ex.Message;
-            return false;
-        }
+
+        IsRevealed = true;
     }
 }
