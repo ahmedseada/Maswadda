@@ -70,14 +70,14 @@ public sealed class DeployWindowTests
             PasswordBox box = SmallCard.In<PasswordBox>(window).Single();
             box.Password = Password;
             Ok(window);
-            Assert.Equal((string.Empty, true, null), (box.Password, window.IsVisible, question.Result)); // the name of the account is missing
+            Assert.Equal((string.Empty, true, null), (box.Password, window.IsVisible, question.Answer)); // the name of the account is missing
             Assert.Contains("service account", question.Problem, StringComparison.Ordinal);
             await HiddenDesktop.SettleAsync();
             Save(window, "place", theme);
             question.Account.UserName = @"CORP\svc-shop";
             box.Password = Password;
             Ok(window);
-            Assert.Equal((string.Empty, false, Password), (box.Password, window.IsVisible, question.Result!.Account!.Password));
+            Assert.Equal((string.Empty, false, Password), (box.Password, window.IsVisible, question.Answer!.Account!.Password));
 
             Task<DeployPlace?> asked = new DeployWindows().AskPlaceAsync(New());
             await HiddenDesktop.SettleAsync();

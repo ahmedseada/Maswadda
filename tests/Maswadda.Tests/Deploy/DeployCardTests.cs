@@ -104,6 +104,20 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Equal((1, DeployState.Running, "Default Web Site"), (_iis.Connects, runs.StatusOf(project.Id)!.State, runs.InstalledOf(project.Id)!.Target.Site));
     }
 
+    /// <summary>As App.xaml.cs registers it.</summary>
+    [Fact]
+    public void TheApp_CanMakeIt()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging().AddSingleton(_h.Items).AddSingleton<ICardGraphRewriter>(Rewriter(_h)).AddSingleton<ICanvasChangeHistory>(_h.History).AddSingleton<IDateTimeProvider>(_h.Clock)
+            .AddSingleton<IDialogService>(_dialogs).AddSingleton<IIisManager>(_iis).AddSingleton<IDeployFiles>(_files).AddSingleton<IDeployPublisher>(_publisher)
+            .AddSingleton(sp => ActivatorUtilities.CreateInstance<DeployRuns>(sp, true)).AddSingleton<IDeployCards, DeployCards>();
+        using ServiceProvider made = services.BuildServiceProvider();
+        DeployRuns runs = made.GetRequiredService<DeployRuns>();
+        Assert.Equal((true, _iis, _files, _publisher), (runs.ConnectsByItself, runs.Iis, runs.Files, runs.Publisher));
+        Assert.IsType<DeployCards>(made.GetRequiredService<IDeployCards>());
+    }
+
     [Fact]
     public async Task WithoutIisOrTheBundle_ItSaysSo_AndInstallsNothing()
     {

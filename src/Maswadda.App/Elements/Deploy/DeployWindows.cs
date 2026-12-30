@@ -27,9 +27,9 @@ public interface IDeployWindows
 
 public sealed class DeployWindows : IDeployWindows
 {
-    public Task<DeployPlace?> AskPlaceAsync(DeployPlaceViewModel question) => AskAsync(new DeployPlaceWindow(question), () => question.Result);
+    public Task<DeployPlace?> AskPlaceAsync(DeployPlaceViewModel question) => AskAsync(new DeployPlaceWindow(question), () => question.Answer);
 
-    public Task<DeployForm?> AskFormAsync(DeployFormViewModel question) => AskAsync(new DeployFormWindow(question), () => question.Result);
+    public Task<DeployForm?> AskFormAsync(DeployFormViewModel question) => AskAsync(new DeployFormWindow(question), () => question.Answer);
 
     private static Task<T?> AskAsync<T>(Window window, Func<T?> result)
         where T : class
@@ -274,7 +274,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         private set => SetProperty(ref _problem, value);
     }
 
-    public DeployPlace? Result { get; private set; }
+    public DeployPlace? Answer { get; private set; }
 
     /// <summary>What no Deploy card made and stands at the chosen place now.</summary>
     public string? Replaces => !IsOwnSite && !IsWhereItIs && SiteNow is { } site && site.Applications.FirstOrDefault(a => IisPlaces.Same(a.Path, IisPlaces.CleanPath(Path))) is { Ours: false } other
@@ -304,7 +304,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         DeployTarget target = IsOwnSite
             ? new DeployTarget(SiteText, "/", IisPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
             : new DeployTarget(SiteText, IisPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
-        Result = new DeployPlace(target, IsNewPool ? Account.With(password) : null, Replaces);
+        Answer = new DeployPlace(target, IsNewPool ? Account.With(password) : null, Replaces);
         return true;
     }
 
@@ -457,7 +457,7 @@ public sealed class DeployFormViewModel : ObservableObject
         private set => SetProperty(ref _problem, value);
     }
 
-    public DeployForm? Result { get; private set; }
+    public DeployForm? Answer { get; private set; }
 
     /// <summary>"The pool's own account", or the name of a service account.</summary>
     public static string AccountText(IisPool pool)
@@ -505,7 +505,7 @@ public sealed class DeployFormViewModel : ObservableObject
             return false;
         }
 
-        Result = new DeployForm(name, pool, bindings, HasAccount ? Account.With(password) : null);
+        Answer = new DeployForm(name, pool, bindings, HasAccount ? Account.With(password) : null);
         return true;
     }
 

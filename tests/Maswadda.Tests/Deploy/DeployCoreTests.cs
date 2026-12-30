@@ -110,8 +110,8 @@ public sealed class DeployCoreTests
         window.HostName = "shop.example.com";
         Assert.Equal("http://shop.example.com", window.Address);
         Assert.True(window.Accept(""));
-        Assert.Equal(new DeployTarget("My Shop", "/", 80, "shop.example.com", "My Shop"), window.Result!.Target);
-        Assert.Equal(new IisAccount(IisIdentity.ApplicationPool), window.Result.Account);
+        Assert.Equal(new DeployTarget("My Shop", "/", 80, "shop.example.com", "My Shop"), window.Answer!.Target);
+        Assert.Equal(new IisAccount(IisIdentity.ApplicationPool), window.Answer.Account);
 
         window.IsDefaultSite = true;
         window.Path = "/shop";
@@ -120,7 +120,7 @@ public sealed class DeployCoreTests
         window.Path = "/";
         Assert.Equal("Default Web Site", window.Replaces);
         Assert.True(window.Accept(""));
-        Assert.Equal(("/", "Default Web Site"), (window.Result!.Target.Path, window.Result.Replaces));
+        Assert.Equal(("/", "Default Web Site"), (window.Answer!.Target.Path, window.Answer.Replaces));
         window.Path = "";
         Assert.False(window.Accept(""));
         window.Path = "shop/api";
@@ -129,7 +129,7 @@ public sealed class DeployCoreTests
         Assert.False(window.IsNewPool);
         Assert.Contains(@"CORP\svc", window.PoolText, StringComparison.Ordinal);
         Assert.True(window.Accept(Password));
-        Assert.Equal((new DeployTarget("Default Web Site", "/shop/api", 80, "", "shop"), null), (window.Result!.Target, window.Result.Account));
+        Assert.Equal((new DeployTarget("Default Web Site", "/shop/api", 80, "", "shop"), null), (window.Answer!.Target, window.Answer.Account));
 
         window.IsOtherSite = true;
         Assert.Equal("https://portal.example.com/shop/api", window.Address);
@@ -145,8 +145,8 @@ public sealed class DeployCoreTests
         Assert.False(window.Accept(""));
         Assert.Contains("never keeps it", window.Problem, StringComparison.Ordinal);
         Assert.True(window.Accept(Password));
-        Assert.Equal(Password, window.Result!.Account!.Password);
-        Assert.DoesNotContain(Password, window.Result.ToString(), StringComparison.Ordinal);
+        Assert.Equal(Password, window.Answer!.Account!.Password);
+        Assert.DoesNotContain(Password, window.Answer.ToString(), StringComparison.Ordinal);
         window.Account.UserName = @"CORP\gmsa$";
         Assert.True(window.Accept(""));
     }
@@ -159,7 +159,7 @@ public sealed class DeployCoreTests
         Assert.Equal((true, false, "Move shop", null), (window.IsDefaultSite, window.IsNewPool, window.Title, window.Replaces));
         window.Path = "/group/shop";
         Assert.True(window.Accept(""));
-        Assert.Null(window.Result!.Account);
+        Assert.Null(window.Answer!.Account);
     }
 
     [Fact]

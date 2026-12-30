@@ -417,7 +417,7 @@ internal sealed class PretendWindows : IDeployWindows
 
         Place(question);
         Assert(question.Accept(Password), question.Problem);
-        return Task.FromResult(question.Result);
+        return Task.FromResult(question.Answer);
     }
 
     public Task<DeployForm?> AskFormAsync(DeployFormViewModel question)
@@ -429,7 +429,7 @@ internal sealed class PretendWindows : IDeployWindows
 
         Form(question);
         Assert(question.Accept(Password), question.Problem);
-        return Task.FromResult(question.Result);
+        return Task.FromResult(question.Answer);
     }
 
     private static void Assert(bool isOk, string? problem) => Xunit.Assert.True(isOk, problem);

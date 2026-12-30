@@ -705,7 +705,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
 
             // A place the card knows needs no window, unless a password belongs to it or something else is there on this computer.
             DeployPlace? place = row.Installed is null && row.Project.Target is { } target && Question(row, row.Project, picture) is var question && question.Accept(string.Empty)
-                && question.Result is { Replaces: null } known && known.Target.Path == target.Path && IisPlaces.Same(known.Target.Site, target.Site) ? known : await AskPlaceAsync(row, false);
+                && question.Answer is { Replaces: null } known && known.Target.Path == target.Path && IisPlaces.Same(known.Target.Site, target.Site) ? known : await AskPlaceAsync(row, false);
             if (place is null)
             {
                 return;
