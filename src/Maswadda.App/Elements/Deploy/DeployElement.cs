@@ -705,10 +705,16 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
 
             // A place the card knows needs no window, unless a password belongs to it or something else is there on this computer.
             DeployPlace? place = row.Installed is null && row.Project.Target is { } target && Question(row, row.Project, picture) is var question && question.Accept(string.Empty)
-                && question.Answer is { Replaces: null } known && known.Target.Path == target.Path && IisPlaces.Same(known.Target.Site, target.Site) ? known : await AskPlaceAsync(row, false);
+                && question.Answer is { Replaces: null } known && known.Target.Path == target.Path && IisPlaces.Same(known.Target.Site, target.Site) ? known : await AskPlaceAsync(row, false, picture);
             if (place is null)
             {
                 return;
+            }
+
+            if (place.Account is { } account)
+            {
+                // The next project can share the pool that this one is going to make.
+                picture = picture with { Pools = [.. picture.Pools, new IisPool(place.Target.Pool, IisRunState.Stopped, account.Identity, account.UserName, [], Ours: true)] };
             }
 
             all.Add((row.Project, row.Newest!, place));
@@ -742,7 +748,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     }
 
     /// <summary>Where it is, or what the user chooses in the window.</summary>
-    private async Task<DeployPlace?> AskPlaceAsync(DeployRow row, bool always)
+    private async Task<DeployPlace?> AskPlaceAsync(DeployRow row, bool always, IisPicture? known = null)
     {
         if (Runs is not { Iis: { } iis } runs)
         {
@@ -754,7 +760,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             return new DeployPlace(installed.Target, null);
         }
 
-        IisPicture picture = await Task.Run(() => iis.ReadAsync());
+        IisPicture picture = known ?? await Task.Run(() => iis.ReadAsync());
         if (IsDisposed || !CanUse || ElementCore.Find(row.Project.Id) is not { } project)
         {
             return null;
@@ -814,7 +820,11 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
                     throw new DeployException($"Somebody else made an application pool “{place.Target.Pool}” meanwhile. Choose the place again.");
                 }
 
-                await iis.CreatePoolAsync(place.Target.Pool, account, ct).ConfigureAwait(false);
+                // The deploy makes a pool with its own account itself, and then the pool goes with its last project.
+                if (account.Identity != IisIdentity.ApplicationPool)
+                {
+                    await iis.CreatePoolAsync(place.Target.Pool, account, ct).ConfigureAwait(false);
+                }
             }
 
             // A website that is there keeps its addresses, so a new port or host name of the project's own one is set first.

@@ -364,6 +364,25 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.False(card.DeployAllCommand.CanExecute(null));
     }
 
+    [Theory]
+    [InlineData(IisIdentity.ApplicationPool, "")]
+    [InlineData(IisIdentity.ServiceAccount, "CORP\\svc")]
+    public async Task DeployAll_MakesASharedNewPoolOnce_AndAsksForItsAccountOnce(IisIdentity identity, string user)
+    {
+        DeployElementViewModel card = await AddAsync(Shared("api"), Shared("web"));
+        int asked = 0;
+        await _runs.ChangeAsync(card.Id, "Account", core => core.SetAccount("both", identity, user));
+        _windows.Place = _ => asked++;
+        _windows.Password = Password;
+        await RunAsync(card.DeployAllCommand);
+        Assert.All(card.Rows, r => Assert.Null(r.Reason));
+        string[] deploys = ["deploy api Default Web Site/group/api", "deploy web Default Web Site/group/web"];
+        Assert.Equal(identity == IisIdentity.ServiceAccount ? ["create pool both ServiceAccount CORP\\svc", .. deploys] : deploys, _iis.Taken());
+        Assert.Equal(identity == IisIdentity.ServiceAccount ? 1 : 0, asked);
+
+        DeployProject Shared(string name) => Project(name) with { Target = new("Default Web Site", "/group/" + name, 80, "", "both") };
+    }
+
     [Fact]
     public async Task Versions_GoBack_AndTheLiveAndTheNewestStay()
     {
