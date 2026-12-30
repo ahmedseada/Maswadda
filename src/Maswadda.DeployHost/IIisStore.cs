@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using Maswadda.Application.Deploy;
 
 namespace Maswadda.DeployHost;
@@ -10,7 +11,12 @@ internal sealed record StoredSite(string Name, long Id, IisRunState State, IRead
     public StoredApplication? At(string path) => Applications.FirstOrDefault(a => Names.Same(a.Path, path));
 }
 
-internal sealed record StoredPool(string Name, IisRunState State, IisIdentity Identity, string UserName);
+/// <param name="Processes">How many processes IIS may run for it at the same time; one unless somebody changed it.</param>
+internal sealed record StoredPool(string Name, IisRunState State, IisIdentity Identity, string UserName, int Processes = 1);
+
+/// <summary>A process that answers the requests of a pool. Windows uses ids again, so only id and start together name it.</summary>
+/// <param name="User">Whom it runs as; null when Windows does not tell.</param>
+internal sealed record Worker(int Id, DateTimeOffset Started, SecurityIdentifier? User);
 
 /// <param name="Runs">The service of IIS runs.</param>
 /// <param name="HasAspNetCore">IIS knows Microsoft's module for ASP.NET Core.</param>
@@ -55,7 +61,14 @@ internal interface IIisStore
 
     void StopPool(string name);
 
+    /// <summary>Asks for new processes. The ones before go on answering until the new ones are ready, and this does not wait for that.</summary>
     void RecyclePool(string name);
+
+    /// <summary>The processes of the pool that IIS knows now, also those that are just ending.</summary>
+    IReadOnlyList<Worker> Workers(string pool);
+
+    /// <summary>Whether this process still lives, also when IIS does not count it any more.</summary>
+    bool Lives(Worker worker);
 
     void StartSite(string name);
 

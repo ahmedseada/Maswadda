@@ -75,14 +75,14 @@ public sealed class IisDeployTests : IDisposable
             Assert.Equal("outofprocess", WebConfig.HostingModelOf(_b.LiveFolder("Default Web Site", path)));
         }
 
-        _b.Work.SetPoolOf("Default Web Site", "/three", "P");
+        await _b.Work.SetPoolOfAsync("Default Web Site", "/three", "P", CancellationToken.None);
         Assert.Equal("P", _b.Work.Installed().Single(p => p.Target.Path == "/three").Target.Pool);
         Assert.Contains(WindowsAccounts.PoolSid("P").Value, _b.Rights.Readers[_b.LiveFolder("Default Web Site", "/three")]);
         Assert.Equal(["Default Web Site/one", "Default Web Site/three", "Default Web Site/two"], _b.Work.Read().Pools.Single(p => p.Name == "P").Uses.Order(StringComparer.Ordinal));
 
         // Somebody else's app that needs IIS' own process does not go to them either.
         _b.Iis.SetApplication("Default Web Site", "/theirs", "DefaultAppPool", _b.Net("Theirs"));
-        Assert.Throws<DeployException>(() => _b.Work.SetPoolOf("Default Web Site", "/theirs", "P"));
+        await Assert.ThrowsAsync<DeployException>(() => _b.Work.SetPoolOfAsync("Default Web Site", "/theirs", "P", CancellationToken.None));
     }
 
     [Fact]
@@ -407,12 +407,12 @@ public sealed class IisDeployTests : IDisposable
 
         // Older than the last start or stop from a card, so it says nothing any more.
         _b.Events.All[0] = _b.Events.All[0] with { At = DateTimeOffset.UtcNow.AddMinutes(-1) };
-        _b.Work.ChangePool("P", PoolAction.Stop);
+        await _b.Work.ChangePoolAsync("P", PoolAction.Stop, CancellationToken.None);
         Assert.Equal(DeployState.Stopped, (await StatusAsync(request.ProjectId)).State);
     }
 
     [Fact]
-    public void Pools_AreMadeChecked_AndDeletedOnlyWhenFree()
+    public async Task Pools_AreMadeChecked_AndDeletedOnlyWhenFree()
     {
         _b.Work.CreatePool("Team", new IisAccount(IisIdentity.ServiceAccount, @" CORP\svc ", "secret"));
         Assert.Equal(@"CORP\svc", _b.Accounts.Checked.Single().UserName);
@@ -426,8 +426,8 @@ public sealed class IisDeployTests : IDisposable
         Assert.DoesNotContain(_b.Iis.Pools, p => p.Name == "Bad");
         Assert.DoesNotContain(Directory.EnumerateFiles(_b.Root, "*", SearchOption.AllDirectories), f => File.ReadAllText(f).Contains("secret", StringComparison.Ordinal));
 
-        Assert.Throws<DeployException>(() => _b.Work.ChangePool("DefaultAppPool", PoolAction.Delete));
-        _b.Work.ChangePool("Team", PoolAction.Delete);
+        await Assert.ThrowsAsync<DeployException>(() => _b.Work.ChangePoolAsync("DefaultAppPool", PoolAction.Delete, CancellationToken.None));
+        await _b.Work.ChangePoolAsync("Team", PoolAction.Delete, CancellationToken.None);
         Assert.DoesNotContain(_b.Iis.Pools, p => p.Name == "Team");
     }
 
@@ -436,7 +436,7 @@ public sealed class IisDeployTests : IDisposable
     {
         DeployRequest request = _b.Request(_b.Net("App"), new DeployTarget("Shop", "/api", 8080, "", "P"));
         await _b.DeployAsync(request);
-        _b.Work.SetPoolAccount("P", new IisAccount(IisIdentity.ServiceAccount, @".\svc", "x"));
+        await _b.Work.SetPoolAccountAsync("P", new IisAccount(IisIdentity.ServiceAccount, @".\svc", "x"), CancellationToken.None);
         Assert.Contains(FakeAccounts.ServiceSid, _b.Rights.Readers[_b.LiveFolder("Shop", "/api")]);
         Assert.Contains(FakeAccounts.ServiceSid, _b.Rights.Readers[_b.LiveFolder("Shop", "/")]);
         Assert.True(_b.Iis.Calls.LastIndexOf("SetAccount") < _b.Iis.Calls.LastIndexOf("RecyclePool"));
@@ -481,6 +481,7 @@ public sealed class IisDeployTests : IDisposable
     [Fact]
     public async Task TheLog_HoldsOnlyWhatIsOfTheProject_NewestLast()
     {
+        _b.Probe.Output = string.Empty;
         DeployRequest request = _b.Request(_b.Net("App"), new DeployTarget("Shop", "/api", 8080, "", "P"));
         await _b.DeployAsync(request);
         string project = Path.GetDirectoryName(_b.LiveFolder("Shop", "/api"))!;

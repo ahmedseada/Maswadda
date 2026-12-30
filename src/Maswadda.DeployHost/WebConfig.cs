@@ -16,6 +16,7 @@ namespace Maswadda.DeployHost;
 internal static partial class WebConfig
 {
     private const string FileName = "web.config";
+    private const string Mark = " Written by Maswadda ";
     private const string OutOfProcess = "outofprocess";
     private const string RewriteDownload = "https://www.iis.net/downloads/microsoft/url-rewrite";
 
@@ -74,7 +75,9 @@ internal static partial class WebConfig
         // And of several apps in one pool only one could run there.
         module.SetAttributeValue("hostingModel", OutOfProcess);
         module.SetAttributeValue("stdoutLogEnabled", "true");
-        module.SetAttributeValue("stdoutLogFile", Path.Combine(logs, "stdout"));
+
+        // The name of the version is in the name of the file: a file of this name shows that IIS started this version and no other.
+        module.SetAttributeValue("stdoutLogFile", Path.Combine(logs, "stdout-" + Path.GetFileName(folder)));
         ForgetRewriteRules(server, hasRewrite && isBelow);
         Save(document, path);
     }
@@ -117,7 +120,7 @@ internal static partial class WebConfig
         }
 
         ForgetRewriteRules(server, hasRewrite);
-        new XDocument(new XElement("configuration", new XElement("location", new XAttribute("path", "."), new XAttribute("inheritInChildApplications", "false"), server))).Save(path);
+        new XDocument(new XComment(Mark), new XElement("configuration", new XElement("location", new XAttribute("path", "."), new XAttribute("inheritInChildApplications", "false"), server))).Save(path);
         return [];
     }
 
@@ -163,6 +166,20 @@ internal static partial class WebConfig
         {
             return null;
         }
+    }
+
+    /// <summary>Written by <see cref="PrepareStatic"/>, not by the project.</summary>
+    public static bool IsOurs(string folder)
+    {
+        string path = Path.Combine(folder, FileName);
+        return File.Exists(path) && Load(path).Nodes().OfType<XComment>().Any(c => c.Value == Mark);
+    }
+
+    /// <summary>What the names of the output files of this version begin with.</summary>
+    public static string? OutputOf(string folder)
+    {
+        string path = Path.Combine(folder, FileName);
+        return File.Exists(path) && Module(Load(path))?.Attribute("stdoutLogFile")?.Value is { } output ? Path.GetFileName(output) + "_" : null;
     }
 
     /// <summary>"/shop/app/", as it is written in an address.</summary>

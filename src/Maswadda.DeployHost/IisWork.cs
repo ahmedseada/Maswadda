@@ -8,7 +8,7 @@ namespace Maswadda.DeployHost;
 /// The rules of publishing to IIS: where files go, who may read them, in which order IIS is changed, and what is taken back when
 /// a step fails. IIS, Windows' rights and accounts are behind small interfaces. One change runs at a time.
 /// </summary>
-internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRights rights, IAccounts accounts, IAsCaller caller, IProbe probe, IWindowsEvents events, TimeProvider clock, Func<int, bool>? isPortTaken = null)
+internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRights rights, IAccounts accounts, IAsCaller caller, IProbe probe, IWindowsEvents events, TimeProvider clock, Func<int, bool>? isPortTaken = null, Patience? patience = null)
 {
     /// <summary>The live version and the two before it.</summary>
     private const int KeptVersions = 3;
@@ -71,6 +71,8 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         string projectName = before?.Folder ?? Names.ProjectFolder(request.Name, request.ProjectId);
         string project = Path.Combine(places.Installed, projectName);
         string logs = Path.Combine(project, LogFolder);
+        InstalledEntry entry;
+        Handover handover;
         var undo = new Undo();
         try
         {
@@ -134,6 +136,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
 
             step("Starting");
+            handover = BeginHandover(target.Pool);
             StartAgain(target.Pool, undo);
             iis.StartSite(target.Site);
 
@@ -141,7 +144,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             IReadOnlyList<DeployVersion> versions = Keep([request.Version, .. (isUpdate ? before!.Project.Versions : []).Where(v => v.Id != version)], version);
             Dictionary<string, string> folders = versions.ToDictionary(v => v.Id, v => v.Id == version ? Path.GetFileName(folder) : before!.Folders[v.Id]);
             StoredApplication? replaced = isUpdate ? before!.Before : there is null || OwnerOf(all, site!, there) is not null ? null : there;
-            var entry = new InstalledEntry(new InstalledProject(request.ProjectId, request.Name, request.Kind, target, version, versions), projectName, folders, replaced);
+            entry = new InstalledEntry(new InstalledProject(request.ProjectId, request.Name, request.Kind, target, version, versions), projectName, folders, replaced);
             if (before is null)
             {
                 undo.Add(() => _list.Forget(request.ProjectId));
@@ -176,10 +179,11 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
         }
 
+        // After that: the process from before holds its files until it has ended.
+        DeployStatus status = await FinishAsync(entry, handover, step, ct).ConfigureAwait(false);
         step("Deleting versions that are too old");
         CleanUp(project);
-        step("Asking the app");
-        return (await StatusAsync([request.ProjectId], CancellationToken.None).ConfigureAwait(false))[request.ProjectId];
+        return status;
     }
 
     public async Task<DeployStatus> SwitchAsync(Guid projectId, string version, CancellationToken ct)
@@ -201,6 +205,8 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
 
         string folder = FolderOf(entry, version);
+        Handover handover;
+        InstalledEntry switched = entry with { Project = entry.Project with { LiveVersion = version } };
         var undo = new Undo();
         try
         {
@@ -209,10 +215,11 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             ct.ThrowIfCancellationRequested();
             undo.Add(there is null ? () => iis.RemoveApplication(site.Name, target.Path) : () => PutBack(site.Name, there));
             iis.SetApplication(site.Name, target.Path, pool.Name, folder);
+            handover = BeginHandover(pool.Name);
             StartAgain(pool.Name, undo);
             iis.StartSite(site.Name);
             undo.Add(() => _list.Save(entry));
-            _list.Save(entry with { Project = entry.Project with { LiveVersion = version } });
+            _list.Save(switched);
             undo.Forget();
         }
         catch (Exception ex)
@@ -220,7 +227,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             throw Failed(ex, undo, ct);
         }
 
-        return (await StatusAsync([projectId], CancellationToken.None).ConfigureAwait(false))[projectId];
+        return await FinishAsync(switched, handover, _ => { }, ct).ConfigureAwait(false);
     }
 
     public void DeleteVersion(Guid projectId, string version)
@@ -288,7 +295,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
     }
 
-    public void SetPoolAccount(string name, IisAccount account)
+    public async Task SetPoolAccountAsync(string name, IisAccount account, CancellationToken ct)
     {
         StoredIis now = iis.Read();
         StoredPool pool = PoolIn(now, name);
@@ -313,6 +320,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             LetPoolRead(site.At("/")!.Folder, changed, pool);
         }
 
+        Handover handover = BeginHandover(pool.Name);
         iis.SetAccount(pool.Name, account);
         bool stoppedByIis = pool.State != IisRunState.Started && FailureOf(pool.Name, events.Read(TimeSpan.FromDays(1), 200), _list.Made()) is not null;
         Touch(pool.Name);
@@ -325,12 +333,19 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             // IIS had stopped it because of the account. A pool that the user stopped stays so.
             iis.StartPool(pool.Name);
         }
+        else
+        {
+            return;
+        }
+
+        await FinishPoolAsync(handover, ct).ConfigureAwait(false);
     }
 
-    public void ChangePool(string name, PoolAction action)
+    public async Task ChangePoolAsync(string name, PoolAction action, CancellationToken ct)
     {
         StoredIis now = iis.Read();
         StoredPool pool = PoolIn(now, name);
+        Handover? handover = null;
         switch (action)
         {
             case PoolAction.Start:
@@ -340,6 +355,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                 iis.StopPool(pool.Name);
                 break;
             case PoolAction.Recycle:
+                handover = BeginHandover(pool.Name);
                 iis.RecyclePool(pool.Name);
                 break;
             case PoolAction.Delete:
@@ -356,6 +372,10 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
 
         Touch(pool.Name);
+        if (handover is not null)
+        {
+            await FinishPoolAsync(handover, ct).ConfigureAwait(false);
+        }
     }
 
     public void CreateSite(string name, IisBinding binding, string pool)
@@ -436,13 +456,14 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         iis.SetApplication(site.Name, application.Path, application.Pool, folder);
     }
 
-    public void SetPoolOf(string siteName, string path, string poolName)
+    public async Task SetPoolOfAsync(string siteName, string path, string poolName, CancellationToken ct)
     {
         StoredIis now = iis.Read();
         StoredSite site = SiteIn(now, siteName);
         StoredApplication application = ApplicationIn(site, path);
         StoredPool pool = PoolIn(now, poolName);
         InstalledEntry? owner = OwnerOf(_list.All(), site, application);
+        Handover handover = BeginHandover(pool.Name);
         var undo = new Undo();
         try
         {
@@ -459,7 +480,8 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             iis.SetApplication(site.Name, application.Path, pool.Name, application.Folder);
             if (owner is not null)
             {
-                _list.Save(owner with { Project = owner.Project with { Target = owner.Project.Target with { Pool = pool.Name } } });
+                owner = owner with { Project = owner.Project with { Target = owner.Project.Target with { Pool = pool.Name } } };
+                _list.Save(owner);
             }
 
             undo.Forget();
@@ -467,6 +489,12 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         catch (Exception ex)
         {
             throw Failed(ex, undo, CancellationToken.None);
+        }
+
+        // The new pool has not run this application, so its processes need no change; only the way of the requests does.
+        if (owner is not null)
+        {
+            await FinishMoveAsync(owner, handover, ct).ConfigureAwait(false);
         }
     }
 

@@ -15,6 +15,8 @@ internal interface IRights
     /// <summary>Exactly these may read the version, besides administrators.</summary>
     void LetRead(string folder, IReadOnlyCollection<SecurityIdentifier> readers);
 
+    void LetReadFile(string file, IReadOnlyCollection<SecurityIdentifier> readers);
+
     /// <summary>Exactly these may write files here, besides administrators. They can make no folders, and so no links to elsewhere.</summary>
     void LetLog(string folder, IReadOnlyCollection<SecurityIdentifier> writers);
 }
@@ -67,6 +69,20 @@ internal sealed class WindowsRights : IRights
     }
 
     public void LetRead(string folder, IReadOnlyCollection<SecurityIdentifier> readers) => new DirectoryInfo(folder).SetAccessControl(ForVersion(readers));
+
+    public void LetReadFile(string file, IReadOnlyCollection<SecurityIdentifier> readers)
+    {
+        var rules = new FileSecurity();
+        rules.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        rules.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, AccessControlType.Allow));
+        rules.AddAccessRule(new FileSystemAccessRule(System, FileSystemRights.FullControl, AccessControlType.Allow));
+        foreach (SecurityIdentifier reader in readers)
+        {
+            rules.AddAccessRule(new FileSystemAccessRule(reader, FileSystemRights.ReadAndExecute, AccessControlType.Allow));
+        }
+
+        new FileInfo(file).SetAccessControl(rules);
+    }
 
     public void LetLog(string folder, IReadOnlyCollection<SecurityIdentifier> writers) => new DirectoryInfo(folder).SetAccessControl(ForLogs(writers));
 
