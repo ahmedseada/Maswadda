@@ -36,6 +36,13 @@ public sealed class EnvironmentOutputLines : ObservableCollection<EnvironmentOut
         Change(() => ((List<EnvironmentOutputLine>)Items).AddRange(lines));
     }
 
+    /// <summary>The selected lines as text, in the order of the list and not of the selecting; all when none is selected.</summary>
+    public string TextOf(IList? selected)
+    {
+        HashSet<object>? chosen = selected is { Count: > 0 } ? [.. selected.Cast<object>()] : null; // asking the list itself takes seconds for thousands
+        return string.Join(Environment.NewLine, chosen is null ? this : this.Where(chosen.Contains));
+    }
+
     public void Replace(IEnumerable<EnvironmentOutputLine> lines) => Change(() =>
     {
         Items.Clear();
@@ -74,7 +81,7 @@ public sealed class EnvironmentOutput : ObservableObject, IDisposable
         Service = service;
         _open = open;
         _ui = ui;
-        CopyCommand = new RelayCommand<IList>(selected => copy(string.Join(Environment.NewLine, selected is { Count: > 0 } ? Lines.Where(selected.Contains) : Lines)), onError: onError);
+        CopyCommand = new RelayCommand<IList>(selected => copy(Lines.TextOf(selected)), onError: onError);
         ClearCommand = new RelayCommand(Clear, onError: onError);
         _ = ReadAsync(onError);
     }

@@ -1,4 +1,3 @@
-using System.Collections.Specialized;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -112,74 +111,5 @@ public sealed class EnvironmentRowPanel : DockPanel
         ActionMenuBuilder.Populate(menu, row.BuildMenu());
         menu.IsOpen = true;
         e.Handled = true;
-    }
-}
-
-/// <summary>The output list. It stays at the end while <see cref="Follow"/> is set; scrolling up lets go, scrolling to the end takes hold again.</summary>
-public sealed class EnvironmentOutputList : ListBox
-{
-    public static readonly DependencyProperty FollowProperty = DependencyProperty.Register(nameof(Follow), typeof(bool), typeof(EnvironmentOutputList),
-        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, _) => ((EnvironmentOutputList)d).ShowEnd()));
-
-    public EnvironmentOutputList()
-    {
-        AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScrolled));
-        CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, (_, _) => CopyCommand?.Execute(SelectedItems), (_, e) => e.CanExecute = SelectedItems.Count > 0));
-    }
-
-    public bool Follow
-    {
-        get => (bool)GetValue(FollowProperty);
-        set => SetValue(FollowProperty, value);
-    }
-
-    public static readonly DependencyProperty CopyCommandProperty = DependencyProperty.Register(nameof(CopyCommand), typeof(ICommand), typeof(EnvironmentOutputList));
-
-    /// <summary>Ctrl+C (parameter: the selected lines).</summary>
-    public ICommand? CopyCommand
-    {
-        get => (ICommand?)GetValue(CopyCommandProperty);
-        set => SetValue(CopyCommandProperty, value);
-    }
-
-    protected override void OnItemsChanged(NotifyCollectionChangedEventArgs e)
-    {
-        base.OnItemsChanged(e);
-        ShowEnd();
-    }
-
-    private void ShowEnd()
-    {
-        if (Follow && Items.Count > 0 && FindScroller(this) is { } scroller)
-        {
-            scroller.ScrollToEnd();
-        }
-    }
-
-    private void OnScrolled(object sender, ScrollChangedEventArgs e)
-    {
-        // Only the user moves it without a change of its content or size.
-        if (e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0 && e.VerticalChange != 0)
-        {
-            SetCurrentValue(FollowProperty, e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 1);
-        }
-        else if (Follow && e.ExtentHeightChange != 0)
-        {
-            ShowEnd();
-        }
-    }
-
-    private static ScrollViewer? FindScroller(DependencyObject parent)
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
-            if (child as ScrollViewer is { } found || (found = FindScroller(child)!) is not null)
-            {
-                return found;
-            }
-        }
-
-        return null;
     }
 }
