@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Deploy;
 using Maswadda.Application.Launcher;
 
 namespace Maswadda.App.Elements;
@@ -128,6 +129,8 @@ public sealed class EnvironmentServiceRow : ObservableObject
     private bool _isMoreOpen;
     private bool _isNew;
     private bool _isBusy;
+    private bool _isPublishable;
+    private Guid? _seenPublish;
 
     public EnvironmentServiceRow(EnvironmentElementViewModel owner, LauncherApp app)
     {
@@ -138,6 +141,8 @@ public sealed class EnvironmentServiceRow : ObservableObject
         StopCommand = new AsyncRelayCommand(() => _owner.StopAsync(this), onError: _owner.OnError);
         RestartCommand = new AsyncRelayCommand(() => _owner.RestartAsync(this), onError: _owner.OnError);
         OutputCommand = new RelayCommand(() => _owner.ShowOutput(this), onError: _owner.OnError);
+        PublishCommand = new AsyncRelayCommand(() => _owner.PublishAsync(this), onError: _owner.OnError);
+        CancelPublishCommand = new RelayCommand(() => Publish?.Cancel(), onError: _owner.OnError);
         OpenInIdeCommand = new AsyncRelayCommand(() => _owner.OpenInIdeAsync(this), onError: _owner.OnError);
         TerminalCommand = new AsyncRelayCommand(() => _owner.OpenTerminalAsync(this), onError: _owner.OnError);
         OpenFolderCommand = new AsyncRelayCommand(() => _owner.OpenFolderAsync(this), onError: _owner.OnError);
@@ -160,6 +165,11 @@ public sealed class EnvironmentServiceRow : ObservableObject
     public ICommand RestartCommand { get; }
 
     public ICommand OutputCommand { get; }
+
+    /// <summary>Publishes the project into a Deploy card; asks first when an npm project has several environments.</summary>
+    public ICommand PublishCommand { get; }
+
+    public ICommand CancelPublishCommand { get; }
 
     public ICommand OpenInIdeCommand { get; }
 
@@ -201,7 +211,28 @@ public sealed class EnvironmentServiceRow : ObservableObject
 
     public bool CanStart => !IsAlive && !IsBusy;
 
-    public bool CanShowOutput => RunId is not null;
+    public bool CanShowOutput => OutputId is not null;
+
+    /// <summary>What its output view shows: the last start or the last publish, whichever is newer.</summary>
+    internal Guid? OutputId => Publish is { } publish && (RunId is null || publish.StartedAt >= _status.Run!.StartedAt) ? publish.Id : RunId;
+
+    private PublishRun? Publish => _owner.PublishOf(App.Id);
+
+    /// <summary>It is a project that can be published, and there are Deploy cards.</summary>
+    public bool CanPublish => _isPublishable;
+
+    public bool IsPublishing => Publish is { State: PublishState.Publishing };
+
+    /// <summary>The last publish until the next action on the row.</summary>
+    private string PublishText => Publish is not { } publish || publish.Id == _seenPublish ? string.Empty : publish.State switch
+    {
+        PublishState.Publishing => $"Publishing{Of(publish)}…",
+        PublishState.Done => $"Published{Of(publish)}.",
+        PublishState.Failed => $"Not published. {publish.Reason}",
+        _ => "Publishing was cancelled."
+    };
+
+    private static string Of(PublishRun publish) => publish.Environment.Length > 0 ? $" ({publish.Environment})" : string.Empty;
 
     /// <summary>A start or stop is under way.</summary>
     public bool IsBusy
@@ -255,6 +286,7 @@ public sealed class EnvironmentServiceRow : ObservableObject
 
     /// <summary>One soft line under the name: a problem, or something to finish in the setup.</summary>
     public string Hint => Notice.Length > 0 ? Notice
+        : PublishText.Length > 0 ? PublishText
         : _status.NeedsRestart ? "Restart to apply your changes."
         : _status is { IsAlive: true, PortWasTaken: true } ? $"Another program already used {PortText} at the start."
         : NeedsCommand ? "Add a start command."
@@ -262,6 +294,9 @@ public sealed class EnvironmentServiceRow : ObservableObject
         : string.Empty;
 
     public bool HasHint => Hint.Length > 0;
+
+    /// <summary>The line tells how it goes, and is no problem.</summary>
+    public bool IsHintQuiet => Notice.Length == 0 && PublishText.Length > 0 && Publish?.State != PublishState.Failed;
 
     private bool NeedsCommand => StartCommand.Length == 0 && App.Path.Length > 0 && _look is not null && _owner.IsFolder(App.Path);
 
@@ -411,6 +446,8 @@ public sealed class EnvironmentServiceRow : ObservableObject
         }
     }
 
+    public static string PublishTip => "Builds it for publishing and puts the result into a Deploy card";
+
     /// <summary>The row's right-click menu.</summary>
     public IReadOnlyList<ActionDescriptor> BuildMenu()
     {
@@ -420,6 +457,15 @@ public sealed class EnvironmentServiceRow : ObservableObject
         if (IsAlive)
         {
             menu.Add("service.restart", "Restart", RestartCommand, ActionGroups.Open, 1);
+        }
+
+        if (IsPublishing)
+        {
+            menu.Add("service.cancelPublish", "Cancel Publishing", CancelPublishCommand, ActionGroups.Open, 6);
+        }
+        else if (CanPublish)
+        {
+            menu.Add("service.publish", "Publish", PublishCommand, ActionGroups.Open, 6, toolTip: PublishTip, iconKey: "IconEnvironmentPublish");
         }
 
         if (!isWeb)
@@ -458,6 +504,18 @@ public sealed class EnvironmentServiceRow : ObservableObject
         }
 
         OnPropertyChanged(string.Empty);
+    }
+
+    internal void PublishChanged() => OnPropertyChanged(string.Empty);
+
+    /// <summary>The user went on to something else: how the last publish went is no longer said.</summary>
+    internal void ForgetPublish()
+    {
+        if (!IsPublishing)
+        {
+            _seenPublish = Publish?.Id;
+            NotifyHint();
+        }
     }
 
     internal void Tick() => OnPropertyChanged(nameof(TimeText));
@@ -514,11 +572,20 @@ public sealed class EnvironmentServiceRow : ObservableObject
             OnPropertyChanged(string.Empty);
             _owner.RefreshCount();
         }
+
+        bool isPublishable = await _owner.CanPublishAsync(App);
+        if (path == App.Path && isPublishable != _isPublishable)
+        {
+            _isPublishable = isPublishable;
+            OnPropertyChanged(nameof(CanPublish));
+            _owner.RefreshCount();
+        }
     }
 
     private void NotifyHint()
     {
         OnPropertyChanged(nameof(Hint));
         OnPropertyChanged(nameof(HasHint));
+        OnPropertyChanged(nameof(IsHintQuiet));
     }
 }

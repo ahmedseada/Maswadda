@@ -21,6 +21,8 @@
     <Geometry x:Key="IconEnvironmentRestart">M 12.8,6 A 5.2,5.2 0 1 0 13.2,9.2 M 13.2,2.6 L 13.2,6.2 L 9.6,6.2</Geometry>
     <Geometry x:Key="IconEnvironmentOutput">M 3,4.5 L 13,4.5 M 3,8 L 13,8 M 3,11.5 L 10,11.5</Geometry>
 
+    <Geometry x:Key="IconEnvironmentPublish">M 8,11 L 8,2.5 M 4.6,5.8 L 8,2.5 L 11.4,5.8 M 2.5,10.5 L 2.5,13.5 L 13.5,13.5 L 13.5,10.5</Geometry>
+
     <!-- Names, paths and commands read left to right on every card. -->
     <Style x:Key="EnvironmentBoxStyle" TargetType="TextBox" BasedOn="{StaticResource ModernSearchBoxStyle}">
         <Setter Property="Padding" Value="5,2"/>
@@ -226,6 +228,14 @@
                     <Path Data="{StaticResource IconPlay}" Style="{StaticResource EnvironmentGlyphStyle}" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
                 </Button>
 
+                <!-- Seen on hover and with the keyboard; it keeps its place, so nothing moves. -->
+                <Grid x:Name="PublishPlace" DockPanel.Dock="Right" Visibility="{Binding (elements:ElementChrome.Owner).CanPublishAny, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}">
+                    <Button x:Name="Publish" Command="{Binding PublishCommand}" Opacity="0" Style="{StaticResource EnvironmentRowButtonStyle}" ToolTip="Publish" AutomationProperties.Name="Publish">
+                        <Path Data="{StaticResource IconEnvironmentPublish}" Style="{StaticResource EnvironmentGlyphStyle}"/>
+                    </Button>
+                    <Button x:Name="CancelPublish" Command="{Binding CancelPublishCommand}" Style="{StaticResource EnvironmentRowButtonStyle}" Content="×" FontSize="14" ToolTip="Cancel publishing" Visibility="Collapsed" AutomationProperties.Name="Cancel publishing"/>
+                </Grid>
+
                 <TextBlock x:Name="Time" DockPanel.Dock="Right" Width="50" Text="{Binding TimeText}" FontSize="11" Opacity="0.75" VerticalAlignment="Center" FlowDirection="LeftToRight" Typography.NumeralAlignment="Tabular"/>
                 <TextBlock x:Name="Port" DockPanel.Dock="Right" Width="44" Text="{Binding PortText}" FontSize="11" Opacity="0.75" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
                 <TextBlock x:Name="State" DockPanel.Dock="Right" Width="92" Text="{Binding StateText}" ToolTip="{Binding StateText}" FontSize="11.5" Opacity="0.85" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -239,7 +249,7 @@
                         </Button.InputBindings>
                         <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     </Button>
-                    <TextBlock Text="{Binding Hint}" FontSize="10.5" Margin="0,0,4,2" TextWrapping="Wrap" MaxHeight="44" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource WarningBrush}" ToolTip="{Binding Hint}"
+                    <TextBlock x:Name="Hint" Text="{Binding Hint}" FlowDirection="LeftToRight" FontSize="10.5" Margin="0,0,4,2" TextWrapping="Wrap" MaxHeight="44" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource WarningBrush}" ToolTip="{Binding Hint}"
                                Visibility="{Binding HasHint, Converter={StaticResource BoolToVisibility}}"/>
                 </StackPanel>
             </elements:EnvironmentRowPanel>
@@ -252,7 +262,30 @@
                 <Setter TargetName="Start" Property="Visibility" Value="Visible"/>
                 <Setter TargetName="NoRestart" Property="Visibility" Value="Visible"/>
             </DataTrigger>
+            <DataTrigger Binding="{Binding IsHintQuiet}" Value="True">
+                <Setter TargetName="Hint" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            </DataTrigger>
+            <!-- The line is English: read from the right its brackets and dots would change places. -->
+            <Trigger SourceName="Row" Property="FlowDirection" Value="RightToLeft">
+                <Setter TargetName="Hint" Property="TextAlignment" Value="Right"/>
+            </Trigger>
+            <DataTrigger Binding="{Binding CanPublish}" Value="False">
+                <Setter TargetName="Publish" Property="Visibility" Value="Hidden"/>
+            </DataTrigger>
+            <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                <Setter TargetName="Publish" Property="Opacity" Value="1"/>
+            </Trigger>
+            <Trigger SourceName="Row" Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="Publish" Property="Opacity" Value="1"/>
+            </Trigger>
+            <DataTrigger Binding="{Binding IsPublishing}" Value="True">
+                <Setter TargetName="Publish" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="CancelPublish" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
             <!-- What does not fit the width of the card. -->
+            <DataTrigger Binding="{Binding HasPublish, RelativeSource={RelativeSource AncestorType=elements:EnvironmentPanel}}" Value="False">
+                <Setter TargetName="PublishPlace" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
             <DataTrigger Binding="{Binding HasTime, RelativeSource={RelativeSource AncestorType=elements:EnvironmentPanel}}" Value="False">
                 <Setter TargetName="Time" Property="Visibility" Value="Collapsed"/>
             </DataTrigger>
@@ -324,6 +357,43 @@
         </Border>
     </DataTemplate>
 
+    <DataTemplate x:Key="EnvironmentPublishTemplate">
+        <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="8,6" Margin="0,6,0,0">
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
+                <ListBox ItemsSource="{Binding First.Environments}" SelectedItem="{Binding First.Environment}" MaxHeight="130" FontSize="12" Background="Transparent" BorderThickness="0" FlowDirection="LeftToRight"
+                         Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.Name="Environment to publish" Visibility="{Binding IsForAll, Converter={StaticResource InverseBoolToVisibility}}"/>
+                <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsForAll, Converter={StaticResource BoolToVisibility}}">
+                    <ItemsControl ItemsSource="{Binding Choices}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,2">
+                                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Environments}" SelectedItem="{Binding Environment}" Width="130" FontSize="12" Margin="8,0,0,0" FlowDirection="LeftToRight" AutomationProperties.Name="Environment"
+                                              Visibility="{Binding HasEnvironments, Converter={StaticResource BoolToVisibility}}"/>
+                                    <CheckBox x:Name="Tick" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Problem}" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding HasProblem, Converter={StaticResource BoolToVisibility}}"/>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DockPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                                        <Setter TargetName="Tick" Property="IsEnabled" Value="False"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <WrapPanel>
+                    <Button Content="Publish" Command="{Binding PublishCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,4,6,0"/>
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,4,0,0"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <DataTemplate x:Key="EnvironmentOutputTemplate">
         <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -381,6 +451,13 @@
                         <Button Command="{Binding StartAllCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,4" Content="▶  Start all" ToolTip="Starts one after another: the next waits until the one before is ready"/>
                         <Button Command="{Binding StopAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,2,4" Content="■  Stop all" ToolTip="{x:Static elements:EnvironmentElementViewModel.StopAllText}"/>
                         <Button Command="{Binding RestartAllCommand}" IsEnabled="{Binding HasAlive}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,0,4" Content="⟳  Restart" ToolTip="Restarts the services of this card that run"/>
+                        <Button Command="{Binding PublishAllCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="2,0,0,4" ToolTip="{x:Static elements:EnvironmentElementViewModel.PublishAllText}" AutomationProperties.Name="Publish all"
+                                Visibility="{Binding CanPublishAny, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconEnvironmentPublish}" Style="{StaticResource EnvironmentGlyphStyle}" Margin="0,0,6,0"/>
+                                <TextBlock Text="Publish"/>
+                            </StackPanel>
+                        </Button>
                     </WrapPanel>
 
                     <TextBlock DockPanel.Dock="Top" Text="{Binding Notice}" FontSize="11.5" TextWrapping="Wrap" MaxHeight="80" Margin="2,2,0,4" Foreground="{DynamicResource WarningBrush}" ToolTip="{Binding Notice}"
@@ -388,6 +465,7 @@
 
                     <StackPanel DockPanel.Dock="Bottom">
                         <ContentControl Content="{Binding Pick}" ContentTemplate="{StaticResource EnvironmentPickTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding HasPick, Converter={StaticResource BoolToVisibility}}"/>
+                        <ContentControl Content="{Binding Publish}" ContentTemplate="{StaticResource EnvironmentPublishTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding HasPublish, Converter={StaticResource BoolToVisibility}}"/>
                         <WrapPanel Margin="0,5,0,0">
                             <Button Content="Done" Command="{Binding DoneChoosingCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,0" Visibility="{Binding IsChoosing, Converter={StaticResource BoolToVisibility}}"/>
                             <Button Content="+ Add service" elements:ElementBehaviors.ActionsMenuOnClick="{Binding AddChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" ToolTip="Or drop it here, or paste it. Adding starts nothing."/>

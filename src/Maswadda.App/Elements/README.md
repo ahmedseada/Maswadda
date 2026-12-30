@@ -397,6 +397,13 @@ read, only when the list is opened, and only its names.
   thing that deletes one. A service is one program, so stopping it shows on every card that has it.
 - `CardGraphRewriter` gives a copied card a new environment id and `copyOf`; the copy makes its environment when it is opened.
 - `LauncherRunner.StopAllAsync` leaves the apps it stops out of the launches going on. The other apps of a launch go on.
+- **Publish** puts a project into a Deploy card. `PublishPlan` (Application/Deploy) says what a folder publishes and with which
+  environments: configurations of `angular.json`, build scripts such as `build:staging`, and for Vite the names of the `.env.<mode>`
+  files. Never open a `.env` file. A mode is offered only when the build script can take it: a build for the wrong environment must not
+  happen without a word. `DeployPublisher` runs the project's own build and copies only the website that this build wrote; an older one is
+  refused. It never installs packages.
+- `PublishRuns` holds the publishes, so one goes on while another pad is open. `DeployFiles` keeps the three newest versions of a project.
+  The Deploy card is reached only through `IDeployCards`; without one registered there is no Publish.
 
 ## Test Server
 

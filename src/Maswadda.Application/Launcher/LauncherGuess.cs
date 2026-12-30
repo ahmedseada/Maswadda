@@ -29,7 +29,7 @@ public static partial class LauncherGuess
     private const int MaxDepth = 3;
     private const int MaxApps = 30;
 
-    private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase) { "node_modules", "bin", "obj", "dist", "packages", "vendor", "wwwroot" };
+    internal static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase) { "node_modules", "bin", "obj", "dist", "packages", "vendor", "wwwroot" };
 
     private static readonly JsonDocumentOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
 
@@ -170,9 +170,9 @@ public static partial class LauncherGuess
         return [.. apps.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
-    private static string NameOf(string folder) => Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) is { Length: > 0 } name ? name : folder;
+    internal static string NameOf(string folder) => Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) is { Length: > 0 } name ? name : folder;
 
-    private static bool IsDotNetProject(string file) => Path.GetExtension(file).ToUpperInvariant() is ".CSPROJ" or ".FSPROJ" or ".VBPROJ";
+    internal static bool IsDotNetProject(string file) => Path.GetExtension(file).ToUpperInvariant() is ".CSPROJ" or ".FSPROJ" or ".VBPROJ";
 
     /// <summary>A program or a web app, and not a project of tests.</summary>
     private static bool CanRun(string project)
@@ -310,7 +310,7 @@ public static partial class LauncherGuess
         return apps;
     }
 
-    private static string? Read(string file)
+    internal static string? Read(string file)
     {
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         if (stream.Length > MaxFile)
@@ -323,7 +323,7 @@ public static partial class LauncherGuess
     }
 
     /// <summary>Null when the file is not as expected.</summary>
-    private static T? InJson<T>(string file, Func<JsonElement, T?> read)
+    internal static T? InJson<T>(string file, Func<JsonElement, T?> read)
         where T : class
     {
         try

@@ -157,6 +157,11 @@ public static class DependencyInjection
         services.AddSingleton<Application.Launcher.LauncherCatalog>();
         services.AddSingleton<Application.Launcher.LauncherRunner>();
 
+        // Publishing for Deploy cards; the cards themselves (IDeployCards) are in the app.
+        services.AddSingleton<Application.Deploy.IDeployPublisher>(_ => new Deploy.DeployPublisher());
+        services.AddSingleton<Application.Deploy.IDeployFiles, Deploy.DeployFiles>();
+        services.AddSingleton<Application.Deploy.PublishRuns>();
+
         // Command cards: what they run ends with Maswadda.
         services.AddSingleton<Launcher.CommandRuns>();
         services.AddSingleton<Application.Launcher.CommandApprovals>();

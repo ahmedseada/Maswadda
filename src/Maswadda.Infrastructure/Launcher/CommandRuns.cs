@@ -174,21 +174,25 @@ public sealed class CommandRun : IDisposable
     private readonly AnonymousPipeServerStream _output;
     private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Action<string>? _onLine;
     private ProcessJob? _job;
     private long _total;
     private int? _exitCode;
     private TimeSpan _duration;
     private bool _wasStopped;
 
-    internal CommandRun(LauncherCommand start, ProcessJob? job, IReadOnlyList<string> secrets)
+    /// <param name="environment">Added to the environment of Maswadda.</param>
+    /// <param name="onLine">Gets every line as it comes, one at a time and on a thread of the run; it must be quick.</param>
+    internal CommandRun(LauncherCommand start, ProcessJob? job, IReadOnlyList<string> secrets, IReadOnlyDictionary<string, string>? environment = null, Action<string>? onLine = null)
     {
+        _onLine = onLine;
         _secrets = [.. secrets.Where(s => s.Length > 0).OrderByDescending(s => s.Length)];
         _job = job ?? ProcessJob.TryCreate(new ProcessJobOptions { AllowBreakaway = false }) ?? throw new Win32Exception("there was no job for it, so it could not be stopped safely.");
         _input = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
         _output = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
         try
         {
-            _process = NativeProcess.Start(new NativeStart(start.CommandLine, start.Folder) { Job = _job, Input = _input.ClientSafePipeHandle, Output = _output.ClientSafePipeHandle });
+            _process = NativeProcess.Start(new NativeStart(start.CommandLine, start.Folder) { Job = _job, Environment = environment, Input = _input.ClientSafePipeHandle, Output = _output.ClientSafePipeHandle });
         }
         catch
         {
@@ -309,6 +313,11 @@ public sealed class CommandRun : IDisposable
     private void Keep(List<string> lines)
     {
         _total += lines.Count;
+        if (_onLine is not null)
+        {
+            lines.ForEach(l => _onLine(Mask(l)));
+        }
+
         foreach (string line in lines.Count > MaxLines ? lines.Skip(lines.Count - MaxLines) : lines)
         {
             _lines.Enqueue(Mask(line));

@@ -59,7 +59,7 @@ public sealed class EnvironmentOutput : ObservableObject, IDisposable
     private const int Spare = 2_000;
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(200);
 
-    private readonly ILauncherProcessPort _processes;
+    private readonly Func<Guid, ILauncherOutput> _open;
     private readonly IUiDeliveryBus _ui;
     private readonly CancellationTokenSource _closing = new();
     private readonly List<EnvironmentOutputLine> _all = [];
@@ -67,11 +67,12 @@ public sealed class EnvironmentOutput : ObservableObject, IDisposable
     private bool _follow = true;
     private Guid? _run;
 
-    public EnvironmentOutput(EnvironmentServiceRow service, ILauncherProcessPort processes, IUiDeliveryBus ui, Action<string> copy, Action<Exception> onError)
+    /// <param name="open">Opens the output of a start or a publish of the service.</param>
+    public EnvironmentOutput(EnvironmentServiceRow service, Func<Guid, ILauncherOutput> open, IUiDeliveryBus ui, Action<string> copy, Action<Exception> onError)
     {
         ArgumentNullException.ThrowIfNull(service);
         Service = service;
-        _processes = processes;
+        _open = open;
         _ui = ui;
         CopyCommand = new RelayCommand<IList>(selected => copy(string.Join(Environment.NewLine, selected is { Count: > 0 } ? Lines.Where(selected.Contains) : Lines)), onError: onError);
         ClearCommand = new RelayCommand(Clear, onError: onError);
@@ -130,11 +131,11 @@ public sealed class EnvironmentOutput : ObservableObject, IDisposable
         {
             while (!_closing.IsCancellationRequested)
             {
-                // After a restart it goes on with the output of the new run.
-                if (Service.RunId is { } run && run != _run)
+                // After a restart it goes on with the output of the new run, or with that of a publish.
+                if (Service.OutputId is { } run && run != _run)
                 {
                     output?.Dispose();
-                    output = _processes.OpenOutput(run);
+                    output = _open(run);
                     _run = run;
                     await _ui.RunOnUiAsync(Clear);
                 }

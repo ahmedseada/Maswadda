@@ -11,11 +11,12 @@ namespace Maswadda.App.Elements;
 
 /// <summary>
 /// The body of the Environment card: takes dropped files, folders and links, and says what fits its width. The columns go
-/// in this order: running time, restart, port, state text. What is left out is in the row's menu or setup.
+/// in this order: publish, running time, restart, port, state text. What is left out is in the row's menu or setup.
 /// </summary>
 public sealed class EnvironmentPanel : Border
 {
     public static readonly DependencyProperty DropCommandProperty = DependencyProperty.Register(nameof(DropCommand), typeof(ICommand), typeof(EnvironmentPanel));
+    public static readonly DependencyProperty HasPublishProperty = Flag(nameof(HasPublish));
     public static readonly DependencyProperty HasTimeProperty = Flag(nameof(HasTime));
     public static readonly DependencyProperty HasRestartProperty = Flag(nameof(HasRestart));
     public static readonly DependencyProperty HasPortProperty = Flag(nameof(HasPort));
@@ -33,6 +34,8 @@ public sealed class EnvironmentPanel : Border
         set => SetValue(DropCommandProperty, value);
     }
 
+    public bool HasPublish => (bool)GetValue(HasPublishProperty);
+
     public bool HasTime => (bool)GetValue(HasTimeProperty);
 
     public bool HasRestart => (bool)GetValue(HasRestartProperty);
@@ -45,6 +48,7 @@ public sealed class EnvironmentPanel : Border
     {
         if (!double.IsInfinity(constraint.Width))
         {
+            SetValue(HasPublishProperty, constraint.Width >= 405);
             SetValue(HasTimeProperty, constraint.Width >= 380);
             SetValue(HasRestartProperty, constraint.Width >= 325);
             SetValue(HasPortProperty, constraint.Width >= 295);

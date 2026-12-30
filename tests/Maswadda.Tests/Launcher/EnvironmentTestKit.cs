@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Maswadda.App.Elements;
 using Maswadda.App.Services;
 using Maswadda.App.ViewModels;
+using Maswadda.Application.Deploy;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Launcher;
 using Maswadda.Application.Ports;
@@ -97,14 +98,20 @@ internal sealed class EnvironmentTestKit : IAsyncDisposable
 
     public EnvironmentElementViewModel Card { get; private set; } = null!;
 
-    public static async Task<EnvironmentTestKit> CreateAsync(EnvironmentElementCore? core = null, double width = 480)
+    public static async Task<EnvironmentTestKit> CreateAsync(EnvironmentElementCore? core = null, double width = 480, PublishRuns? publishes = null)
     {
         var kit = new EnvironmentTestKit();
         kit.Harness = await ElementBoardHarness.CreateAsync((_, provider) =>
         {
             kit.Catalog = provider.GetRequiredService<LauncherCatalog>();
             kit.Runner = new LauncherRunner(kit.Catalog, provider.GetRequiredService<ILauncherRepository>(), kit.Processes, new FakeShellLauncher(), kit.Clock);
-            return new DictionaryServiceProvider().Add<IDateTimeProvider>(kit.Clock).Add(kit.Catalog).Add(kit.Runner).Add<ILauncherProcessPort>(kit.Processes)
+            var services = new DictionaryServiceProvider();
+            if (publishes is not null)
+            {
+                services.Add(publishes);
+            }
+
+            return services.Add<IDateTimeProvider>(kit.Clock).Add(kit.Catalog).Add(kit.Runner).Add<ILauncherProcessPort>(kit.Processes)
                 .Add<IShortcutReader>(new WindowsShortcutReader()).Add<IClipboardPort>(kit.Clipboard)
                 .Add(provider.GetRequiredService<PadVariables>());
         }, new ElementTools(dialogs: kit.Dialogs, clipboard: kit.Clipboard));
