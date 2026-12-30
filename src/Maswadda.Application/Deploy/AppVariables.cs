@@ -24,6 +24,9 @@ public sealed record NeededVariable(string Name, IReadOnlyList<string> Where);
 public sealed record AppVariables(
     IReadOnlyList<NeededVariable> Needed, IReadOnlyDictionary<string, string> Launch, IReadOnlyDictionary<string, string> Own, IReadOnlyList<string> Environments, bool AtBuild, string? Note)
 {
+    /// <summary>Not all of its code could be looked into, so it can read more than <see cref="Needed"/>.</summary>
+    public bool IsUnsure { get; init; }
+
     public const string PutTogether = "Names that an app puts together while it runs can't be found. Add them below.";
 
     public override string ToString() => $"{Needed.Count} variables";
@@ -66,18 +69,21 @@ public static partial class AppVariableScan
         }
 
         string? note = null;
+        bool isUnsure = folder is null;
         if (folder is not null)
         {
             note = Published(found, folder);
+            isUnsure = note is not null || found.HasLeftOut;
         }
 
         if (plan is { Tool: PublishTool.DotNet })
         {
             Source(found, plan.Folder);
+            isUnsure = false;
         }
 
         found.Add(VariableRules.Environment, "ASP.NET Core");
-        return new AppVariables(found.All(), found.Launch, found.Own, [.. new[] { folder, plan?.Folder }.OfType<string>().SelectMany(EnvironmentsIn).Append("Production").Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)], AtBuild: false, note);
+        return new AppVariables(found.All(), found.Launch, found.Own, [.. new[] { folder, plan?.Folder }.OfType<string>().SelectMany(EnvironmentsIn).Append("Production").Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)], AtBuild: false, note) { IsUnsure = isUnsure };
     }
 
     /// <summary>The names that a program or library gives to Environment.GetEnvironmentVariable and ExpandEnvironmentVariables as they are.</summary>
@@ -206,6 +212,10 @@ public static partial class AppVariableScan
                 {
                     found.Add(name, Path.GetFileName(program));
                 }
+            }
+            else
+            {
+                found.HasLeftOut = true;
             }
         }
 
@@ -406,6 +416,9 @@ public static partial class AppVariableScan
         private long _read;
 
         public CancellationToken Ct => ct;
+
+        /// <summary>A program was too big to be read.</summary>
+        public bool HasLeftOut { get; set; }
 
         public Dictionary<string, string> Launch { get; } = new(StringComparer.OrdinalIgnoreCase);
 

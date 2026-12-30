@@ -150,6 +150,35 @@ public sealed class IisVariableTests : IDisposable
     }
 
     [Fact]
+    public async Task ASecretThatIsNotRead_LeavesTheApp_AndComesBackWhenAVersionReadsIt()
+    {
+        Guid id = Guid.NewGuid();
+        VariableChange key = Set("KEY", Secret, isSecret: true), gone = key with { Value = null, Reach = VariableReach.Nowhere }, follows = Set("KEY", "newer", 5, isSecret: true) with { Reach = VariableReach.WhereItIs };
+        await _b.DeployAsync(_b.Request(_b.Net("Shop"), Place, id) with { Variables = [key, Set("A", "1")] });
+        await _b.DeployAsync(_b.Request(_b.Net("Shop"), Place, id, "v2", 2) with { Variables = [follows] });
+        Assert.Equal("newer", Now()["KEY"]);
+        await _b.DeployAsync(_b.Request(_b.Net("Shop"), Place, id, "v3", 3) with { Variables = [gone] });
+        Assert.Equal("newer", Now()["KEY"]); // set here after that was said
+        await _b.DeployAsync(_b.Request(_b.Net("Shop"), Place, id, "v4", 4) with { Variables = [gone with { SetAt = follows.SetAt }] });
+        Assert.Equal(["A"], Now().Keys);
+        await _b.DeployAsync(_b.Request(_b.Net("Shop"), Place, id, "v5", 5) with { Variables = [follows] });
+        Assert.Equal(["A"], Now().Keys); // it has none, so it gets none
+        await _b.DeployAsync(_b.Request(_b.Net("Shop"), Place, id, "v6", 6) with { Variables = [key] });
+        Assert.Equal(Secret, Now()["KEY"]);
+
+        // A project's own is not the card's to take.
+        await _b.Work.SetVariablesAsync(id, [Set("KEY", "own", 9, isSecret: true, isOfProject: true)], default);
+        await _b.Work.SetVariablesAsync(id, [gone, Set("A", "2", 10)], default);
+        Assert.Equal(("own", "2"), (Now()["KEY"], Now()["A"]));
+
+        // An app that needs it after all has it again.
+        await _b.Work.SetVariablesAsync(id, [Set("KEY", Secret, 11, isSecret: true, decides: true)], default);
+        _b.Probe.EndsWith = config => !config.Contains(Secret, StringComparison.Ordinal);
+        Assert.NotNull((await _b.Work.SetVariablesAsync(id, [gone], default)).Refused);
+        Assert.Equal(Secret, Now()["KEY"]);
+    }
+
+    [Fact]
     public async Task ANoteThatCameWithTheFiles_MeansNothing_AndPagesGetNone()
     {
         Guid id = Guid.NewGuid();

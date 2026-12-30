@@ -32,10 +32,10 @@ public sealed class DeployVariableWindows(VariableSetter setter, Func<DeployVari
                 return null;
             }
 
-            (variables, _) = await setter.ReadAsync(card, apps, read, ct);
+            (variables, read) = await setter.ReadAsync(card, apps, read, ct);
         }
 
-        return await Task.Run(() => apps.ToDictionary(id => id, id => setter.ChangesOf(variables, card.List, id)), ct);
+        return await Task.Run(() => apps.ToDictionary(id => id, id => setter.ChangesOf(variables, card.List, id, read.First(p => p.Project.Id == id).Found)), ct);
     }
 
     public Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default) => setter.ForDeployAsync(card, project, ct);

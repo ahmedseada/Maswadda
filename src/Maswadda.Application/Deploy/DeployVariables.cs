@@ -150,6 +150,21 @@ public sealed record DeployVariables
         return all;
     }
 
+    /// <summary>
+    /// Whether the card's value goes to a project. A secret goes only to those that read it, here or on the computer that exported the card.
+    /// </summary>
+    public VariableReach ReachOf(Guid project, StoredVariable ofCard, AppVariables found)
+    {
+        ArgumentNullException.ThrowIfNull(ofCard);
+        ArgumentNullException.ThrowIfNull(found);
+        return ofCard is not { IsSecret: true, State: VariableState.Set } || found.Needed.Any(n => VariableRules.Same(n.Name, ofCard.Name)) || SaysItReads(project, ofCard.Name) ? VariableReach.Given
+            : found.IsUnsure ? VariableReach.WhereItIs : VariableReach.Nowhere;
+    }
+
+    /// <summary>The computer that exported the card found the name in the project, or had a value only for it.</summary>
+    public bool SaysItReads(Guid project, string name) =>
+        Suggested.Any(s => s.Project == IdOf(project) && VariableRules.Same(s.Name, name) && (s.Where.Length > 0 || s.Origin == VariableOrigin.Project));
+
     /// <summary>What these projects have, each under its own id.</summary>
     public DeployVariables OnlyFor(IReadOnlyCollection<Guid> projects) => For(projects.Distinct().ToDictionary(p => p));
 

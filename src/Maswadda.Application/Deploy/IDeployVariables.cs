@@ -6,7 +6,14 @@ namespace Maswadda.Application.Deploy;
 /// <param name="Environment">What that version was published for.</param>
 /// <param name="IsDeployed">It is at its place in the IIS of this computer; before IIS was asked: it probably is.</param>
 /// <param name="Pool">The pool it runs in; null when IIS is not known.</param>
-public sealed record VariableProject(Guid Id, string Name, DeployKind Kind, string Source, string? Folder, string Environment, bool IsDeployed, IisPool? Pool = null);
+public sealed record VariableProject(Guid Id, string Name, DeployKind Kind, string Source, string? Folder, string Environment, bool IsDeployed, IisPool? Pool = null)
+{
+    /// <summary>The files of the version that runs, when <see cref="Folder"/> is a newer one.</summary>
+    public string? LiveFolder { get; init; }
+
+    /// <summary>What else runs in its pool, by its name on a card or its place in IIS.</summary>
+    public IReadOnlyList<string> PoolMates { get; init; } = [];
+}
 
 /// <summary>What the variables need of a Deploy card. The card implements it. <see cref="ConnectAsync"/> and <see cref="ChangeAsync"/> are called from any thread.</summary>
 public interface IVariableCard

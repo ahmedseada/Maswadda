@@ -50,7 +50,7 @@ public sealed class IisHelperTests : IDisposable
             new DeployCommand.CreatePool("p", new IisAccount(IisIdentity.ServiceAccount, "u", "secret")), new DeployCommand.SetPoolAccount("p", new IisAccount(IisIdentity.LocalService)), new DeployCommand.ChangePool("p", PoolAction.Recycle),
             new DeployCommand.CreateSite("s", binding, "p"), new DeployCommand.SetSiteBindings("s", [binding]), new DeployCommand.SetFolder("s", "/", "C:\\x"), new DeployCommand.SetPoolOf("s", "/", "p"), new DeployCommand.ChangeSite("s", SiteAction.Stop),
             new DeployCommand.Variables(Guid.NewGuid()), new DeployCommand.RevealVariable(Guid.NewGuid(), "A"), new DeployCommand.SetVariables(Guid.NewGuid(), [new VariableChange("A", "secret", true, DateTimeOffset.UnixEpoch)]),
-            new DeployCommand.ComputerVariables(), new DeployCommand.SetComputerVariables([new VariableChange("A", "secret", false, DateTimeOffset.UnixEpoch)]), new DeployCommand.PutComputerVariableBack("A"), new DeployCommand.RestartIis()
+            new DeployCommand.ComputerVariables(), new DeployCommand.SetComputerVariables([new VariableChange("A", "secret", false, DateTimeOffset.UnixEpoch)]), new DeployCommand.PutComputerVariableBack("A"), new DeployCommand.RestartIis(), new DeployCommand.IisStart()
         ];
         Assert.Equal(typeof(DeployCommand).GetNestedTypes().Length, all.Length);
         foreach (DeployCommand command in all)

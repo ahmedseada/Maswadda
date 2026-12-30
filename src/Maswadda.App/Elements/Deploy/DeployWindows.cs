@@ -543,6 +543,20 @@ internal static partial class DeployTexts
     /// <summary>The first web address in a message, for example Microsoft's page of something that is missing.</summary>
     public static string? AddressIn(string? text) => text is not null && Address().Match(text) is { Success: true } found && Uri.TryCreate(found.Value, UriKind.Absolute, out _) ? found.Value : null;
 
+    /// <summary>An address without what is the same everywhere. A long one loses its middle, because its end tells the projects apart.</summary>
+    public static string ShortAddress(string address, int most = 30)
+    {
+        const string Http = "http://", Here = "localhost";
+        string text = address.StartsWith(Http, StringComparison.OrdinalIgnoreCase) ? address[Http.Length..] : address;
+        if (text.StartsWith(Here, StringComparison.OrdinalIgnoreCase) && text.Contains('/', StringComparison.Ordinal) && text[Here.Length] is '/' or ':')
+        {
+            text = text[Here.Length..];
+        }
+
+        int start = (most - 1) / 3;
+        return text.Length <= most ? text : $"{text[..start]}…{text[^(most - 1 - start)..]}";
+    }
+
     public static string? LinkText(string? address) => address is null ? null : $"Open {new Uri(address).Host}";
 
     [GeneratedRegex(@"https://[^\s""“”<>]*[^\s""“”<>.,;:!?)]")]

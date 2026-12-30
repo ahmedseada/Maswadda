@@ -68,7 +68,7 @@ public sealed partial class DeployCardTests
 
     /// <summary>What a project would get, in the list that it is in.</summary>
     private async Task<string> ValuesAsync(DeployElementViewModel card, DeployRow row) =>
-        string.Join(' ', _setter.ChangesOf(await _store.ReadAsync(card.Id), DeployVariables.KeyOf(row.Project.List), row.Project.Id).Select(v => $"{v.Name}={v.Value}").Order());
+        string.Join(' ', _setter.ChangesOf(await _store.ReadAsync(card.Id), DeployVariables.KeyOf(row.Project.List), row.Project.Id, null).Select(v => $"{v.Name}={v.Value}").Order());
 
     [Fact]
     public Task Clicks_OnTheVariables() => InOwnProcessAsync(nameof(Clicks_OnTheVariables), async () =>
@@ -433,6 +433,72 @@ public sealed partial class DeployCardTests
         DeployException no = await Assert.ThrowsAsync<DeployException>(() => bench.ChangeAsync(() => Task.CompletedTask));
         Assert.Equal("It is being deployed. Try again after that.", no.Message);
         await deploy;
+    }
+
+    [Fact]
+    public Task Names_KeepTheirUnderscores_AndAddressesTheirEnd() => InOwnProcessAsync(nameof(Names_KeepTheirUnderscores_AndAddressesTheirEnd), async () =>
+    {
+        DeployElementViewModel card = await ShowPadAsync(
+            Project("vars_api", source: Reads("vars_api", "VARS_KEY")) with { Target = new DeployTarget(IisPlaces.DefaultSite, "/maswadda-vars/vars-api", 80, "", "vars_pool") },
+            Project("vars_report", source: Reads("vars_report", "VARS_KEY")) with { Target = new DeployTarget(IisPlaces.DefaultSite, "/maswadda-vars/a-much-longer-name/vars-report", 80, "", "vars_pool") });
+        card.UpdateSizeFromResize(480, 260, _h.Clock.UtcNow); // as it is added
+        await RunAsync(card.Rows[0].DeployCommand);
+        await RunAsync(card.Rows[1].DeployCommand);
+        await HiddenDesktop.SettleAsync();
+
+        Assert.Equal(["/maswadda-vars/vars-api", "/maswadda…ger-name/vars-report"], card.Rows.Select(r => r.Detail));
+        TextBlock[] details = [.. SmallCard.In<TextBlock>(_padControl).Where(t => t.Name == "Detail" && t.IsVisible)];
+        Assert.Equal(["http://localhost/maswadda-vars/vars-api", "http://localhost/maswadda-vars/a-much-longer-name/vars-report"], details.Select(d => d.ToolTip));
+        Assert.All(details, d =>
+        {
+            var whole = new TextBlock { Text = d.Text, FontSize = d.FontSize, FontFamily = d.FontFamily };
+            whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.True(whole.DesiredSize.Width <= d.ActualWidth + 1, $"{d.Text} is cut: {whole.DesiredSize.Width} of {d.ActualWidth}");
+        });
+        foreach (string theme in new[] { "Dark", "Light" })
+        {
+            System.Windows.Application.Current.Resources = ElementScreen.LoadResources(theme);
+            await HiddenDesktop.SettleAsync();
+            CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), $"fixed-card-addresses-{theme}", 1.5);
+        }
+
+        // A screen reader hears the names as they are: in the lines, in the setup and in IIS.
+        await HiddenDesktop.ClickAsync(NameOf(0));
+        await Eventually.TrueAsync(() => card.Rows[0].IsExpanded);
+        await HiddenDesktop.SettleAsync();
+        Assert.Contains("vars_api", Heard());
+        Assert.Contains("vars_report", Heard());
+        await RunAsync(card.ShowIisCommand);
+        await HiddenDesktop.SettleAsync();
+        Assert.Contains("vars_pool", Heard());
+        Assert.All(Heard(), n => Assert.False(n.Contains("varsapi", StringComparison.Ordinal) || n.Contains("varsreport", StringComparison.Ordinal) || n.Contains("varspool", StringComparison.Ordinal), n));
+
+        // The menu of a name keeps them, too.
+        IReadOnlyList<ActionDescriptor> actions = [new ActionDescriptor("x", "vars_api", new RelayCommand(() => { }))];
+        Assert.Equal("vars_api", new System.Windows.Automation.Peers.MenuItemAutomationPeer(ActionMenuBuilder.BuildMenuItem(actions[0])).GetName());
+
+        string[] Heard() => [.. SmallCard.In<FrameworkElement>(_padControl).Where(e => e.IsVisible).Select(e => System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(e)?.GetName()).OfType<string>()];
+    });
+
+    [Fact]
+    public async Task WhoSharesAPool_IsKnownFromIis()
+    {
+        DeployElementViewModel card = await AddAsync(Project("Vars API", source: Reads("api", "A")), Project("Vars Report", source: Reads("report", "A")));
+        await RunAsync(card.Rows[0].DeployCommand);
+        await RunAsync(card.Rows[1].DeployCommand);
+        DeployTarget[] targets = [.. (await _iis.GetInstalledAsync()).OrderBy(i => i.Name).Select(i => i.Target)];
+        int at = _iis.Pools.FindIndex(p => p.Name == targets[1].Pool);
+        _iis.Pools[at] = _iis.Pools[at] with { Uses = [.. targets.Select(t => t.Site + (t.Path == "/" ? "" : t.Path)), "Other/old"] };
+        await RunAsync(card.RefreshCommand);
+        Assert.Equal(["Vars API", "Other/old"], On(card).Projects[1].PoolMates);
+        Assert.StartsWith("Set restarts Vars Report. Vars API, Other/old can restart too", await TextAsync(card.Rows[1].Project.Id), StringComparison.Ordinal);
+
+        async Task<string> TextAsync(Guid project)
+        {
+            var model = new DeployVariablesViewModel(On(card), _setter, project);
+            await model.LoadAsync();
+            return model.TargetText;
+        }
     }
 
     /// <summary>The pictures for the owner, with invented projects.</summary>

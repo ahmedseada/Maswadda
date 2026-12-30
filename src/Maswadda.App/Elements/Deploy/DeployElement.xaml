@@ -154,7 +154,7 @@
                 <Ellipse DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" Margin="2,1,8,0"/>
                 <Button DockPanel.Dock="Right" x:Name="Cancel" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="Collapsed"/>
                 <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="175">
-                    <TextBlock x:Name="Detail" Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,2,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="Detail" Text="{Binding Detail}" ToolTip="{Binding DetailTip}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,2,0" TextTrimming="CharacterEllipsis"/>
                     <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0">
                         <Button x:Name="Ask" Command="{Binding AskCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding AskText}" AutomationProperties.Name="Publish or deploy">
                             <Path Data="{StaticResource IconDeployUp}" Style="{StaticResource DeployGlyphStyle}"/>

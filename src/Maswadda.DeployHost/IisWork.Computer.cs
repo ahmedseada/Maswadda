@@ -19,6 +19,9 @@ internal interface IComputer
 
     /// <summary>Stops IIS with its process activation service, which holds the system variables, and starts what ran before.</summary>
     void RestartIis();
+
+    /// <summary>When the process activation service started; null when it does not run or Windows does not say.</summary>
+    DateTimeOffset? IisStart();
 }
 
 /// <summary>Windows' system variables. Only what the user set in the window is changed, and the value before is kept.</summary>
@@ -78,6 +81,8 @@ internal sealed partial class IisWork
     }
 
     public void RestartIis() => Computer.RestartIis();
+
+    public DateTimeOffset? IisStart() => Computer.IisStart();
 
     private List<Replaced> ReplacedSoFar()
     {

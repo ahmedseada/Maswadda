@@ -57,7 +57,14 @@ internal sealed class PretendIisVariables(PretendComputer windows) : IIisVariabl
 
         foreach (VariableChange change in changes)
         {
-            Of(projectId)[change.Name] = change;
+            if (change.Reach == VariableReach.Nowhere)
+            {
+                Of(projectId).Remove(change.Name);
+            }
+            else if (change.Reach == VariableReach.Given || Of(projectId).ContainsKey(change.Name))
+            {
+                Of(projectId)[change.Name] = change;
+            }
         }
 
         return Task.FromResult(new VariableResult(new DeployStatus(DeployState.Running)));
@@ -90,6 +97,11 @@ internal sealed class PretendIisVariables(PretendComputer windows) : IIisVariabl
 
         return Task.CompletedTask;
     }
+
+    /// <summary>Somebody restarts it outside of Maswadda.</summary>
+    public DateTimeOffset? Start { get; set; }
+
+    public Task<DateTimeOffset?> GetIisStartAsync(CancellationToken ct = default) => Task.FromResult(Start);
 
     public Task RestartIisAsync(CancellationToken ct = default)
     {

@@ -1,5 +1,7 @@
 using Maswadda.App.Elements;
 using Maswadda.Application.Deploy;
+using Maswadda.Tests.Elements.Conversion;
+using Maswadda.Tests.TestDoubles;
 using Xunit;
 
 namespace Maswadda.Tests.Deploy;
@@ -15,7 +17,7 @@ public sealed class VariableCardTests : IDisposable
     private static VariableWish Wish(string name, string? value, Guid? project = null, VariableState state = VariableState.Set, bool isSecret = false) => new(name, project, state, value, isSecret);
 
     private async Task<Dictionary<string, string?>> ForAsync(Guid project) =>
-        _b.Setter.ChangesOf(await _b.Store.ReadAsync(_b.Id), string.Empty, project).ToDictionary(c => c.Name, c => c.Value);
+        (await _b.Setter.ForDeployAsync(_b, project)).Where(c => c.Reach == VariableReach.Given).ToDictionary(c => c.Name, c => c.Value);
 
     private async Task<DeployVariablesViewModel> OpenAsync(Guid? project = null)
     {
@@ -219,7 +221,7 @@ public sealed class VariableCardTests : IDisposable
         await window.Rows.Single(r => r.Name == "HOSTS").SetCommand.ExecuteAsync();
         Assert.Equal("new", _b.Windows.OfComputer["HOSTS"]);
         Assert.False(_b.Windows.OfComputer.ContainsKey("NEW"));
-        Assert.Contains("Shop has an own value, which wins", window.Rows.Single(r => r.Name == "HOSTS").Said, StringComparison.Ordinal);
+        Assert.Contains("Shop has its own value, which wins", window.Rows.Single(r => r.Name == "HOSTS").Said, StringComparison.Ordinal);
         Assert.DoesNotContain("restart", _b.Iis.Calls);
         Assert.True(window.NeedsRestart);
         Assert.Contains("Default Web Site, Payroll", window.RestartText, StringComparison.Ordinal);
@@ -336,6 +338,221 @@ public sealed class VariableCardTests : IDisposable
         Assert.Equal(2, window.Rows.Count(r => r.Name == "BOTH")); // Admin still has none
         Assert.Contains("read by Admin", window.Rows.First(r => r.Name == "BOTH" && r.NeedsLook).Note, StringComparison.Ordinal);
         _ = admin;
+    }
+
+    /// <summary>As the first export that ran on a server: one name for the card, and a secret for one project only.</summary>
+    [Fact]
+    public async Task AnExportedSecretOfOneProject_HasOneRow_AndGoesOnlyToItsProject()
+    {
+        Guid api = _b.App("Vars API", true, "COLOR", "API_KEY"), report = _b.App("Vars Report", true, "COLOR");
+        await _b.Setter.SetAsync(_b, [Wish("COLOR", "blue"), Wish("API_KEY", Secret, api, isSecret: true)]);
+        using VariableBench there = _b.Exported("SERVER01", (await _b.Setter.ForExportAsync(_b.Id, _ => string.Empty, _b.Projects))(false));
+        var window = new DeployVariablesViewModel(there, there.Setter);
+        await window.LoadAsync();
+        VariableRowViewModel key = Assert.Single(window.Rows, r => r.Name == "API_KEY");
+        Assert.Equal("secret, not exported  ·  only Vars API", key.Note);
+        Assert.Equal("read by Vars API, Vars Report", Assert.Single(window.Rows, r => r.Name == "COLOR").Note.Split("  ·  ")[^1]);
+
+        // A pasted value goes into that row.
+        Assert.True(window.Fill($"API_KEY={Secret}\nCOLOR=red"));
+        Assert.Equal(Secret, key.Value);
+        await window.SetAllCommand.ExecuteAsync();
+        Assert.Equal(["API_KEY", "ASPNETCORE_ENVIRONMENT", "COLOR"], (await there.Setter.ForDeployAsync(there, api)).Select(v => v.Name).Order());
+        Assert.Equal(["ASPNETCORE_ENVIRONMENT", "COLOR"], (await there.Setter.ForDeployAsync(there, report)).Select(v => v.Name).Order());
+        Assert.Single(window.Rows, r => r.Name == "API_KEY");
+    }
+
+    [Fact]
+    public async Task ASecretOfTheCard_GoesOnlyToWhoReadsIt_AndLeavesTheOthers()
+    {
+        Guid api = _b.App("Vars API", true, "API_KEY"), report = _b.App("Vars Report", true, "COLOR"), late = _b.App("Late", true, "COLOR");
+        // From before: everybody got it.
+        VariableChange old = new("API_KEY", "old", true, _b.Clock.UtcNow);
+        _b.Iis.Installed[report] = new(StringComparer.OrdinalIgnoreCase) { ["API_KEY"] = old };
+        await _b.Store.ChangeAsync(_b.Id, v => v.With(string.Empty, null, new StoredVariable("API_KEY", VariableState.Set, null, new TestSecretProtector().Protect("old"), true, _b.Clock.UtcNow)));
+
+        DeployVariablesViewModel window = await OpenAsync();
+        VariableRowViewModel row = Assert.Single(window.Rows, r => r.Name == "API_KEY");
+        Assert.Equal("set, not yet in Vars API  ·  still in Vars Report, which does not read it: Set takes it away  ·  goes only to Vars API", row.Note);
+        Assert.Equal(VariableReach.Nowhere, Assert.Single(await _b.Setter.ForDeployAsync(_b, report)).Reach);
+        Assert.Null(Assert.Single(await _b.Setter.ForDeployAsync(_b, report)).Value); // not even the helper hears it
+        row.Value = Secret;
+        await row.SetCommand.ExecuteAsync();
+        Assert.Equal(["set API_KEY", "set API_KEY"], _b.Iis.Calls); // Late has nothing to lose, so it does not start again
+        Assert.Equal(Secret, _b.Iis.Installed[api]["API_KEY"].Value);
+        Assert.False(_b.Iis.Installed[report].ContainsKey("API_KEY"));
+        row = Assert.Single(window.Rows, r => r.Name == "API_KEY");
+        Assert.Equal(("Set", "set  ·  goes only to Vars API"), (row.Said, row.Note));
+
+        // One project can still have it, in its own window.
+        window = await OpenAsync(report);
+        row = Assert.Single(window.Rows, r => r.Name == "API_KEY");
+        Assert.Equal("the card's secret is not given to it: this app is not known to read it", row.Note);
+        row.Value = "own";
+        await row.SetCommand.ExecuteAsync();
+        Assert.Equal("own", _b.Iis.Installed[report]["API_KEY"].Value);
+
+        // What is no secret stays for all.
+        await _b.Setter.SetAsync(_b, [Wish("COLOR", "blue")]);
+        Assert.Equal("blue", (await ForAsync(late))["COLOR"]);
+        Assert.Equal("blue", (await ForAsync(api))["COLOR"]);
+    }
+
+    [Fact]
+    public async Task AProjectThatCantBeLookedInto_IsNamed_AndKeepsTheSecretItHas()
+    {
+        _b.App("Shop", true, "API_KEY");
+        Guid closed = _b.Add(new VariableProject(Guid.NewGuid(), "Closed", DeployKind.AspNetCore, string.Empty, null, "", true));
+        await _b.Setter.SetAsync(_b, [Wish("API_KEY", "1", isSecret: true)]);
+        Assert.False(_b.Iis.Installed.GetValueOrDefault(closed)?.ContainsKey("API_KEY") == true);
+        VariableRowViewModel row = (await OpenAsync()).Rows.Single(r => r.Name == "API_KEY");
+        Assert.Equal("set  ·  not given to Closed: its code can't be looked into  ·  goes only to Shop", row.Note);
+        Assert.Contains("its code can't be looked into", (await OpenAsync(closed)).Rows.Single(r => r.Name == "API_KEY").Note, StringComparison.Ordinal);
+
+        // It had it from before: it goes on with it, and gets the new one.
+        _b.Iis.Installed[closed] = new(StringComparer.OrdinalIgnoreCase) { ["API_KEY"] = new VariableChange("API_KEY", "1", true, _b.Clock.UtcNow) };
+        await _b.Setter.SetAsync(_b, [Wish("API_KEY", "2", isSecret: true)]);
+        Assert.Equal("2", _b.Iis.Installed[closed]["API_KEY"].Value);
+        Assert.Equal("set  ·  goes only to Shop, Closed", (await OpenAsync()).Rows.Single(r => r.Name == "API_KEY").Note);
+    }
+
+    [Fact]
+    public async Task ASecretThatNobodyIsKnownToRead_IsForTheOnlyProject_AndOtherwiseForNone()
+    {
+        Guid shop = _b.App("Shop", true, "A");
+        DeployVariablesViewModel window = await OpenAsync();
+        window.NewName = "HIDDEN_KEY";
+        window.AddCommand.Execute(null);
+        Assert.Equal(string.Empty, window.NewName);
+        window.Rows.Single(r => r.Name == "HIDDEN_KEY").Value = Secret;
+        await window.Rows.Single(r => r.Name == "HIDDEN_KEY").SetCommand.ExecuteAsync();
+        Assert.Equal(Secret, _b.Iis.Installed[shop]["HIDDEN_KEY"].Value);
+        Assert.Equal("Set", Assert.Single(window.Rows, r => r.Name == "HIDDEN_KEY").Said);
+
+        _b.App("Admin", true, "A");
+        window = await OpenAsync();
+        window.NewName = "OTHER_KEY";
+        window.AddCommand.Execute(null);
+        window.Rows.Single(r => r.Name == "OTHER_KEY").Value = Secret;
+        await window.Rows.Single(r => r.Name == "OTHER_KEY").SetCommand.ExecuteAsync();
+        VariableRowViewModel row = window.Rows.Single(r => r.Name == "OTHER_KEY");
+        Assert.StartsWith("Kept on the card. No app gets it", row.Said, StringComparison.Ordinal);
+        Assert.Equal("set, but no app is known to read it, so none gets it", row.Note);
+        Assert.DoesNotContain(_b.Iis.Installed.Values, v => v.ContainsKey("OTHER_KEY"));
+    }
+
+    [Fact]
+    public async Task WhoSharesThePool_IsNamedBeforeSet()
+    {
+        Guid report = _b.App("Vars Report", true, "COLOR");
+        Assert.Equal("Set restarts Vars Report.", (await OpenAsync(report)).TargetText);
+        _b.Change(report, p => p with { PoolMates = ["Vars API", "Default Web Site/old"] });
+        Assert.Equal("Set restarts Vars Report. Vars API, Default Web Site/old can restart too: they share the application pool.", (await OpenAsync(report)).TargetText);
+        _b.App("Vars API", true, "COLOR");
+        Assert.Equal("Set restarts Vars Report, Vars API. Default Web Site/old can restart too: it shares the application pool.", (await OpenAsync()).TargetText);
+    }
+
+    [Fact]
+    public async Task TheRestartNotice_GoesWithTheChange_UnlessIisHasIt()
+    {
+        _b.App("Shop", true, "HOSTS");
+        _b.Windows.OfComputer["HOSTS"] = "old";
+        DeployVariablesViewModel window = await OpenAsync();
+        window.IsForComputer = true;
+        await ChangeAsync("new");
+        Assert.True(window.NeedsRestart);
+        await window.Rows.Single(r => r.Name == "HOSTS").PutBackCommand.ExecuteAsync();
+        Assert.False(window.NeedsRestart); // IIS never had another one
+
+        // Restarted from here with the changed value: then the old one needs a restart again.
+        await ChangeAsync("new");
+        await window.RestartCommand.ExecuteAsync();
+        Assert.False(window.NeedsRestart);
+        await window.Rows.Single(r => r.Name == "HOSTS").PutBackCommand.ExecuteAsync();
+        Assert.True(window.NeedsRestart);
+        await window.RestartCommand.ExecuteAsync();
+
+        // Restarted by somebody else.
+        await ChangeAsync("newer");
+        Assert.True(window.NeedsRestart);
+        _b.Clock.Advance(TimeSpan.FromMinutes(1));
+        _b.Iis.Start = _b.Clock.UtcNow;
+        _b.Clock.Advance(TimeSpan.FromMinutes(1));
+        await window.Rows.Single(r => r.Name == "HOSTS").PutBackCommand.ExecuteAsync();
+        Assert.True(window.NeedsRestart);
+        _b.Iis.Start = _b.Clock.UtcNow.AddMinutes(1);
+        Assert.False((await OpenAsync()).NeedsRestart);
+
+        async Task ChangeAsync(string value)
+        {
+            window.Rows.Single(r => r.Name == "HOSTS").Value = value;
+            await window.Rows.Single(r => r.Name == "HOSTS").SetCommand.ExecuteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task TheBox_ShowsTheValueOfTheChosenTarget_AndKeepsWhatWasTyped()
+    {
+        Guid shop = _b.App("Shop", true, "COLOR", "OTHER", "SHOP_KEY");
+        _b.Windows.OfComputer["COLOR"] = "of the computer";
+        _b.Windows.OfUser["OTHER"] = "of the user";
+        await _b.Setter.SetAsync(_b, [Wish("COLOR", "of the app"), Wish("SHOP_KEY", Secret, isSecret: true)]);
+        DeployVariablesViewModel window = await OpenAsync();
+        VariableRowViewModel color = Row("COLOR");
+        Assert.Equal("of the app", color.Value);
+        window.IsForComputer = true;
+        Assert.Equal(("of the computer", "system variable of DEV-PC  ·  Shop has its own value, which wins"), (color.Value, color.Note));
+        Assert.Equal((string.Empty, false, false), (Row("SHOP_KEY").Value, Row("SHOP_KEY").SaysSet, Row("SHOP_KEY").SetCommand.CanExecute(null)));
+
+        color.Value = "another";
+        await color.SetCommand.ExecuteAsync();
+        Assert.Equal(("another", "another"), (Row("COLOR").Value, _b.Windows.OfComputer["COLOR"]));
+        Assert.Equal("of the app", _b.Iis.Installed[shop]["COLOR"].Value);
+
+        // My user, with a value of its own again.
+        window.IsForUser = true;
+        Assert.Equal(("of the user", string.Empty), (Row("OTHER").Value, Row("COLOR").Value));
+        Assert.Equal("user variable of DEV-PC", Row("OTHER").Note);
+        Row("COLOR").Value = "mine";
+        window.IsForApps = true;
+        Assert.Equal("mine", Row("COLOR").Value); // typed, so it stays
+        window.IsForUser = true;
+        await Row("COLOR").SetCommand.ExecuteAsync();
+        Assert.Equal(("mine", "mine"), (Row("COLOR").Value, _b.Windows.OfUser["COLOR"]));
+        Assert.Equal("It has this value already", Row("COLOR").SetTip);
+        window.IsForApps = true;
+        Assert.Equal(("of the app", true), (Row("COLOR").Value, Row("SHOP_KEY").SaysSet));
+
+        // Only one row for another place: it stays there after Set.
+        Row("COLOR").Actions().Single(a => a.Id == "variable.set-for").Children.Single(c => c.Label == "My User").Command!.Execute(null);
+        Assert.Equal("mine", Row("COLOR").Value);
+        Row("COLOR").Value = "mine too";
+        await Row("COLOR").SetCommand.ExecuteAsync();
+        Assert.Equal(("mine too", VariableTarget.User), (Row("COLOR").Value, Row("COLOR").Target));
+        Assert.StartsWith("for my user", Row("COLOR").Note, StringComparison.Ordinal);
+
+        VariableRowViewModel Row(string name) => window.Rows.Single(r => r.Name == name);
+    }
+
+    [Fact]
+    public async Task AnAddedName_ShowsWhatWindowsHas()
+    {
+        _b.App("Shop", true, "A");
+        _b.Windows.OfComputer["THERE"] = "already";
+        DeployVariablesViewModel window = await OpenAsync();
+        window.IsForComputer = true;
+        window.NewName = "ASPNETCORE_PORT";
+        window.AddCommand.Execute(null);
+        Assert.NotNull(window.Problem);
+        window.NewName = "THERE";
+        window.AddCommand.Execute(null);
+        VariableRowViewModel row = window.Rows.Single(r => r.Name == "THERE");
+        await Eventually.TrueAsync(() => row.Value == "already");
+        Assert.False(row.SetCommand.CanExecute(null));
+        window.NewName = "X=1";
+        window.AddCommand.Execute(null);
+        Assert.Equal("1", window.Rows.Single(r => r.Name == "X").Value);
+        Assert.True(window.Rows.Single(r => r.Name == "X").SetCommand.CanExecute(null));
     }
 
     [Fact]

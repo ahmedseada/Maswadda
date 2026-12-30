@@ -390,6 +390,8 @@ internal sealed class FakeComputer : IComputer
     }
 
     public void RestartIis() => Restarts++;
+
+    public DateTimeOffset? IisStart() => null;
 }
 
 /// <summary>The rules over fakes, with real files in a folder of the test.</summary>

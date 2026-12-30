@@ -1,11 +1,24 @@
 namespace Maswadda.Application.Deploy;
 
+/// <summary>Whether a project gets a value of the card. A secret goes only to those that read it.</summary>
+public enum VariableReach
+{
+    Given = 0,
+
+    /// <summary>Its code can't be looked into, so it is not known: it keeps and follows what it has, and gets nothing new.</summary>
+    WhereItIs = 1,
+
+    /// <summary>It does not read it, so it loses it.</summary>
+    Nowhere = 2
+}
+
 /// <summary>One change of an installed app's variables.</summary>
 /// <param name="Value">Null takes it away; a value that the project's own web.config brings comes back then.</param>
 /// <param name="SetAt">When the user said so. At a deploy the later word counts, so an older export takes nothing back on a server.</param>
 /// <param name="IsOfProject">It is the project's own, which no value of the card replaces.</param>
 /// <param name="Decides">It may replace the project's own.</param>
-public sealed record VariableChange(string Name, string? Value, bool IsSecret, DateTimeOffset SetAt, bool IsOfProject = false, bool Decides = false)
+/// <param name="Reach">For a secret of the card.</param>
+public sealed record VariableChange(string Name, string? Value, bool IsSecret, DateTimeOffset SetAt, bool IsOfProject = false, bool Decides = false, VariableReach Reach = VariableReach.Given)
 {
     public override string ToString() => $"variable {Name}";
 }
@@ -44,6 +57,9 @@ public interface IIisVariables
 
     /// <summary>Gives a system variable the value back that it had before a Deploy card changed it.</summary>
     Task PutComputerVariableBackAsync(string name, CancellationToken ct = default);
+
+    /// <summary>Since when IIS runs with the system variables that it has now; null when it does not run or it is not known.</summary>
+    Task<DateTimeOffset?> GetIisStartAsync(CancellationToken ct = default);
 
     /// <summary>All websites stop for a moment. Only then IIS gives changed system variables to its apps.</summary>
     Task RestartIisAsync(CancellationToken ct = default);

@@ -120,6 +120,9 @@ public sealed class HelperIisManager(HelperFolder helper) : IIisManager, IIisVar
 
     public Task PutComputerVariableBackAsync(string name, CancellationToken ct = default) => DoAsync(new DeployCommand.PutComputerVariableBack(name), ct);
 
+    public async Task<DateTimeOffset?> GetIisStartAsync(CancellationToken ct = default) =>
+        (await (_connection ?? throw NotConnected()).AskAsync(new DeployCommand.IisStart(), null, ct).ConfigureAwait(false))?.Deserialize<DateTimeOffset?>(DeployWire.Json);
+
     public Task RestartIisAsync(CancellationToken ct = default) => DoAsync(new DeployCommand.RestartIis(), ct);
 
     public void Dispose()
