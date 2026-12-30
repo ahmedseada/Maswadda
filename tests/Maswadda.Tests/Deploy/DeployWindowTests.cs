@@ -1,0 +1,104 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Maswadda.App.Elements;
+using Maswadda.Application.Deploy;
+using Maswadda.Tests.Elements;
+using Maswadda.Tests.TestDoubles;
+using Xunit;
+
+namespace Maswadda.Tests.Deploy;
+
+/// <summary>The two real windows of the Deploy card, on a desktop that nobody sees.</summary>
+[Trait("Category", "Integration")]
+[Collection(PauseTests.Name)]
+public sealed class DeployWindowTests
+{
+    private const string OwnProcess = "MASWADDA_DEPLOY_WINDOWS";
+    private const string Password = "planted-password";
+
+    private static readonly IisPicture Picture = new(
+        [new("Default Web Site", IisRunState.Started, [new("http", "*", 80, "")], [new("/", "DefaultAppPool", @"C:\inetpub", false), new("/shop", "shop", @"C:\x", true)], false), new("Portal", IisRunState.Started, [new("http", "*", 8080, "portal.example.com")], [new("/", "DefaultAppPool", @"C:\y", false)], false)],
+        [new("DefaultAppPool", IisRunState.Started, IisIdentity.ApplicationPool, "", ["Default Web Site/"], false), new("shop", IisRunState.Started, IisIdentity.ServiceAccount, @"CORP\svc", ["Default Web Site/shop"], true)]);
+
+    /// <summary>They need the app's resources, and a process can have one app only.</summary>
+    [Fact]
+    public async Task ThePasswordBox_IsEmptyAfterEveryTry_AndAfterClosing()
+    {
+        if (Environment.GetEnvironmentVariable(OwnProcess) == "1")
+        {
+            HiddenDesktop.Run(UseAsync);
+            return;
+        }
+
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string argument in new[] { "test", typeof(DeployWindowTests).Assembly.Location, "--filter", "FullyQualifiedName~" + nameof(ThePasswordBox_IsEmptyAfterEveryTry_AndAfterClosing) })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        start.Environment[OwnProcess] = "1";
+        using Process process = Process.Start(start)!;
+        Task<string> errors = process.StandardError.ReadToEndAsync();
+        string said = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.True(process.ExitCode == 0, said + await errors);
+    }
+
+    private static async Task UseAsync()
+    {
+        _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, Resources = ElementScreen.LoadResources("Light") };
+        foreach (string theme in new[] { "Light", "Dark" })
+        {
+            System.Windows.Application.Current.Resources = ElementScreen.LoadResources(theme);
+            await PictureAsync(new DeployPlaceWindow(New()), "place-own-site", theme);
+            await PictureAsync(new DeployFormWindow(new DeployFormViewModel(DeployFormKind.Site, Picture)), "new-website", theme);
+            await PictureAsync(new DeployFormWindow(new DeployFormViewModel(DeployFormKind.Bindings, Picture, Picture.Sites[1])), "addresses", theme);
+            await PictureAsync(new DeployFormWindow(new DeployFormViewModel(DeployFormKind.Pool, Picture)), "new-pool", theme);
+
+            await PictureAsync(new DeployPlaceWindow(new DeployPlaceViewModel("Shop API", Picture, null, null, isThere: false) { IsDefaultSite = true, Path = "/" }), "place-replaces", theme);
+
+            DeployPlaceViewModel question = New();
+            question.IsDefaultSite = true;
+            question.Path = "/company/shop-api";
+            question.Account.Choice = DeployIdentityChoice.All.First(c => c.Identity == IisIdentity.ServiceAccount);
+            var window = new DeployPlaceWindow(question);
+            window.Show();
+            await HiddenDesktop.SettleAsync();
+            PasswordBox box = SmallCard.In<PasswordBox>(window).Single();
+            box.Password = Password;
+            Ok(window);
+            Assert.Equal((string.Empty, true, null), (box.Password, window.IsVisible, question.Answer)); // the name of the account is missing
+            Assert.Contains("service account", question.Problem, StringComparison.Ordinal);
+            await HiddenDesktop.SettleAsync();
+            Save(window, "place", theme);
+            question.Account.UserName = @"CORP\svc-shop";
+            box.Password = Password;
+            Ok(window);
+            Assert.Equal((string.Empty, false, Password), (box.Password, window.IsVisible, question.Answer!.Account!.Password));
+
+            Task<DeployPlace?> asked = new DeployWindows().AskPlaceAsync(New());
+            await HiddenDesktop.SettleAsync();
+            System.Windows.Application.Current.Windows.OfType<DeployPlaceWindow>().Single().Close();
+            Assert.Null(await asked);
+        }
+    }
+
+    private static DeployPlaceViewModel New() => new("Shop API", Picture, null, null, isThere: false);
+
+    private static void Ok(Window window) =>
+        SmallCard.In<Button>(window).Single(b => b.IsDefault).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    private static async Task PictureAsync(Window window, string name, string theme)
+    {
+        window.Show();
+        await HiddenDesktop.SettleAsync();
+        await Task.Delay(200);
+        Save(window, name, theme);
+        window.Close();
+    }
+
+    private static void Save(Window window, string name, string theme) => CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(window, 0), $"{name}-{theme}", 1.5);
+}

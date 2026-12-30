@@ -63,6 +63,12 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            if (exported is { AsAdministrator: true } && await Task.Run(() => AsAdministrator.TryRestart(e.Args)))
+            {
+                Shutdown();
+                return;
+            }
+
             AppTarget? app = exported is null ? AppTarget.FromArguments(e.Args) : AppTarget.Parse(exported.Target);
             _isRunning = AppWindowPipe.TryBeFirst(dataDirectory);
             if (_isRunning is null && (app is not null || e.Args.Length == 0)
@@ -170,6 +176,7 @@ public partial class App : System.Windows.Application
                 _serviceProvider.GetRequiredService<Sharing.SharingHost>().OpenJoin(joinLink);
             }
 
+            _ = _serviceProvider.GetRequiredService<Elements.DeployRuns>().CleanUpAsync();
             if (exported is not null)
             {
                 _serviceProvider.GetService<ScheduledAlertService>()?.Start(); // timers and reminders; nothing else runs by itself
@@ -311,6 +318,8 @@ public partial class App : System.Windows.Application
         services.AddScreenTools();
         services.AddSingleton<Elements.TeamsOutboxes>();
         services.AddSingleton<Elements.TestServerRuns>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Elements.DeployRuns>(sp, AppWindows.AsAdministrator.IsOne && ExportedApp.Current is not null));
+        services.AddSingleton<Maswadda.Application.Deploy.IDeployCards, Elements.DeployCards>();
         services.AddElementAppServices();
         services.AddMaswaddaGiphy();
         services.AddSingleton<GiphyPickerViewModel>();

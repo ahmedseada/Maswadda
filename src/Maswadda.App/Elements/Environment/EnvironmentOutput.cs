@@ -9,7 +9,7 @@ using Maswadda.Application.Ports;
 namespace Maswadda.App.Elements;
 
 /// <summary>One line; two lines with the same text are still two.</summary>
-public sealed class EnvironmentOutputLine(string text)
+public class EnvironmentOutputLine(string text)
 {
     public string Text { get; } = text;
 

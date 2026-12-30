@@ -1,0 +1,578 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using Maswadda.App.ViewModels;
+using Maswadda.Application.CardGraph;
+using Maswadda.Application.Deploy;
+using Maswadda.Application.Elements;
+using Maswadda.Application.Ports;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Microsoft.Extensions.Logging;
+
+namespace Maswadda.App.Elements;
+
+/// <summary>One publish or deploy of a project, while it goes on and until the next one. Read on any thread.</summary>
+public sealed class DeployRun
+{
+    private const int MaxLines = 5_000;
+
+    private readonly Lock _gate = new();
+    private readonly List<DeployLogLine> _lines = [];
+
+    internal DeployRun(DeployState state) => State = state;
+
+    /// <summary><see cref="DeployState.Publishing"/> or <see cref="DeployState.Deploying"/>.</summary>
+    public DeployState State { get; }
+
+    /// <summary>What the user has to know also when all went well: IIS does not say it again.</summary>
+    public string? Warnings { get; private set; }
+
+    /// <summary>What it does now.</summary>
+    public string Text { get; private set; } = string.Empty;
+
+    public bool IsOver { get; internal set; }
+
+    /// <summary>Why it failed, for the user; null while it goes on and when all went well.</summary>
+    public string? Error { get; internal set; }
+
+    internal CancellationTokenSource Stop { get; } = new();
+
+    public IReadOnlyList<DeployLogLine> Lines()
+    {
+        lock (_gate)
+        {
+            return [.. _lines];
+        }
+    }
+
+    internal void Add(string text)
+    {
+        lock (_gate)
+        {
+            Text = text.Trim();
+            if (Text.StartsWith("Warning:", StringComparison.Ordinal) || Text.StartsWith("It is still at its old place", StringComparison.Ordinal))
+            {
+                Warnings = Warnings is null ? Text : $"{Warnings}\n{Text}";
+            }
+
+            _lines.Add(new DeployLogLine(DateTimeOffset.Now, DeployLogSource.Project, false, text));
+            if (_lines.Count > MaxLines)
+            {
+                _lines.RemoveRange(0, MaxLines / 10);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// What the Deploy cards of the app share: the way to IIS, what it last said, the publishing and deploying that goes on while another pad
+/// is open, and the published files. Nothing here says that something runs: that is asked from IIS each time.
+/// </summary>
+public sealed class DeployRuns : IDisposable
+{
+    /// <summary>An id of the right form, to learn where the folders are.</summary>
+    private const string AnyVersion = "20000101-000000-000";
+
+    /// <summary>The start of a folder's name while a copied card gets its files.</summary>
+    private const string Copying = ".copy-";
+
+    /// <summary>How often the projects themselves are asked while nothing changes in IIS.</summary>
+    private static readonly TimeSpan AskEvery = TimeSpan.FromMinutes(1);
+
+    private readonly ICanvasItemRepository _items;
+    private readonly ICardGraphRewriter _rewriter;
+    private readonly ICanvasChangeHistory _history;
+    private readonly IDateTimeProvider _clock;
+    private readonly ILogger<DeployRuns> _logger;
+    private readonly ConcurrentDictionary<Guid, DeployRun> _runs = new();
+    private readonly ConcurrentDictionary<Guid, DeployStatus> _statuses = new();
+    private readonly ConcurrentDictionary<Guid, Task> _copies = new();
+    private readonly ConcurrentDictionary<(Guid Card, Guid Project, string Version), bool> _there = new();
+    private readonly ConcurrentDictionary<Guid, long> _asked = new();
+    private readonly List<DeployElementViewModel> _open = [];
+    private readonly SemaphoreSlim _writing = new(1, 1);
+    private readonly DateTime _started = DateTime.UtcNow;
+    private int _askedByItself;
+
+    public DeployRuns(ICanvasItemRepository items, ICardGraphRewriter rewriter, ICanvasChangeHistory history, IDateTimeProvider clock, ILogger<DeployRuns> logger,
+        IIisManager? iis = null, IDeployFiles? files = null, IDeployPublisher? publisher = null, IDeployWindows? windows = null, bool connectsByItself = false)
+    {
+        (_items, _rewriter, _history, _clock, _logger) = (items, rewriter, history, clock, logger);
+        (Iis, Files, Publisher, Windows) = (iis, files, publisher, windows ?? new DeployWindows());
+        ConnectsByItself = connectsByItself;
+        history.Changed += OnHistoryChanged;
+    }
+
+    /// <summary>Something of a project changed, or with null of IIS itself. Raised on any thread.</summary>
+    public event Action<Guid?>? Changed;
+
+    /// <summary>Null when this Maswadda has no helper for IIS.</summary>
+    public IIisManager? Iis { get; }
+
+    public IDeployFiles? Files { get; }
+
+    public IDeployPublisher? Publisher { get; }
+
+    public IDeployWindows Windows { get; }
+
+    /// <summary>An exported app that runs as administrator: Windows asked at its start, so nothing is asked again.</summary>
+    public bool ConnectsByItself { get; }
+
+    /// <summary>Null until it was looked at.</summary>
+    public IisReadiness? Readiness { get; private set; }
+
+    public bool IsConnected => Readiness?.Connected == true;
+
+    /// <summary>The websites and pools as IIS last said; null when it is not connected.</summary>
+    public IisPicture? Picture { get; private set; }
+
+    /// <summary>What this computer's IIS holds of Deploy cards.</summary>
+    public IReadOnlyList<InstalledProject> Installed { get; private set; } = [];
+
+    public DeployRun? Find(Guid project) => _runs.GetValueOrDefault(project);
+
+    /// <summary>What IIS last said; null when it was not asked or is not connected.</summary>
+    public DeployStatus? StatusOf(Guid project) => IsConnected ? _statuses.GetValueOrDefault(project) : null;
+
+    public InstalledProject? InstalledOf(Guid project) => IsConnected ? Installed.FirstOrDefault(i => i.ProjectId == project) : null;
+
+    // ---------------------------------------------------------------- IIS
+
+    /// <summary>Only after a click of the user: Windows may ask for an administrator.</summary>
+    /// <exception cref="DeployException">The user said no, or it did not work.</exception>
+    public async Task ConnectAsync(CancellationToken ct = default)
+    {
+        IIisManager iis = Iis ?? throw new DeployException("This Maswadda has no part that manages IIS.");
+        await Task.Run(() => iis.ConnectAsync(ct), ct).ConfigureAwait(false);
+        await LookAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Looks at IIS alone, and asks the projects only when something changed there or a minute is over: a question is a visit to the
+    /// project's first page, which fills its log and keeps it awake.
+    /// </summary>
+    public async Task WatchAsync(IReadOnlyCollection<Guid> projects, CancellationToken ct = default)
+    {
+        string before = KeyOf(Picture);
+        if (IsConnected && Iis is { } iis && projects.All(p => _asked.TryGetValue(p, out long at) && Stopwatch.GetElapsedTime(at) < AskEvery))
+        {
+            try
+            {
+                IisPicture now = await Task.Run(() => iis.ReadAsync(ct), ct).ConfigureAwait(false);
+                if (KeyOf(now) == before)
+                {
+                    return;
+                }
+            }
+            catch (DeployException)
+            {
+                // The full look says whether the helper is gone.
+            }
+        }
+
+        await RefreshAsync(projects, ct).ConfigureAwait(false);
+
+        static string KeyOf(IisPicture? picture) => JsonSerializer.Serialize(picture);
+    }
+
+    /// <summary>Asks IIS and the projects how they are. Without a connection it only looks what is installed, which needs no administrator.</summary>
+    public async Task RefreshAsync(IReadOnlyCollection<Guid> projects, CancellationToken ct = default)
+    {
+        if (Iis is not { } iis)
+        {
+            return;
+        }
+
+        if (!IsConnected)
+        {
+            await LookAsync(ct).ConfigureAwait(false);
+            if (!IsConnected && ConnectsByItself && Readiness is { Installed: true } && Interlocked.Exchange(ref _askedByItself, 1) == 0)
+            {
+                await ConnectAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        if (!IsConnected)
+        {
+            return;
+        }
+
+        try
+        {
+            (IisPicture picture, IReadOnlyList<InstalledProject> installed) = await Task.Run(async () => (await iis.ReadAsync(ct).ConfigureAwait(false), await iis.GetInstalledAsync(ct).ConfigureAwait(false)), ct).ConfigureAwait(false);
+            (Picture, Installed) = (picture, installed);
+            Changed?.Invoke(null); // a project can take long to answer
+            long at = Stopwatch.GetTimestamp();
+            IReadOnlyDictionary<Guid, DeployStatus> states = projects.Count == 0 ? new Dictionary<Guid, DeployStatus>() : await Task.Run(() => iis.GetStatusAsync(projects, ct), ct).ConfigureAwait(false);
+            foreach (Guid project in projects)
+            {
+                _asked[project] = at;
+                Keep(project, states.GetValueOrDefault(project) ?? new DeployStatus(DeployState.NotDeployed));
+            }
+
+            Changed?.Invoke(null);
+        }
+        catch (DeployException)
+        {
+            await LookAsync(ct).ConfigureAwait(false); // the helper may be gone
+            if (IsConnected)
+            {
+                throw;
+            }
+        }
+    }
+
+    /// <summary>A card is closed: nobody asks for these projects any more.</summary>
+    public void Forget(IEnumerable<Guid> projects)
+    {
+        foreach (Guid project in projects.Where(p => Find(p) is not { IsOver: false }))
+        {
+            _statuses.TryRemove(project, out _);
+            DeployStates.Set(project, null);
+        }
+    }
+
+    internal void Keep(Guid project, DeployStatus status)
+    {
+        _statuses[project] = status;
+        if (Find(project) is not { IsOver: false })
+        {
+            DeployStates.Set(project, status.State);
+        }
+    }
+
+    private async Task LookAsync(CancellationToken ct)
+    {
+        if (Iis is not { } iis)
+        {
+            return;
+        }
+
+        IisReadiness now = await Task.Run(() => iis.LookAsync(ct), ct).ConfigureAwait(false);
+        bool isNew = now != Readiness;
+        Readiness = now;
+        if (!now.Connected)
+        {
+            (Picture, Installed) = (null, []);
+            _asked.Clear();
+            foreach (Guid project in _statuses.Keys)
+            {
+                _statuses.TryRemove(project, out _);
+                DeployStates.Set(project, null);
+            }
+        }
+
+        if (isNew)
+        {
+            Changed?.Invoke(null);
+        }
+    }
+
+    // ---------------------------------------------------------------- publishing and deploying
+
+    /// <summary>Runs in the background and goes on when the pad is closed. One project does one thing at a time.</summary>
+    /// <returns>True when it was done; a failure is in <see cref="DeployRun.Error"/>.</returns>
+    public async Task<bool> RunAsync(Guid project, DeployState state, Func<DeployRun, CancellationToken, Task> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var run = new DeployRun(state);
+        if (_runs.AddOrUpdate(project, run, (_, old) => old.IsOver ? run : old) != run)
+        {
+            return false;
+        }
+
+        DeployStates.Set(project, state);
+        Changed?.Invoke(project);
+        try
+        {
+            await Task.Run(() => work(run, run.Stop.Token)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (run.Stop.IsCancellationRequested)
+        {
+            _runs.TryRemove(new KeyValuePair<Guid, DeployRun>(project, run)); // the user stopped it
+        }
+        catch (DeployException ex)
+        {
+            run.Error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Work of a Deploy card failed: {Type}.", ex.GetType().Name); // the message could name an account
+            run.Error = ex is IOException or UnauthorizedAccessException ? ex.Message : "It did not work, for a reason that Maswadda does not know.";
+        }
+
+        bool isDone = run.Error is null && !run.Stop.IsCancellationRequested;
+        run.IsOver = true;
+        DeployStates.Set(project, _statuses.TryGetValue(project, out DeployStatus? status) ? status.State : null);
+        Changed?.Invoke(project);
+        return isDone;
+    }
+
+    public Progress ReportTo(Guid project, DeployRun run) => new(text =>
+    {
+        run.Add(text);
+        Changed?.Invoke(project);
+    });
+
+    public void Cancel(Guid project)
+    {
+        if (Find(project) is { IsOver: false } run)
+        {
+            run.Stop.Cancel();
+        }
+    }
+
+    // ---------------------------------------------------------------- the cards
+
+    internal void Open(DeployElementViewModel card)
+    {
+        lock (_open)
+        {
+            _open.Add(card);
+        }
+    }
+
+    internal void Close(DeployElementViewModel card)
+    {
+        lock (_open)
+        {
+            _open.Remove(card);
+        }
+    }
+
+    /// <summary>What the card holds now, or null when it is gone.</summary>
+    public async Task<DeployElementCore?> ReadAsync(Guid card, CancellationToken ct = default) =>
+        await _items.GetByIdAsync(card, ct).ConfigureAwait(false) is { ItemType: CanvasItemType.Deploy } item ? DeployElementCore.Load(item.TextContent) : null;
+
+    /// <summary>Changes a card as one undo step, also when its pad is not open.</summary>
+    /// <returns>False when the card is gone.</returns>
+    public async Task<bool> ChangeAsync(Guid card, string description, Action<DeployElementCore> change, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        await _writing.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            DeployElementViewModel? open;
+            lock (_open)
+            {
+                open = _open.FirstOrDefault(c => c.Id == card);
+            }
+
+            if (open is not null && await open.TakeChangeAsync(change).ConfigureAwait(false))
+            {
+                return true;
+            }
+
+            return await CardWrites.OneByOneAsync(_items, async () =>
+            {
+                if (await _items.GetByIdAsync(card, ct).ConfigureAwait(false) is not { ItemType: CanvasItemType.Deploy } item)
+                {
+                    return false;
+                }
+
+                DeployElementCore core = DeployElementCore.Load(item.TextContent);
+                change(core);
+                item.UpdateText(core.Save(), _clock.UtcNow);
+                await _rewriter.ApplyAsync(CardGraphEdit.Of(description, [item]), ct).ConfigureAwait(false);
+                return true;
+            }, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
+
+    // ---------------------------------------------------------------- the published files
+
+    /// <summary>The folder of a version; null when there is no place for one with this id.</summary>
+    public string? FolderOf(Guid card, Guid project, string version)
+    {
+        try
+        {
+            return Files?.FolderOf(card, project, version);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The files of the version were looked for and are not there: they were deleted, or the card came without them.</summary>
+    public bool IsGone(Guid card, Guid project, string version) => _there.TryGetValue((card, project, version), out bool isThere) && !isThere;
+
+    /// <summary>Looks in the background which versions of a card still have their files.</summary>
+    public Task LookForFilesAsync(Guid card, DeployElementData data) => Task.Run(() =>
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        bool changed = false;
+        foreach ((Guid project, string version) in data.Projects.SelectMany(p => p.Versions.Select(v => (p.Id, v.Id))))
+        {
+            bool isThere = FolderOf(card, project, version) is { } folder && Directory.Exists(folder);
+            changed |= IsGone(card, project, version) == isThere;
+            _there[(card, project, version)] = isThere;
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke(null);
+        }
+    });
+
+    /// <summary>Gives a copied card its own files. Asked again it does only what is missing.</summary>
+    public Task CopyFilesAsync(Guid card, DeployElementData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return data.CopyOf is { } copy && Files is not null && copy.Card != card
+            ? _copies.GetOrAdd(card, _ => Task.Run(() => CopyAsync(card, copy, data)))
+            : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// At the start of the program no undo can bring a card back, so the files of cards, projects and versions that are gone go too.
+    /// </summary>
+    public Task CleanUpAsync() => Task.Run(async () =>
+    {
+        try
+        {
+            // The layout is part of what IDeployFiles promises: <card>/<project>/<version>.
+            if (Files is not { } files || Up(FolderOf(Guid.NewGuid(), Guid.NewGuid(), AnyVersion), 3) is not { } root || !Directory.Exists(root))
+            {
+                return;
+            }
+
+            foreach (string folder in Directory.EnumerateDirectories(root).Where(IsOld).ToList())
+            {
+                if (!Guid.TryParse(Path.GetFileName(folder), out Guid card) || !Same(Up(FolderOf(card, Guid.NewGuid(), AnyVersion), 2), folder))
+                {
+                    continue;
+                }
+
+                CanvasItem? item = await _items.GetByIdAsync(card).ConfigureAwait(false);
+                if (item?.ItemType != CanvasItemType.Deploy)
+                {
+                    await files.DeleteCardAsync(card).ConfigureAwait(false);
+                    continue;
+                }
+
+                DeployElementCore core = DeployElementCore.Load(item.TextContent);
+                if (core.Data.Projects.Count == 0 && core.Save() != item.TextContent)
+                {
+                    continue; // it can't be read, so its files are not for this to judge
+                }
+
+                foreach (string version in Directory.EnumerateDirectories(folder).SelectMany(Directory.EnumerateDirectories).Where(IsOld).ToList())
+                {
+                    string id = Path.GetFileName(version);
+                    if (id.StartsWith(Copying, StringComparison.Ordinal))
+                    {
+                        Directory.Delete(version, recursive: true); // Maswadda ended in the middle of a copy
+                    }
+                    else if (Guid.TryParse(Path.GetFileName(Path.GetDirectoryName(version)), out Guid project)
+                        && core.Find(project)?.Versions.Any(v => v.Id == id) != true && Same(FolderOf(card, project, id), version))
+                    {
+                        await files.DeleteAsync(card, project, id).ConfigureAwait(false);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DeployException)
+        {
+            _logger.LogWarning(ex, "Published files of deleted Deploy cards could not be removed.");
+        }
+
+        bool IsOld(string folder) => Directory.GetLastWriteTimeUtc(folder) < _started && Directory.GetCreationTimeUtc(folder) < _started;
+    });
+
+    public void Dispose()
+    {
+        _history.Changed -= OnHistoryChanged;
+        foreach (DeployRun run in _runs.Values.Where(r => !r.IsOver))
+        {
+            run.Stop.Cancel();
+        }
+    }
+
+    /// <summary>Copies a published folder.</summary>
+    internal static async Task CopyFolderAsync(string from, string to, CancellationToken ct)
+    {
+        foreach (string folder in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, folder)));
+        }
+
+        Directory.CreateDirectory(to);
+        foreach (string file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            await using var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var target = new FileStream(Path.Combine(to, Path.GetRelativePath(from, file)), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
+            await source.CopyToAsync(target, 1024 * 1024, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task CopyAsync(Guid card, DeployCopy copy, DeployElementData data)
+    {
+        if (_copies.TryGetValue(copy.Card, out Task? first))
+        {
+            await first.ConfigureAwait(false); // a copy of a copy that is still being made
+        }
+
+        foreach (DeployProject project in data.Projects.Where(p => copy.OldProjectOf.ContainsKey(p.Id)))
+        {
+            foreach (DeployVersion version in project.Versions)
+            {
+                if (FolderOf(copy.Card, copy.OldProjectOf[project.Id], version.Id) is not { } from || FolderOf(card, project.Id, version.Id) is not { } to || Directory.Exists(to) || !Directory.Exists(from))
+                {
+                    continue;
+                }
+
+                string making = Path.Combine(Path.GetDirectoryName(to)!, $"{Copying}{Guid.NewGuid():N}");
+                try
+                {
+                    await CopyFolderAsync(from, making, CancellationToken.None).ConfigureAwait(false);
+                    Directory.Move(making, to);
+                    _there[(card, project.Id, version.Id)] = true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogWarning(ex, "The files of a copied Deploy card could not be copied.");
+                    if (Directory.Exists(making))
+                    {
+                        Directory.Delete(making, recursive: true);
+                    }
+                }
+
+                Changed?.Invoke(project.Id);
+            }
+        }
+    }
+
+    private void OnHistoryChanged(CanvasChangeEvent evt)
+    {
+        CanvasChangeSet change = evt.Kind == CanvasChangeKind.Undone ? evt.Change.Inverse() : evt.Change;
+        foreach (CanvasItem item in change.ItemsAfter.Where(i => i.ItemType == CanvasItemType.Deploy))
+        {
+            _ = CopyFilesAsync(item.Id, DeployElementCore.Load(item.TextContent).Data);
+        }
+    }
+
+    private static string? Up(string? path, int levels)
+    {
+        for (; levels > 0 && path is not null; levels--)
+        {
+            path = Path.GetDirectoryName(path);
+        }
+
+        return path;
+    }
+
+    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Unlike <see cref="Progress{T}"/> it keeps the order.</summary>
+    public sealed class Progress(Action<string> say) : IProgress<string>
+    {
+        void IProgress<string>.Report(string value) => say(value);
+    }
+}

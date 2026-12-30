@@ -130,7 +130,15 @@ public sealed class ExportAsAppViewModel : ObservableObject
     public bool HasWithLess => WithLess.Count > 0;
 
     /// <summary>"3 files go along as they are, 12 MB."</summary>
-    public string? FilesText => _plan is { Pad.Files.Count: > 0 and var count } plan ? $"{Many(count, "file goes", "files go")} along unchanged, {AiGuidance.FormatBytes(plan.FileBytes)}." : null;
+    public string? FilesText => _plan is { Pad.Files.Count: > 0 and var count } plan ? $"{Many(count, "file goes", "files go")} along unchanged, {AiGuidance.FormatBytes(plan.FileBytes - plan.Deployed.Bytes)}." : null;
+
+    /// <summary>What goes along of a Deploy card, and that nobody took the passwords out of it.</summary>
+    public string? DeployedText => _plan is not { Deployed: { Files.Count: > 0 } deployed } ? null
+        : $"The published files go along unchanged, {AiGuidance.FormatBytes(deployed.Bytes)}. " + (deployed.Secrets.Count == 0
+            ? "Settings files in them can hold passwords: give the app only to people who may see them."
+            : $"Settings in them look like passwords or keys: {string.Join(", ", deployed.Secrets.Take(5))}{(deployed.Secrets.Count > 5 ? $" and {deployed.Secrets.Count - 5} more" : string.Empty)}. Give the app only to people who may see them.");
+
+    public string? AdministratorText => _plan?.AsksForAdministrator == true ? "Windows asks for an administrator when this app starts, because its Deploy card manages IIS." : null;
 
     public string? GapsText => _plan is { Pad.Gaps: > 0 and var gaps }
         ? $"In {Many(gaps, "place", "places")} a key, a folder of this PC or your name is replaced by “{ExportText.Gap}”." : null;

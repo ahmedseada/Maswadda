@@ -2,10 +2,14 @@ using System.IO;
 using Maswadda.App.CanvasLayer;
 using Maswadda.App.Sharing;
 using Maswadda.Application.AppExport;
+using Maswadda.Application.Deploy;
+using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
 using Maswadda.Application.Services;
+using Maswadda.Application.TestServers;
 using Maswadda.Application.Variables;
+using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure.Configuration;
 using Maswadda.Infrastructure.Persistence;
@@ -15,10 +19,25 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maswadda.App.AppWindows.Export;
 
+/// <summary>The published files of the exported Deploy cards. They go as they are.</summary>
+/// <param name="Files">Their targets are places in the data folder.</param>
+/// <param name="Secrets">The names of settings in them that look like passwords or keys, never a value.</param>
+public sealed record DeployedFiles(IReadOnlyList<ExportFile> Files, IReadOnlyList<string> Secrets)
+{
+    public static DeployedFiles None { get; } = new([], []);
+
+    public long Bytes => Files.Sum(f => f.Bytes);
+}
+
 /// <summary>What an export would hold; the dialog shows it before anything is written.</summary>
 public sealed record ExportPlan(AppTarget Target, ExportedPad Pad, ProgramFiles Program)
 {
-    public long FileBytes => Pad.Files.Sum(f => f.Bytes);
+    public DeployedFiles Deployed { get; init; } = DeployedFiles.None;
+
+    /// <summary>Windows asks for an administrator when the exported app starts, because a Deploy card manages IIS.</summary>
+    public bool AsksForAdministrator => Pad.Cards.Any(c => c.ItemType == CanvasItemType.Deploy);
+
+    public long FileBytes => Pad.Files.Sum(f => f.Bytes) + Deployed.Bytes;
 
     public long BytesFor(bool complete) => (complete ? Program.CompleteBytes : Program.ProgramBytes) + FileBytes;
 
@@ -42,7 +61,8 @@ public sealed class ExportException(string message, Exception? inner = null) : E
 /// </summary>
 public sealed class AppExporter(
     BoardWorkspaceService workspace, ICanvasItemRepository items, IVariableRepository variables, PadVariables padVariables, IVaultStorageService vault,
-    ISettingsService settings, IUiStateStore state, MaswaddaStorageOptions storage, IDateTimeProvider clock, Func<ProgramFiles>? program = null, Func<string, string?>? background = null)
+    ISettingsService settings, IUiStateStore state, MaswaddaStorageOptions storage, IDateTimeProvider clock, Func<ProgramFiles>? program = null, Func<string, string?>? background = null,
+    IDeployFiles? deployed = null)
 {
     private const int Buffer = 1024 * 1024;
 
@@ -59,8 +79,56 @@ public sealed class AppExporter(
         ExportText text = await TextAsync(pad, ct).ConfigureAwait(false);
         ExportedPad content = ExportedPad.Of(
             pad, target.Kind == AppTargetKind.Card ? target.Id : null, text, name => padVariables.Find(name, id), FindFile, background ?? BackgroundImageStore.Default.ResolvePath, clock.UtcNow, ct);
-        return new ExportPlan(target, content, (program ?? ProgramFiles.OfThisProgram)());
+        return new ExportPlan(target, content, (program ?? ProgramFiles.OfThisProgram)()) { Deployed = DeployedOf(content.Cards, ct) };
     }, ct);
+
+    /// <summary>The published files of the Deploy cards. A version without its files is taken off the exported card, too.</summary>
+    private DeployedFiles DeployedOf(IReadOnlyList<CanvasItem> cards, CancellationToken ct)
+    {
+        List<ExportFile> all = [];
+        HashSet<string> secrets = new(StringComparer.OrdinalIgnoreCase);
+        string data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(storage.DataDirectory)) + Path.DirectorySeparatorChar;
+        foreach (CanvasItem card in cards.Where(c => c.ItemType == CanvasItemType.Deploy))
+        {
+            DeployElementCore core = DeployElementCore.Load(card.TextContent);
+            foreach ((DeployProject project, DeployVersion version) in core.Data.Projects.SelectMany(p => p.Versions.Select(v => (p, v))).ToList())
+            {
+                ct.ThrowIfCancellationRequested();
+                string? folder = FolderOf(card.Id, project.Id, version.Id);
+                if (folder is null || !Path.GetFullPath(folder).StartsWith(data, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(folder))
+                {
+                    core.RemoveVersion(project.Id, version.Id);
+                    continue;
+                }
+
+                all.AddRange(new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Select(f => new ExportFile(f.FullName, f.FullName[data.Length..], f.Length)));
+                try
+                {
+                    secrets.UnionWith(PublishedSite.Read(folder, ct).FindSecrets(ct));
+                }
+                catch (TestServerException)
+                {
+                    // It is no website that this knows; the dialog says about every Deploy card that its files can hold passwords.
+                }
+            }
+
+            card.UpdateText(core.Save(), clock.UtcNow);
+        }
+
+        return new DeployedFiles(all, [.. secrets]);
+
+        string? FolderOf(Guid card, Guid project, string version)
+        {
+            try
+            {
+                return deployed?.FolderOf(card, project, version);
+            }
+            catch (ArgumentException)
+            {
+                return null; // no id of a version
+            }
+        }
+    }
 
     /// <summary>Writes the exported app and returns its folder. After a failure or a cancel nothing of it is left.</summary>
     /// <param name="progress">From 0 to 1.</param>
@@ -98,11 +166,16 @@ public sealed class AppExporter(
                 await copy.FileAsync(file.Source, Path.Combine(options.VaultDirectory, file.Target), ct).ConfigureAwait(false);
             }
 
+            foreach (ExportFile file in plan.Deployed.Files)
+            {
+                await copy.FileAsync(file.Source, Path.Combine(data, file.Target), ct).ConfigureAwait(false);
+            }
+
             // A panel is shown as a pad with its cards.
             AppTarget target = plan.Target.Kind == AppTargetKind.Card && plan.Pad.Cards.Any(c => c.Id == plan.Target.Id && c.ItemType != CanvasItemType.Panel) ? plan.Target : AppTarget.Pad(plan.Pad.Board.Id);
             await WriteDataAsync(plan.Pad, options, ct).ConfigureAwait(false);
             await WriteWindowAsync(plan.Target, target, window with { Name = choice.Name.Trim() }, options, ct).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(programFolder, ExportedApp.FileName), ExportedApp.FileFor(target.ToString()), ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(programFolder, ExportedApp.FileName), ExportedApp.FileFor(target.ToString(), plan.AsksForAdministrator), ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             await MoveAsync(making, result, ct).ConfigureAwait(false);
             progress?.Report(1);
@@ -195,7 +268,7 @@ public sealed class AppExporter(
             await new SqliteBoardRepository(connections).SaveAsync(pad.Board, ct).ConfigureAwait(false);
             await new SqliteCanvasItemRepository(connections, NullLogger<SqliteCanvasItemRepository>.Instance).SaveBatchAsync(pad.Cards, ct).ConfigureAwait(false);
             var lines = new SqliteConnectionRepository(connections);
-            foreach (Domain.Entities.CanvasConnection line in pad.Lines)
+            foreach (CanvasConnection line in pad.Lines)
             {
                 await lines.SaveAsync(line, ct).ConfigureAwait(false);
             }

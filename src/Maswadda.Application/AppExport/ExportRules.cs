@@ -26,7 +26,8 @@ public static class ExportRules
         [CanvasItemType.Repository] = "only its address",
         [CanvasItemType.Project] = "only its address",
         [CanvasItemType.BoardPortal] = "without the pad it opens",
-        [CanvasItemType.Chat] = "only its text, as a note"
+        [CanvasItemType.Chat] = "only its text, as a note",
+        [CanvasItemType.Deploy] = "with its published files, without your source folders"
     }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<CanvasItemType, string> Reasons = new Dictionary<CanvasItemType, string>

@@ -332,6 +332,7 @@ public sealed partial class PadShare : IAsyncDisposable
 
     private async Task WatchAsync(IStoreChangeReader reader, long seen)
     {
+        long seenStates = 0;
         try
         {
             using var timer = new PeriodicTimer(_options.Watch);
@@ -342,7 +343,8 @@ public sealed partial class PadShare : IAsyncDisposable
                 {
                     // The number is read before the cards: a write in between is seen again at the next tick.
                     long now = await reader.ReadAsync(_stop.Token).ConfigureAwait(false);
-                    if (now == seen)
+                    long states = Deploy.DeployStates.Revision; // these are in no database
+                    if (now == seen && states == seenStates)
                     {
                         continue;
                     }
@@ -353,7 +355,7 @@ public sealed partial class PadShare : IAsyncDisposable
                         return;
                     }
 
-                    seen = now;
+                    (seen, seenStates) = (now, states);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

@@ -62,6 +62,19 @@ A titled box that really holds other cards.
 - **Jumps:** search, a tour or an agent that goes to a card in a folded panel opens the panel.
 - **Not yet:** a panel in a panel, and a link from a phase to a panel.
 
+## Deploy
+
+Agreed on 30 December 2026. Built, for IIS. See [DEPLOY-TO-IIS.md](DEPLOY-TO-IIS.md).
+
+Published projects, where each one goes in IIS, and how it is there.
+
+- **The files are in the card,** so an exported copy brings them to the server.
+- **Place:** a website of its own, or any path under any website; a pool of its own or a shared one; a service account.
+- **State:** asked from IIS and the project, never stored. A newer copy of the card finds what is installed.
+- **Versions:** the live one and the two before it. Older ones go by date.
+- **IIS view:** websites and pools, with start, stop, recycle, create, delete, addresses, folder, pool and account.
+- **Later:** nginx.
+
 ## SSH
 
 Added 27 December 2026.

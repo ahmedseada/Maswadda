@@ -249,6 +249,9 @@ public sealed record ExportedPad(
                 });
                 return text.CleanJson(request.Save());
 
+            case CanvasItemType.Deploy:
+                return text.CleanJson(DeployElementCore.TextForExport(item.TextContent));
+
             case CanvasItemType.Calendar or CanvasItemType.Agenda:
                 CalendarElementData calendar = CalendarElementCore.Load(item.TextContent).Data;
                 return text.CleanJson(new CalendarElementCore(calendar with { ShowOutlook = false }).Save());
