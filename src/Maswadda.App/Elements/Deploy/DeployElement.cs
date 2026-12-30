@@ -45,7 +45,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     public const string HostingBundlePage = "https://learn.microsoft.com/aspnet/core/host-and-deploy/iis/hosting-bundle";
 
     private string? _notice;
-    private bool _isRefreshing;
+    private readonly SemaphoreSlim _refreshing = new(1, 1);
     private bool _isBusy;
     private bool _isRegistered;
     private DeployIisView? _iis;
@@ -56,7 +56,9 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         : base(definition, model, services)
     {
         ConnectCommand = new AsyncRelayCommand(() => ConnectAsync(), () => CanUse && !_isBusy, ex => Report("Connect to IIS", ex));
-        RefreshCommand = new AsyncRelayCommand(RefreshAsync, onError: ex => Report("State of the Projects", ex));
+        RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), onError: ex => Report("State of the Projects", ex));
+        WatchCommand = new AsyncRelayCommand(() => RefreshAsync(isWatch: true), onError: ex => Report("State of the Projects", ex));
+        OpenNoticeCommand = new RelayCommand(() => Open(NoticeAddress ?? string.Empty));
         DeployAllCommand = new AsyncRelayCommand(DeployAllAsync, () => CanUse && !_isBusy && Rows.Any(r => r.Newest is not null && r.Newest.Id != r.Live), ex => Report("Deploy All", ex));
         AddProjectCommand = new AsyncRelayCommand(AddProjectAsync, () => CanUse, ex => Report("Add a Project", ex));
         AddPublishedCommand = new AsyncRelayCommand(AddPublishedAsync, () => CanUse, ex => Report("Add a Published Folder", ex));
@@ -89,8 +91,14 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     /// <summary>Starts the helper; Windows asks for an administrator.</summary>
     public ICommand ConnectCommand { get; }
 
-    /// <summary>Asked by the card's body every few seconds while it can be seen.</summary>
+    /// <summary>Asks IIS and the projects now.</summary>
     public ICommand RefreshCommand { get; }
+
+    /// <summary>Asked by the card's body every few seconds while it can be seen.</summary>
+    public ICommand WatchCommand { get; }
+
+    /// <summary>Opens the page that the notice names.</summary>
+    public ICommand OpenNoticeCommand { get; }
 
     public ICommand DeployAllCommand { get; }
 
@@ -155,8 +163,18 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     public string? Notice
     {
         get => _notice;
-        internal set => SetProperty(ref _notice, value);
+        internal set
+        {
+            if (SetProperty(ref _notice, value))
+            {
+                Notify(nameof(NoticeAddress), nameof(NoticeLink));
+            }
+        }
     }
+
+    public string? NoticeAddress => DeployTexts.AddressIn(Notice);
+
+    public string? NoticeLink => DeployTexts.LinkText(NoticeAddress);
 
     public bool IsConnected => Runs?.IsConnected == true;
 
@@ -319,8 +337,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             SetBusy(true);
             try
             {
-                await runs.LookForFilesAsync(Id, ElementCore.Data);
-            await runs.RefreshAsync([]);
+                await runs.RefreshAsync([]);
                 if (runs.Readiness is { Installed: false })
                 {
                     return false; // the card says so, with a link
@@ -341,25 +358,24 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         return !IsDisposed && runs.IsConnected;
     }
 
-    internal async Task RefreshAsync()
+    /// <param name="isWatch">Only a look: it asks the projects themselves when IIS changed or a minute is over.</param>
+    internal async Task RefreshAsync(bool isWatch = false)
     {
-        if (_isRefreshing || !CanUse || Runs is not { } runs)
+        if (!CanUse || Runs is not { } runs || (isWatch && _refreshing.CurrentCount == 0))
         {
             return;
         }
 
-        _isRefreshing = true;
+        await _refreshing.WaitAsync();
         try
         {
-            await runs.RefreshAsync([.. ElementCore.Data.Projects.Select(p => p.Id)]);
-            if (!IsDisposed && Iis is { } iis)
-            {
-                await iis.RefreshAsync();
-            }
+            await runs.LookForFilesAsync(Id, ElementCore.Data);
+            Guid[] projects = [.. ElementCore.Data.Projects.Select(p => p.Id)];
+            await (isWatch ? runs.WatchAsync(projects) : runs.RefreshAsync(projects));
         }
         finally
         {
-            _isRefreshing = false;
+            _refreshing.Release();
         }
     }
 
@@ -406,7 +422,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         if (Iis is null)
         {
             ShowPart(new DeployIisView(this));
-            _ = Guard("IIS", RefreshAsync);
+            _ = Guard("IIS", () => RefreshAsync());
         }
     }
 
@@ -677,6 +693,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             return;
         }
 
+        IisPicture picture = await Task.Run(() => Runs!.Iis!.ReadAsync());
         List<(DeployProject Project, DeployVersion Version, DeployPlace Place)> all = [];
         List<string> direct = [];
         foreach (DeployRow row in Rows.Where(r => !r.IsBusy && r.Newest is not null && r.Newest.Id != r.Live).ToList())
@@ -686,10 +703,9 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
                 return;
             }
 
-            // A place the card knows needs no window, unless a password belongs to it.
-            DeployPlace? place = row.Installed is null && row.Project.Target is { } target && ElementCore.AccountOf(target.Pool) is null or { Identity: not IisIdentity.ServiceAccount }
-                ? new DeployPlace(row.Project.Target!, ElementCore.AccountOf(row.Project.Target!.Pool) is { } known ? new IisAccount(known.Identity) : null)
-                : await AskPlaceAsync(row, false);
+            // A place the card knows needs no window, unless a password belongs to it or something else is there on this computer.
+            DeployPlace? place = row.Installed is null && row.Project.Target is { } target && Question(row, row.Project, picture) is var question && question.Accept(string.Empty)
+                && question.Result is { Replaces: null } known && known.Target.Path == target.Path && DeployPlaces.Same(known.Target.Site, target.Site) ? known : await AskPlaceAsync(row, false);
             if (place is null)
             {
                 return;
@@ -744,9 +760,20 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
             return null;
         }
 
-        DeployTarget? now = row.Installed?.Target ?? project.Target;
-        DeployPlace? place = await runs.Windows.AskPlaceAsync(new DeployPlaceViewModel(project.Name, picture, now, now is null ? null : ElementCore.AccountOf(now.Pool), isThere: row.Installed is not null));
+        DeployPlace? place = await runs.Windows.AskPlaceAsync(Question(row, project, picture));
+        if (place?.Replaces is { } other && !await ConfirmAsync($"Put {project.Name} in place of “{other}”?",
+            $"No Deploy card made what is there now. It stops answering, and its folder stays on the disk. Removing {project.Name} from IIS puts it back.", "Deploy"))
+        {
+            return null;
+        }
+
         return IsDisposed || !CanUse ? null : place;
+    }
+
+    private DeployPlaceViewModel Question(DeployRow row, DeployProject project, IisPicture picture)
+    {
+        DeployTarget? now = row.Installed?.Target ?? project.Target;
+        return new DeployPlaceViewModel(project.Name, picture, now, now is null ? null : ElementCore.AccountOf(now.Pool), row.Installed is not null, [.. Runs!.Installed.Where(i => i.ProjectId != project.Id)]);
     }
 
     private async Task<bool> PutAsync(DeployProject project, DeployVersion version, DeployPlace place)
@@ -772,27 +799,31 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         bool isDone = await runs.RunAsync(project.Id, DeployState.Deploying, async (run, ct) =>
         {
             string from = runs.FolderOf(Id, project.Id, version.Id) ?? string.Empty;
-            InstalledProject? installed = runs.InstalledOf(project.Id);
-            bool moves = installed is not null && installed.Target != place.Target;
-            if ((moves || installed?.Versions.Any(v => v.Id == version.Id) != true) && !Directory.Exists(from))
+            if (!Directory.Exists(from))
             {
                 throw new DeployException("The files of this version are not on this PC. Publish it again, or copy the card's whole folder again.");
             }
 
             var steps = (IProgress<string>)runs.ReportTo(project.Id, run);
-            if (moves)
-            {
-                steps.Report("Leaving the old place…");
-                await iis.RemoveAsync(project.Id, ct).ConfigureAwait(false);
-            }
-
             if (place.Account is { } account)
             {
                 steps.Report("Setting up the application pool…");
                 IisPicture picture = await iis.ReadAsync(ct).ConfigureAwait(false);
-                await (picture.Pools.Any(p => DeployPlaces.Same(p.Name, place.Target.Pool))
-                    ? iis.SetPoolAccountAsync(place.Target.Pool, account, ct)
-                    : iis.CreatePoolAsync(place.Target.Pool, account, ct)).ConfigureAwait(false);
+                if (picture.Pools.Any(p => DeployPlaces.Same(p.Name, place.Target.Pool)))
+                {
+                    throw new DeployException($"Somebody else made an application pool “{place.Target.Pool}” meanwhile. Choose the place again.");
+                }
+
+                await iis.CreatePoolAsync(place.Target.Pool, account, ct).ConfigureAwait(false);
+            }
+
+            // A website that is there keeps its addresses, so a new port or host name of the project's own one is set first.
+            if (runs.InstalledOf(project.Id)?.Target is { Path: "/" } old && place.Target.Path == "/" && DeployPlaces.Same(old.Site, place.Target.Site) && (old.Port, old.HostName) != (place.Target.Port, place.Target.HostName)
+                && (await iis.ReadAsync(ct).ConfigureAwait(false)).Sites.FirstOrDefault(s => DeployPlaces.Same(s.Name, old.Site)) is { } own)
+            {
+                steps.Report("Changing the address…");
+                await iis.SetSiteBindingsAsync(own.Name,
+                    [.. own.Bindings.Where(b => b.Protocol != "http" || b.Port != old.Port || !DeployPlaces.Same(b.HostName, old.HostName)), new IisBinding("http", "*", place.Target.Port, place.Target.HostName)], ct).ConfigureAwait(false);
             }
 
             runs.Keep(project.Id, await iis.DeployAsync(new DeployRequest(project.Id, project.Name, project.Kind, version, from, place.Target), steps, ct).ConfigureAwait(false));
@@ -819,7 +850,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         IisPicture picture = await Task.Run(() => iis.ReadAsync());
         IisSite? site = picture.Sites.FirstOrDefault(s => DeployPlaces.Same(s.Name, installed.Target.Site));
         IisPool? pool = picture.Pools.FirstOrDefault(p => DeployPlaces.Same(p.Name, installed.Target.Pool));
-        bool hasOwnSite = installed.Target.Path == "/" && site?.Applications.All(a => a.Path == "/") == true;
+        bool hasOwnSite = installed.Target.Path == "/" && site is { Ours: true } && site.Applications.All(a => a.Path == "/") == true;
         if (stops)
         {
             if (hasOwnSite)
@@ -835,6 +866,11 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         }
 
         if (site is { Ours: false, State: not IisRunState.Started } && !await ConfirmAsync($"Start the website “{site.Name}”?", $"{row.Name} is in it, and it is stopped. No Deploy card made this website.", "Start"))
+        {
+            return;
+        }
+
+        if (pool is { Ours: false, State: not IisRunState.Started } && !await MayTouchPoolAsync(pool.Name, pool, "Start"))
         {
             return;
         }
@@ -871,7 +907,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     internal async Task RemoveFromIisAsync(DeployRow row)
     {
         if (Runs?.Iis is { } iis && await ConfirmAsync($"Remove “{row.Name}” from IIS?",
-            $"{row.Address}\n\nIt stops answering, and its files on this computer's IIS are deleted, with the versions there. The card keeps the project and its published files.", "Remove from IIS", DialogTone.Danger))
+            $"{row.Address}\n\nIt stops answering, and its files on this computer's IIS are deleted, with the versions there. What was at this place before it comes back. The card keeps the project and its published files.", "Remove from IIS", DialogTone.Danger))
         {
             await ActAsync(() => iis.RemoveAsync(row.Project.Id));
         }
@@ -920,6 +956,11 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         if (Rows.Count > 0)
         {
             actions.Add("deploy.all", "Deploy All", DeployAllCommand, ActionGroups.Element, 2, Menu, toolTip: "Every project with a version that IIS does not run yet");
+        }
+
+        if (Rows.Count > 0 || ShowsIis)
+        {
+            actions.Add("deploy.refresh", "Refresh", RefreshCommand, ActionGroups.Element, 4, Menu, toolTip: "Asks IIS and the projects how they are now");
         }
 
         actions.Add("deploy.iis", ShowsIis ? "Show Projects" : "Show IIS", ShowsIis ? ShowProjectsCommand : ShowIisCommand, ActionGroups.Element, 3, Menu, toolTip: "Websites and application pools of this computer");

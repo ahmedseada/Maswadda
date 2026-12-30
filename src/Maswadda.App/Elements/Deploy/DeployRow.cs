@@ -45,7 +45,8 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
         CopyCommand = new RelayCommand(() => card.Copy(Address, "The address"), () => Address.Length > 0);
         LogCommand = new RelayCommand(() => card.ShowLog(this), () => card.CanUse);
         VersionsCommand = new RelayCommand(() => card.ShowVersions(this), () => card.CanUse);
-        ReasonCommand = new RelayCommand(() => ShowsReason = !ShowsReason, () => Reason is not null);
+        OpenReasonCommand = new RelayCommand(() => card.Open(DeployTexts.AddressIn(Reason) ?? string.Empty));
+        ReasonCommand = new RelayCommand(() => ShowsReason = !ShowsReason);
     }
 
     public DeployProject Project { get; private set; }
@@ -86,6 +87,9 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
     /// <summary>Shows or hides why it failed.</summary>
     public ICommand ReasonCommand { get; }
 
+    /// <summary>Opens the page that the reason names.</summary>
+    public ICommand OpenReasonCommand { get; }
+
     public InstalledProject? Installed => _installed;
 
     public DeployRun? Run => _run;
@@ -118,10 +122,22 @@ public sealed class DeployRow : ObservableObject, IDeployMenu
     /// <summary>Why it does not run, or why the last try failed.</summary>
     public string? Reason => IsBusy ? null : _run?.Error ?? _status?.Reason;
 
+    public string? ReasonLink => ShowsReason ? DeployTexts.LinkText(DeployTexts.AddressIn(Reason)) : null;
+
+    /// <summary>What the last deploy warned of; it stays until the next one.</summary>
+    public string? Warnings => IsBusy ? null : _run?.Warnings;
+
+    /// <summary>Red is for what does not run; "has not answered yet" is no error.</summary>
+    public bool IsReasonBad => Tone == DeployTone.Bad;
+
     public bool ShowsReason
     {
         get => _showsReason && Reason is not null;
-        set => SetProperty(ref _showsReason, value);
+        set
+        {
+            SetProperty(ref _showsReason, value);
+            OnPropertyChanged(nameof(ReasonLink));
+        }
     }
 
     public string Address => _status?.Address?.AbsoluteUri.TrimEnd('/') ?? string.Empty;

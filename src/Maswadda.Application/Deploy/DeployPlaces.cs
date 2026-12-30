@@ -13,12 +13,11 @@ public static class DeployPlaces
 
     private const int FirstPort = 8080;
     private const int LastPort = 65_535;
-    private const string NotInNames = "\\/\"|<>*:?[]+=;,@&%";
 
     /// <summary>A name that IIS takes for a website or a pool.</summary>
     public static string NameFrom(string text)
     {
-        string name = new([.. (text ?? string.Empty).Where(c => !char.IsControl(c) && !NotInNames.Contains(c, StringComparison.Ordinal))]);
+        string name = new([.. (text ?? string.Empty).Where(c => char.IsLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' or '(' or ')')]);
         name = name.Trim().TrimEnd('.');
         return name.Length == 0 ? "Project" : name.Length > MaxName ? name[..MaxName].Trim() : name;
     }
@@ -29,7 +28,7 @@ public static class DeployPlaces
         string name = (text ?? string.Empty).Trim();
         return name.Length == 0 ? $"{what} needs a name."
             : name.Length > MaxName ? $"The name can have {MaxName} characters at most."
-            : NameFrom(name) != name ? $"The name can't have {string.Join(' ', NotInNames.ToCharArray())} in it."
+            : NameFrom(name) != name ? "A name has letters, digits, spaces and . - _ ( ) only."
             : null;
     }
 
@@ -39,7 +38,7 @@ public static class DeployPlaces
         var path = new StringBuilder("/");
         foreach (char c in (text ?? string.Empty).Trim())
         {
-            if (char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or '~')
+            if (char.IsLetterOrDigit(c) || c is '-' or '_' or '.')
             {
                 path.Append(char.ToLowerInvariant(c));
             }
@@ -71,7 +70,7 @@ public static class DeployPlaces
             return "The path is too long.";
         }
 
-        return path[1..].Split('/').Any(part => part.Trim('.').Length == 0 || part.EndsWith('.') || !part.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or '~'))
+        return path[1..].Split('/').Any(part => part.Trim('.').Length == 0 || part.EndsWith('.') || !part.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.'))
             ? "A path has letters, digits, - and _, with a / between its parts."
             : null;
     }

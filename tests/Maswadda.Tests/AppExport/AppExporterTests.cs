@@ -6,6 +6,7 @@ using Maswadda.App.Sharing;
 using Maswadda.Application.ApiRequests;
 using Maswadda.Application.AppExport;
 using Maswadda.Application.Calendar;
+using Maswadda.Application.Deploy;
 using Maswadda.Application.Elements;
 using Maswadda.Application.Models;
 using Maswadda.Application.Ports;
@@ -220,6 +221,45 @@ public sealed class AppExporterTests : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(program, ExportedApp.FileName), "{ nonsense");
         ExportedApp app = ExportedApp.Read(program)!;
         Assert.Equal((null, Path.Combine(_root, "Data")), (app.Target, app.DataDirectory));
+    }
+
+    [Fact]
+    public async Task ADeployCard_TakesItsPublishedFiles_AndAsksForAnAdministrator()
+    {
+        string data = _h.Services.GetRequiredService<MaswaddaStorageOptions>().DataDirectory;
+        var files = new Deploy.PretendFiles(data);
+        var project = new DeployProject { Name = "shop", Source = Folder, Target = new DeployTarget("Default Web Site", "/shop", 80, "", "shop") };
+        CanvasItem card = await AddAsync(CanvasItemType.Deploy, "Server", null);
+        DeployVersion version = await files.AddAsync(card.Id, project.Id, "production", async (folder, ct) =>
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "wwwroot"));
+            await System.IO.File.WriteAllTextAsync(Path.Combine(folder, "wwwroot", "index.html"), "page", ct);
+            await System.IO.File.WriteAllTextAsync(Path.Combine(folder, "appsettings.json"), """{"Db":{"Password":"planted-password-9"}}""", ct);
+            await System.IO.File.WriteAllTextAsync(Path.Combine(folder, "shop.dll"), "program", ct);
+            await System.IO.File.WriteAllTextAsync(Path.Combine(folder, "shop.runtimeconfig.json"), "{}", ct);
+        });
+        var gone = new DeployVersion("20200101-000000-000", DateTimeOffset.UnixEpoch, "", 1, 1);
+        card.UpdateText(new DeployElementCore(new DeployElementData { Projects = [project with { Versions = [version, gone] }], CopyOf = new DeployCopy(Guid.NewGuid(), new Dictionary<Guid, Guid>()) }).Save(), _h.Clock.UtcNow);
+        await _h.Items.SaveAsync(card);
+
+        AppExporter exporter = ActivatorUtilities.CreateInstance<AppExporter>(_h.Services, _h.Workspace, (IDateTimeProvider)_h.Clock, (Func<ProgramFiles>)StandIns, (Func<string, string?>)(_ => null), (IDeployFiles)files);
+        ExportPlan plan = await exporter.PlanAsync(AppTarget.Card(card.Id));
+        Assert.True(plan.AsksForAdministrator);
+        Assert.Equal((4, version.Bytes, version.Bytes), (plan.Deployed.Files.Count, plan.Deployed.Bytes, plan.FileBytes));
+        Assert.StartsWith("appsettings.json", Assert.Single(plan.Deployed.Secrets), StringComparison.Ordinal);
+        Assert.DoesNotContain("planted-password-9", string.Join(' ', plan.Deployed.Secrets), StringComparison.Ordinal);
+
+        string made = await exporter.ExportAsync(plan, new ExportChoice("Server", Place, IsComplete: true), new AppWindowSettings { Name = "x" });
+        ExportedApp app = ExportedApp.Read(Path.Combine(made, "Program"))!;
+        Assert.True(app.AsAdministrator);
+        await using ServiceProvider there = new ServiceCollection().AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = app.DataDirectory }).BuildServiceProvider();
+        await there.InitializeMaswaddaStorageAsync();
+        CanvasItem exported = Assert.Single(await there.GetRequiredService<ICanvasItemRepository>().GetByBoardIdAsync(plan.Pad.Board.Id));
+        DeployElementData held = DeployElementCore.Load(exported.TextContent).Data;
+        Assert.Equal((project.Id, "", project.Target, null), (held.Projects[0].Id, held.Projects[0].Source, held.Projects[0].Target, held.CopyOf));
+        Assert.Equal(version, Assert.Single(held.Projects[0].Versions));
+        Assert.Equal("page", await System.IO.File.ReadAllTextAsync(Path.Combine(new Deploy.PretendFiles(app.DataDirectory).FolderOf(exported.Id, project.Id, version.Id), "wwwroot", "index.html")));
+        Assert.DoesNotContain("PlantedFolder", exported.TextContent, StringComparison.Ordinal);
     }
 
     private AppExporter Exporter() => ActivatorUtilities.CreateInstance<AppExporter>(_h.Services, _h.Workspace, (IDateTimeProvider)_h.Clock, (Func<ProgramFiles>)StandIns, (Func<string, string?>)(_ => null));

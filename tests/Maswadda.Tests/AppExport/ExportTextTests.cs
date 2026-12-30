@@ -18,7 +18,7 @@ public sealed class ExportTextTests
     public void EveryType_GoesOrHasAReason(CanvasItemType type)
     {
         Assert.Equal(ExportRules.Goes(type), ExportRules.WhyNot(type) is null);
-        if (PrivateCards.Has(type) && type != CanvasItemType.Chat)
+        if (PrivateCards.Has(type) && type is not (CanvasItemType.Chat or CanvasItemType.Deploy)) // these two go with less
         {
             Assert.False(ExportRules.Goes(type));
         }
@@ -33,7 +33,7 @@ public sealed class ExportTextTests
             CanvasItemType.Hook, CanvasItemType.ClipboardShelf, CanvasItemType.Terminal, CanvasItemType.TestServer, CanvasItemType.Ssh, CanvasItemType.TeamsChat, CanvasItemType.RequestChain, CanvasItemType.AgenticCode, CanvasItemType.FolderShortcut, CanvasItemType.AppShortcut, CanvasItemType.Ruler, CanvasItemType.ScreenGif
         ];
         Assert.All(stay, t => Assert.False(ExportRules.Goes(t)));
-        Assert.Equal([CanvasItemType.BoardPortal, CanvasItemType.ApiRequest, CanvasItemType.Repository, CanvasItemType.Chat, CanvasItemType.Project], Enum.GetValues<CanvasItemType>().Where(t => ExportRules.WhatGoes(t) is not null).OrderBy(t => (int)t));
+        Assert.Equal([CanvasItemType.BoardPortal, CanvasItemType.ApiRequest, CanvasItemType.Repository, CanvasItemType.Chat, CanvasItemType.Project, CanvasItemType.Deploy], Enum.GetValues<CanvasItemType>().Where(t => ExportRules.WhatGoes(t) is not null).OrderBy(t => (int)t));
         Assert.False(ExportRules.Goes((CanvasItemType)9999)); // a type nobody thought about
     }
 

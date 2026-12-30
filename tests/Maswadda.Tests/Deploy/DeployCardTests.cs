@@ -1,0 +1,769 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using Maswadda.App.Actions;
+using Maswadda.App.Elements;
+using Maswadda.App.ViewModels;
+using Maswadda.Application.CardGraph;
+using Maswadda.Application.Deploy;
+using Maswadda.Application.Elements;
+using Maswadda.Application.Mcp;
+using Maswadda.Application.Ports;
+using Maswadda.Application.Sharing;
+using Maswadda.Domain.Entities;
+using Maswadda.Domain.Enums;
+using Maswadda.Domain.ValueObjects;
+using Maswadda.Tests.Elements;
+using Maswadda.Tests.TestDoubles;
+using Maswadda.Tests.TestServers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Maswadda.Tests.Deploy;
+
+/// <summary>The card with a pretend IIS, a pretend publisher and real folders for the published files.</summary>
+[Trait("Category", "Integration")]
+[Collection(PauseTests.Name)]
+public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
+{
+    private const string Password = "planted-password";
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("MaswaddaDeployCard_").FullName;
+    private readonly DeployAnswers _dialogs = new();
+    private readonly PretendIis _iis = new();
+    private readonly PretendPublisher _publisher = new();
+    private readonly PretendWindows _windows = new();
+    private readonly Creation _creation = new();
+    private PretendFiles _files = null!;
+    private PadWorkspaceHarness _h = null!;
+    private Board _pad = null!;
+    private Board _other = null!;
+    private DeployRuns _runs = null!;
+
+    public async Task InitializeAsync()
+    {
+        _files = new PretendFiles(_folder);
+        _h = await PadWorkspaceHarness.CreateAsync(dialogs: _dialogs, tools: new ElementTools(dialogs: _dialogs), appServices: h =>
+        {
+            _runs = Runs(h);
+            return new DictionaryServiceProvider(h.Services).Add(_runs).Add<IClipboardPort>(h.Clipboard);
+        });
+        _pad = await _h.CreatePadAsync("Pad");
+        _other = await _h.CreatePadAsync("Other");
+        await _h.Main.InitializeAsync();
+        await _h.Main.ShowPadAsync(_pad.Id);
+        _h.Board.CreationServices = _creation;
+        _windows.Place = _ => { };
+    }
+
+    public async Task DisposeAsync()
+    {
+        _runs.Dispose();
+        await _h.DisposeAsync();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public async Task OpeningAPad_AsksWindowsForNothing_UntilConnectIsClicked()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        await RunAsync(card.RefreshCommand);
+        await RunAsync(card.RefreshCommand);
+        Assert.Equal((0, 0), (_iis.Connects, _iis.Asked));
+        Assert.True(card.ShowsConnect);
+        Assert.Equal("Not checked", card.Rows[0].StateText);
+
+        _iis.ConnectFails = new DeployException("An administrator is needed, and the answer was no.");
+        await RunAsync(card.ConnectCommand);
+        Assert.Equal("An administrator is needed, and the answer was no.", card.Notice);
+        Assert.True(card.ShowsConnect);
+        _iis.ConnectFails = null;
+        await RunAsync(card.ConnectCommand);
+        Assert.False(card.ShowsConnect);
+        Assert.Null(card.Notice);
+        Assert.Equal("Not deployed", card.Rows[0].StateText);
+        Assert.Empty(_iis.Taken());
+
+        // The helper ended: what was known is not shown as true any more.
+        _iis.Readiness = _iis.Readiness with { Connected = false };
+        await RunAsync(card.RefreshCommand);
+        Assert.Equal((true, "Not checked", 2), (card.ShowsConnect, card.Rows[0].StateText, _iis.Connects));
+    }
+
+    [Fact]
+    public async Task InAnExportedAppAsAdministrator_ItConnectsByItself_AndFindsWhatIsThere()
+    {
+        DeployProject project = Project("shop");
+        _iis.Install(Installed(project, project.Versions[0], new("Default Web Site", "/shop", 80, "", "shop")), new(DeployState.Running, null, project.Versions[0].Id, new Uri("http://localhost/shop")));
+        using DeployRuns runs = Runs(_h, connectsByItself: true);
+        await runs.RefreshAsync([project.Id]);
+        await runs.RefreshAsync([project.Id]);
+        Assert.Equal((1, DeployState.Running, "Default Web Site"), (_iis.Connects, runs.StatusOf(project.Id)!.State, runs.InstalledOf(project.Id)!.Target.Site));
+    }
+
+    [Fact]
+    public async Task WithoutIisOrTheBundle_ItSaysSo_AndInstallsNothing()
+    {
+        _iis.Readiness = new(false, false, false);
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        await RunAsync(card.ConnectCommand);
+        Assert.True(card.NeedsIis && !card.ShowsConnect);
+        Assert.Equal(0, _iis.Connects);
+        string opened = "";
+        card.OpenAddress = a => opened = a;
+        await RunAsync(card.OpenIisPageCommand);
+        Assert.StartsWith("https://learn.microsoft.com/", opened, StringComparison.Ordinal);
+
+        _iis.Readiness = new(true, false, false);
+        await RunAsync(card.Rows[0].DeployCommand);
+        Assert.True(card.NeedsBundle);
+        Assert.Contains("Hosting Bundle", card.Notice, StringComparison.Ordinal);
+        Assert.Empty(_iis.Deployed);
+    }
+
+    [Fact]
+    public async Task AProject_IsAdded_Published_Deployed_StoppedAndStarted()
+    {
+        DeployElementViewModel card = await AddAsync();
+        Assert.True(card.ShowsHint);
+        _publisher.Choices = _publisher.Choices with { Environments = ["production", "staging"] };
+        (_creation.Folder, _dialogs.Pick) = (Path.Combine(_folder, "work", "shop"), "staging");
+        await RunAsync(card.AddProjectCommand);
+        DeployRow row = Assert.Single(card.Rows);
+        Assert.Equal(("shop", "staging", 1), (row.Name, row.Project.Environment, row.Project.Versions.Count));
+        Assert.True(File.Exists(Path.Combine(_files.FolderOf(card.Id, row.Project.Id, row.Newest!.Id), "shop.dll")));
+
+        _windows.Place = w =>
+        {
+            w.IsDefaultSite = true;
+            w.Path = "/group/shop";
+            w.Account.Choice = DeployIdentityChoice.All.First(c => c.Identity == IisIdentity.ServiceAccount);
+            w.Account.UserName = @"CORP\svc";
+        };
+        _windows.Password = Password;
+        await RunAsync(row.DeployCommand);
+        Assert.Equal(["create pool shop ServiceAccount CORP\\svc", "deploy shop Default Web Site/group/shop"], _iis.Taken());
+        Assert.Equal(Password, _iis.LastPassword);
+        Assert.Equal(("Running", "http://localhost/group/shop", true), (row.StateText, row.Address, row.IsUp));
+        string stored = await StoredAsync(card.Id);
+        Assert.Contains("CORP", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain(Password, stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("Running", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain(_runs.Find(row.Project.Id)!.Lines(), l => l.Text.Contains(Password, StringComparison.Ordinal));
+
+        // The same place without a question; its source is published again first.
+        _windows.Places.Clear();
+        await RunAsync(row.DeployCommand);
+        Assert.Empty(_windows.Places);
+        Assert.Equal((2, 2), (row.Project.Versions.Count, _publisher.Requests.Count));
+        Assert.Equal(row.Newest!.Id, row.Live);
+
+        _iis.Taken();
+        await RunAsync(row.ToggleCommand);
+        Assert.Equal(["stop pool shop"], _iis.Taken());
+        await RunAsync(row.RestartCommand);
+        Assert.Equal(["recycle pool shop"], _iis.Taken());
+
+        await RunAsync(row.RemoveFromIisCommand);
+        Assert.Equal(["remove shop"], _iis.Taken());
+        Assert.Equal("Not deployed", row.StateText);
+        Assert.Single(card.Rows);
+    }
+
+    [Fact]
+    public async Task AWebsiteOfItsOwn_IsStoppedAsAWebsite_AndASharedPoolAsksFirst()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"), Project("api"));
+        await RunAsync(card.Rows[0].DeployCommand);
+        _windows.Place = w => (w.IsDefaultSite, w.Pool) = (true, "DefaultAppPool");
+        await RunAsync(card.Rows[1].DeployCommand);
+        _iis.Taken();
+        await RunAsync(card.Rows[0].ToggleCommand);
+        Assert.Equal(["stop site shop"], _iis.Taken());
+        Assert.Equal(("Stopped", "Start"), (card.Rows[0].StateText, card.Rows[0].ToggleText));
+        await RunAsync(card.Rows[0].ToggleCommand);
+        Assert.Equal(["start site shop"], _iis.Taken());
+
+        _dialogs.Accept = false;
+        _dialogs.Asked.Clear();
+        await RunAsync(card.Rows[1].ToggleCommand);
+        Assert.Empty(_iis.Taken());
+        Assert.Contains("DefaultAppPool", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Moving_LeavesTheOldPlace_WithTheVersionThatRuns()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop", versions: 2));
+        DeployRow row = card.Rows[0];
+        await RunAsync(row.DeployCommand);
+        string live = row.Live!;
+        _iis.Taken();
+        _windows.Place = w => (w.IsDefaultSite, w.Path) = (true, "/shop");
+        await RunAsync(row.PlaceCommand);
+        Assert.Equal(["deploy shop Default Web Site/shop"], _iis.Taken()); // the helper leaves the old place itself, once the new one is there
+        Assert.Equal((live, "http://localhost/shop"), (row.Live, row.Address));
+
+        // The older version is gone there and still in the card, so it is deployed again and not switched to.
+        await RunAsync(row.VersionsCommand);
+        Assert.Equal([true, false], card.Versions!.Versions.Select(v => v.IsInstalled));
+        await RunAsync(card.Versions.Versions[1].UseCommand);
+        Assert.Equal(["deploy shop Default Web Site/shop"], _iis.Taken());
+        Assert.True(card.Versions.Versions[1].IsLive);
+    }
+
+    [Fact]
+    public async Task ANewPortOfItsOwnWebsite_IsSetBeforeTheDeploy()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        await RunAsync(card.Rows[0].DeployCommand);
+        _iis.Taken();
+        _windows.Place = w => w.Port = "8099";
+        await RunAsync(card.Rows[0].PlaceCommand);
+        Assert.Equal(["bindings shop http::8099", "deploy shop shop/"], _iis.Taken());
+    }
+
+    [Fact]
+    public async Task WhatNoDeployCardMade_IsReplacedOnlyAfterAYesThatNamesIt()
+    {
+        _iis.Sites[0] = _iis.Sites[0] with { Applications = [.. _iis.Sites[0].Applications, new("/old", "DefaultAppPool", @"C:\old", false)] };
+        DeployElementViewModel card = await AddAsync(Project("shop"), Project("api") with { Target = new("Default Web Site", "/old", 80, "", "api") });
+        _windows.Place = w => (w.IsDefaultSite, w.Path) = (true, "/old");
+        _dialogs.Accept = false;
+        await RunAsync(card.Rows[0].DeployCommand);
+        Assert.Empty(_iis.Taken());
+        Assert.Contains("Default Web Site/old", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        Assert.Contains("puts it back", _dialogs.Asked[0], StringComparison.Ordinal);
+
+        // A place that the card remembers from another computer is no yes either.
+        await RunAsync(card.DeployAllCommand);
+        Assert.Empty(_iis.Taken());
+        _dialogs.Accept = true;
+        await RunAsync(card.Rows[0].DeployCommand);
+        Assert.Equal("deploy shop Default Web Site/old", _iis.Taken()[^1]);
+    }
+
+    [Fact]
+    public async Task Warnings_Stay_AndAnAddressInAMessage_CanBeOpened()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        DeployRow row = card.Rows[0];
+        string opened = "";
+        card.OpenAddress = a => opened = a;
+        _iis.DeployFails = new DeployException("Install it from https://www.iis.net/downloads/microsoft/url-rewrite and deploy again.");
+        await RunAsync(row.DeployCommand);
+        await RunAsync(row.ReasonCommand);
+        Assert.Equal("Open www.iis.net", row.ReasonLink);
+        await RunAsync(row.OpenReasonCommand);
+        Assert.Equal("https://www.iis.net/downloads/microsoft/url-rewrite", opened);
+
+        _iis.DeployFails = null;
+        _iis.Steps.Add("Warning: the rule “SPA” leads to /, which is the website above.");
+        await RunAsync(row.DeployCommand);
+        await RunAsync(card.RefreshCommand);
+        Assert.StartsWith("Warning: the rule", row.Warnings, StringComparison.Ordinal);
+
+        _iis.Set(row.Project.Id, new(DeployState.Deployed, "It has not answered yet.", row.Live));
+        await RunAsync(card.RefreshCommand);
+        Assert.Equal((DeployTone.Good, false, "It has not answered yet."), (row.Tone, row.IsReasonBad, row.Reason));
+    }
+
+    [Fact]
+    public async Task Watching_ReadsIis_AndAsksTheProjectsOnlyWhenSomethingChanged()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        await RunAsync(card.Rows[0].DeployCommand);
+        int asked = _iis.Asked;
+        for (int i = 0; i < 5; i++)
+        {
+            await RunAsync(card.WatchCommand);
+        }
+
+        Assert.Equal(asked, _iis.Asked);
+        await _iis.StopSiteAsync("shop"); // somebody else, in IIS Manager
+        await RunAsync(card.WatchCommand);
+        Assert.Equal((asked + 1, "Stopped"), (_iis.Asked, card.Rows[0].StateText));
+        await RunAsync(card.RefreshCommand);
+        Assert.Equal(asked + 2, _iis.Asked);
+        _iis.Readiness = _iis.Readiness with { Connected = false };
+        await RunAsync(card.WatchCommand);
+        Assert.True(card.ShowsConnect);
+    }
+
+    [Fact]
+    public async Task AFailure_SaysWhyOneClickAway_AndTheNextTryClearsIt()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        DeployRow row = card.Rows[0];
+        _iis.DeployFails = new DeployException("The port is taken.");
+        await RunAsync(row.DeployCommand);
+        Assert.Equal(("Deploy failed", DeployTone.Bad, "The port is taken.", false), (row.StateText, row.Tone, row.Reason, row.ShowsReason));
+        await RunAsync(row.ReasonCommand);
+        Assert.True(row.ShowsReason);
+        _iis.DeployFails = null;
+        await RunAsync(row.DeployCommand);
+        Assert.Equal(("Running", null), (row.StateText, row.Reason));
+
+        _iis.Set(row.Project.Id, new(DeployState.FailedToStart, "It needs .NET 11.", row.Live));
+        await RunAsync(card.RefreshCommand);
+        Assert.Equal(("Failed to start", "It needs .NET 11."), (row.StateText, row.Reason));
+        _iis.Set(row.Project.Id, new(DeployState.Missing));
+        await RunAsync(card.RefreshCommand);
+        Assert.Equal(DeployTone.Bad, row.Tone);
+    }
+
+    [Fact]
+    public async Task APublish_CanBeCancelled_AndGoesOnWhenThePadIsClosed()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
+        DeployRow row = card.Rows[0];
+        _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task first = RunAsync(row.PublishCommand);
+        await Eventually.TrueAsync(() => row.IsBusy && row.Detail == "Building…");
+        Assert.False(row.DeployCommand.CanExecute(null));
+        await RunAsync(row.CancelCommand);
+        await first;
+        Assert.Equal((false, 1, null), (row.IsBusy, row.Project.Versions.Count, row.Reason));
+
+        Task second = RunAsync(row.PublishCommand);
+        await Eventually.TrueAsync(() => row.IsBusy);
+        await _h.Main.ShowPadAsync(_other.Id);
+        await Eventually.TrueAsync(() => _h.Board.Items.Count == 0);
+        _publisher.Gate.SetResult();
+        await second;
+        Assert.Equal(2, DeployElementCore.Load(await StoredAsync(card.Id)).Data.Projects[0].Versions.Count);
+    }
+
+    [Fact]
+    public async Task DeployAll_NamesThePlaces_AndTakesOnlyWhatIsNew()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"), Project("api"), Project("web"));
+        await RunAsync(card.Rows[0].DeployCommand);
+        _iis.Taken();
+        _dialogs.Asked.Clear();
+        await RunAsync(card.DeployAllCommand);
+        Assert.Equal(["deploy api api/", "deploy web web/"], _iis.Taken().Where(c => c.StartsWith("deploy", StringComparison.Ordinal)));
+        Assert.Contains("api: api\nweb: web", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        Assert.False(card.DeployAllCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Versions_GoBack_AndTheLiveAndTheNewestStay()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop", versions: 3));
+        DeployRow row = card.Rows[0];
+        string[] ids = [.. row.Project.Versions.Select(v => v.Id)];
+        await RunAsync(row.DeployCommand);
+        InstalledProject there = _runs.InstalledOf(row.Project.Id)!;
+        _iis.Install(there with { Versions = row.Project.Versions }, _runs.StatusOf(row.Project.Id)!);
+        await RunAsync(card.RefreshCommand);
+        _iis.Taken();
+        await RunAsync(row.VersionsCommand);
+        DeployVersionsView view = card.Versions!;
+        Assert.Equal(ids, view.Versions.Select(v => v.Version.Id));
+        Assert.Equal([true, false, false], view.Versions.Select(v => v.IsLive));
+        await RunAsync(view.Versions[1].UseCommand);
+        Assert.Equal($"switch {ids[1]}", _iis.Taken()[^1]);
+        Assert.Equal([false, true, false], view.Versions.Select(v => v.IsLive));
+        Assert.Equal([false, false, true], view.Versions.Select(v => v.DeleteCommand.CanExecute(null)));
+        await RunAsync(view.Versions[2].DeleteCommand);
+        Assert.Equal([$"delete version {ids[2]}"], _iis.Taken());
+        Assert.False(Directory.Exists(_files.FolderOf(card.Id, row.Project.Id, ids[2])));
+        Assert.Equal(2, view.Versions.Count);
+
+        // Its files are gone from the card, and IIS still has it.
+        Directory.Delete(_files.FolderOf(card.Id, row.Project.Id, ids[1]), recursive: true);
+        await RunAsync(card.RefreshCommand);
+        Assert.Equal((2, true), (view.Versions.Count, view.Versions[1].IsLive));
+        Assert.Equal(ids[0], row.Newest!.Id);
+        Directory.Delete(_files.FolderOf(card.Id, row.Project.Id, ids[0]), recursive: true);
+        await RunAsync(card.RefreshCommand);
+        Assert.Null(row.Newest);
+        Assert.False(row.DeployCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task TheLog_IsLive_Filtered_AndCopied()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        await RunAsync(card.Rows[0].DeployCommand);
+        DateTimeOffset at = DateTimeOffset.Now.AddMinutes(1);
+        _iis.Say(new(at, DeployLogSource.Project, false, "Now listening"));
+        _iis.Say(new(at.AddSeconds(1), DeployLogSource.Windows, true, "The app ended"));
+        await RunAsync(card.Rows[0].LogCommand);
+        DeployLogView log = card.Log!;
+        await Eventually.TrueAsync(() => log.Lines.Any(l => l.Text.EndsWith("The app ended", StringComparison.Ordinal)));
+        int before = log.Lines.Count;
+        _iis.Say(new(at.AddSeconds(2), DeployLogSource.Project, true, "fail: no database"));
+        await Eventually.TrueAsync(() => log.Lines.Count == before + 1);
+        log.OnlyErrors = true;
+        Assert.Equal(2, log.Lines.Count);
+        log.ShowsWindows = false;
+        Assert.EndsWith("fail: no database", Assert.Single(log.Lines).Text, StringComparison.Ordinal);
+        await RunAsync(log.CopyCommand);
+        await Eventually.TrueAsync(() => _h.Clipboard.LastSetText?.EndsWith("fail: no database", StringComparison.Ordinal) == true);
+        await RunAsync(card.ShowProjectsCommand);
+        Assert.True(card.ShowsProjects);
+    }
+
+    [Fact]
+    public async Task TheIisView_MarksWhatIsNotOurs_AndAsksBeforeItChangesThat()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        await RunAsync(card.Rows[0].DeployCommand);
+        _iis.Pools.Add(new("lonely", IisRunState.Stopped, IisIdentity.NetworkService, "", [], true));
+        await RunAsync(card.ShowIisCommand);
+        DeployIisView view = card.Iis!;
+        await Eventually.TrueAsync(() => view.Rows.Any(r => r.Name == "lonely"));
+        DeployIisRow foreign = view.Rows.Single(r => r.Name == "Default Web Site"), ours = view.Rows.Single(r => r is { Name: "shop", Kind: DeployIisKind.Site }), lonely = view.Rows.Single(r => r.Name == "lonely");
+        Assert.Equal((true, false, "Network Service"), (foreign.IsMarked, ours.IsMarked, lonely.Detail));
+        _iis.Taken();
+        _dialogs.Asked.Clear();
+
+        _dialogs.Accept = false;
+        await RunAsync(foreign.ToggleCommand);
+        foreach (string id in new[] { "iis.bindings", "iis.folder", "iis.pool", "iis.delete" })
+        {
+            await RunAsync(foreign.BuildMenu().Single(a => a.Id == id).Command!);
+        }
+
+        Assert.Empty(_iis.Taken());
+        Assert.Equal(5, _dialogs.Asked.Count);
+        Assert.All(_dialogs.Asked, q => Assert.True(q.Contains("Default Web Site", StringComparison.Ordinal) && q.Contains("No Deploy card made", StringComparison.Ordinal)));
+
+        _dialogs.Accept = true;
+        _windows.Form = f => f.Bindings = "8088";
+        await RunAsync(ours.BuildMenu().Single(a => a.Id == "iis.bindings").Command!);
+        await RunAsync(lonely.ToggleCommand);
+        await RunAsync(lonely.RecycleCommand);
+        (_windows.Form, _windows.Password) = (f =>
+        {
+            f.Account.Choice = DeployIdentityChoice.All.First(c => c.Identity == IisIdentity.ServiceAccount);
+            f.Account.UserName = "svc";
+        }, Password);
+        await RunAsync(lonely.BuildMenu().Single(a => a.Id == "iis.account").Command!);
+        _windows.Form = f => (f.Name, f.Port) = ("new", "8099");
+        await RunAsync(view.Rows.Single(r => r.Name == DeployIisView.SitesHeading).AddCommand);
+        await RunAsync(lonely.BuildMenu().Single(a => a.Id == "iis.delete").Command!);
+        Assert.Equal(["bindings shop http::8088", "start pool lonely", "recycle pool lonely", "account lonely ServiceAccount svc", "create pool new ApplicationPool", "create site new 8099 new", "delete pool lonely"], _iis.Taken());
+        Assert.DoesNotContain(view.Rows, r => r.Name == "lonely");
+        Assert.DoesNotContain(ours.BuildMenu(), a => a.Id == "iis.folder");
+
+        // A refusal of IIS is said on the card.
+        await RunAsync(view.Rows.Single(r => r.Name == "DefaultAppPool").BuildMenu().Single(a => a.Id == "iis.delete").Command!);
+        Assert.Contains("still uses", card.Notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APublishedFolder_IsTaken_AndUpdated_AndDroppedFoldersToo()
+    {
+        string site = Path.Combine(_folder, "work", "web");
+        TestServerKit.PublishStatic(site);
+        DeployElementViewModel card = await AddAsync();
+        _creation.Folder = site;
+        await RunAsync(card.AddPublishedCommand);
+        DeployRow row = Assert.Single(card.Rows);
+        Assert.Equal((DeployKind.Static, "", 1), (row.Project.Kind, row.Project.Source, row.Project.Versions.Count));
+        Assert.NotEmpty(Directory.GetFiles(_files.FolderOf(card.Id, row.Project.Id, row.Newest!.Id)));
+        await RunAsync(row.UpdateCommand);
+        Assert.Equal(2, Assert.Single(card.Rows).Project.Versions.Count);
+
+        await RunAsync(card.DropCommand, new[] { Path.Combine(_folder, "work", "api") });
+        Assert.Equal("api", card.Rows[^1].Name);
+        await RunAsync(card.DropCommand, new[] { Path.Combine(_folder, "nothing.txt") });
+        Assert.Contains("no project", card.Notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ACopy_GetsItsOwnFiles_AndNothingOfItIsInIis()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        await RunAsync(card.Rows[0].DeployCommand);
+        _h.Board.SelectByIds([card.Id]);
+        await RunAsync(_h.Board.CopySelectedToPadCommand, _other.Id);
+        CanvasItem copy = Assert.Single(await _h.Items.GetByBoardIdAsync(_other.Id));
+        DeployProject project = Assert.Single(DeployElementCore.Load(copy.TextContent).Data.Projects);
+        Assert.NotEqual(card.Rows[0].Project.Id, project.Id);
+        await Eventually.TrueAsync(() => File.Exists(Path.Combine(_files.FolderOf(copy.Id, project.Id, project.Versions[0].Id), "shop.dll")));
+        await _h.Main.ShowPadAsync(_other.Id);
+        await Eventually.TrueAsync(() => _h.Board.Items.Any(i => i.Id == copy.Id));
+        DeployElementViewModel shown = Assert.Single(_h.Board.Items.OfType<DeployElementViewModel>());
+        await RunAsync(shown.RefreshCommand);
+        Assert.Equal("Not deployed", shown.Rows[0].StateText);
+    }
+
+    [Fact]
+    public async Task DeletingAndClearing_NeverTouchIis_AndUndoBringsTheFilesBack()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop"));
+        await RunAsync(card.Rows[0].DeployCommand);
+        (Guid id, Guid project, string version) = (card.Id, card.Rows[0].Project.Id, card.Rows[0].Newest!.Id);
+        _iis.Taken();
+        _dialogs.Asked.Clear();
+        _h.Board.SelectByIds([id]);
+        await RunAsync(_h.Board.DeleteSelectedCommand);
+        Assert.Contains("IIS is not touched", string.Join('\n', _dialogs.Asked), StringComparison.Ordinal);
+        Assert.Null(await _h.Items.GetByIdAsync(id));
+        Assert.True(await _h.Board.UndoAsync());
+        DeployElementViewModel back = Card(id);
+        await RunAsync(back.RefreshCommand);
+        Assert.Equal("Running", back.Rows[0].StateText);
+        Assert.True(Directory.Exists(_files.FolderOf(id, project, version)));
+        Assert.Empty(_iis.Taken());
+
+        await RunAsync(back.Rows[0].RemoveCommand);
+        Assert.True(back.IsEmpty);
+        Assert.True(Directory.Exists(_files.FolderOf(id, project, version)));
+        Assert.Empty(_iis.Taken());
+
+        // The next start of the program takes what no card needs, and nothing else.
+        DeployElementViewModel kept = await AddAsync(Project("kept"));
+        using DeployRuns next = Runs(_h);
+        await Task.Delay(50);
+        await next.CleanUpAsync();
+        Assert.False(Directory.Exists(_files.FolderOf(id, project, version)));
+        Assert.True(Directory.Exists(_files.FolderOf(kept.Id, kept.Rows[0].Project.Id, kept.Rows[0].Newest!.Id)));
+    }
+
+    [Fact]
+    public async Task ThePublishersSide_FindsMakesAndFillsACard()
+    {
+        var cards = new DeployCards(_runs, _h.Items, Rewriter(_h), _dialogs, _h.Clock);
+        CanvasItem near = CanvasItem.Create(_pad.Id, CanvasItemType.Text, "Backend", CanvasRect.Create(100, 100, 200, 200), StorageMode.Inline, _h.Clock.UtcNow, "x");
+        await _h.Items.SaveAsync(near);
+        Guid card = (await cards.ChooseAsync(_pad.Id, near.Id, default))!.Value;
+        Assert.Equal(card, await cards.ChooseAsync(_pad.Id, near.Id, default));
+        Assert.False((await _h.Items.GetByIdAsync(card))!.Bounds.X < 300);
+
+        // Two at once, from other threads.
+        await Task.WhenAll(new[] { "shop", "api" }.Select(name => Task.Run(async () =>
+        {
+            Guid id = await cards.ProjectIdAsync(_pad.Id, card, @"C:\Work\" + name, default);
+            DeployVersion version = await _files.AddAsync(card, id, "Release", (f, ct) => File.WriteAllTextAsync(Path.Combine(f, "a"), name, ct));
+            await cards.AddVersionAsync(_pad.Id, card, new DeployProject { Id = id, Name = name, Source = @"C:\Work\" + name }, version, default);
+            Assert.Equal(id, await cards.ProjectIdAsync(_pad.Id, card, @"c:\work\" + name, default));
+        })));
+        Assert.Equal(["api", "shop"], DeployElementCore.Load(await StoredAsync(card)).Data.Projects.Select(p => p.Name).Order());
+
+        DeployElementViewModel second = await AddAsync();
+        _dialogs.Pick = null;
+        Assert.Null(await cards.ChooseAsync(_pad.Id, near.Id, default));
+        _dialogs.Pick = second.Id.ToString("D");
+        Assert.Equal(second.Id, await cards.ChooseAsync(_pad.Id, near.Id, default));
+        await _h.Items.DeleteBatchAsync([card]);
+        await Assert.ThrowsAsync<DeployException>(() => cards.AddVersionAsync(_pad.Id, card, new DeployProject(), new DeployVersion("x", default, "", 0, 0), default));
+    }
+
+    [Fact]
+    public async Task Guests_SeeNamesAndStatesOnly_AndAModelNothing()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop", source: @"C:\Private\shop"), Project("api"));
+        _windows.Place = w => (w.SiteName, w.Pool) = ("PrivateSite", "PrivatePool");
+        await RunAsync(card.Rows[0].DeployCommand);
+        CanvasItem item = (await _h.Items.GetByIdAsync(card.Id))!;
+        SharedCard shared = SharedCards.From(item, new HashSet<Guid>(), null);
+        Assert.Equal((SharedCard.Hidden, "Deploy", "shop: Running\napi: Not deployed"), (shared.Kind, shared.Of, shared.Text));
+        Assert.DoesNotContain("Private", System.Text.Json.JsonSerializer.Serialize(shared), StringComparison.Ordinal);
+        Assert.Equal(shared.Text, SharedCards.Clean(shared)!.Text);
+        Assert.Null(SharedCards.Clean(shared with { Of = "Secret" })!.Text);
+        long before = DeployStates.Revision;
+        await RunAsync(card.Rows[0].ToggleCommand);
+        Assert.NotEqual(before, DeployStates.Revision);
+
+        Assert.Null(card.AiContextText);
+        Assert.True(PrivateCards.Has(CanvasItemType.Deploy));
+        Assert.Equal("shop\napi", DefaultCardPlainTextProvider.Readable(item));
+    }
+
+    [Fact]
+    public async Task TheMenu_HasWhatTheRowHides_AndNothingForASpectator()
+    {
+        DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
+        Assert.Equal(["deploy.addProject", "deploy.addPublished", "deploy.all", "deploy.iis", "deploy.refresh"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
+        Assert.Equal(["deploy.deploy", "deploy.publish", "deploy.environment", "deploy.log", "deploy.versions", "deploy.place", "deploy.rename", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
+        await RunAsync(card.Rows[0].DeployCommand);
+        string[] menu = [.. card.Rows[0].BuildMenu().Select(a => a.Id)];
+        Assert.All(["deploy.toggle", "deploy.restart", "deploy.open", "deploy.copy", "deploy.undeploy"], id => Assert.Contains(id, menu));
+    }
+
+    [Fact]
+    public void TheWindow_NeverWaits_ForASlowIis() => HiddenDesktop.Run(async () =>
+    {
+        _iis.Slow = TimeSpan.FromMilliseconds(400);
+        DeployElementViewModel card = await AddAsync(Project("warm"), Project("api"), Project("web"));
+        (Window window, _) = await SmallCard.ShowAsync(card, "Light");
+        await HiddenDesktop.SettleAsync();
+        TimeSpan connecting = await UiPause.LongestAsync(() => RunAsync(card.ConnectCommand));
+        TimeSpan deploying = await UiPause.LongestAsync(() => RunAsync(card.Rows[0].DeployCommand));
+        TimeSpan iis = await UiPause.LongestAsync(async () =>
+        {
+            await RunAsync(card.ShowIisCommand);
+            await Eventually.TrueAsync(() => card.Iis!.Rows.Count > 0);
+        });
+        await RunAsync(card.ShowProjectsCommand);
+        TimeSpan again = await UiPause.LongestAsync(async () =>
+        {
+            await RunAsync(card.ShowIisCommand);
+            await Eventually.TrueAsync(() => card.Iis!.Rows.Count > 0);
+        });
+        for (int i = 0; i < 500; i++)
+        {
+            _iis.Say(new(DateTimeOffset.Now, DeployLogSource.Project, i % 7 == 0, $"line {i}"));
+        }
+
+        TimeSpan log = await UiPause.LongestAsync(async () =>
+        {
+            await RunAsync(card.Rows[0].LogCommand);
+            await Eventually.TrueAsync(() => card.Log!.Lines.Count >= 500);
+        });
+        window.Close();
+        output.WriteLine($"Longest pause: connecting {connecting.TotalMilliseconds:F0} ms, deploying {deploying.TotalMilliseconds:F0} ms, IIS view {iis.TotalMilliseconds:F0} ms, again {again.TotalMilliseconds:F0} ms, log of 500 lines {log.TotalMilliseconds:F0} ms");
+        Assert.All([connecting, deploying, iis, again, log], p => Assert.InRange(p, TimeSpan.Zero, UiPause.Allowed));
+    });
+
+    /// <summary>What to look at; saved when MASWADDA_TEST_PICTURES names a folder.</summary>
+    [Fact]
+    public void Pictures() => HiddenDesktop.Run(async () =>
+    {
+        foreach (string theme in new[] { "Light", "Dark" })
+        {
+            _iis.Reset();
+            _windows.Place = null;
+            await PictureAsync(await AddAsync(), "empty", theme);
+            DeployElementViewModel card = await AddAsync(Project("Shop", versions: 3), Project("Shop API", source: "x"), Project("Reports"));
+            card.Title = "Company server";
+            await _runs.RefreshAsync([]);
+            await RunAsync(card.RefreshCommand);
+            await PictureAsync(card, "not-connected", theme);
+            _windows.Place = w => (w.IsDefaultSite, w.Path) = (true, "/" + w.Project.ToLowerInvariant().Replace(" ", "/", StringComparison.Ordinal));
+            await RunAsync(card.Rows[0].DeployCommand);
+            await RunAsync(card.Rows[1].DeployCommand);
+            _iis.Set(card.Rows[1].Project.Id, new(DeployState.FailedToStart, "The app ended at its start: it needs the .NET 10 runtime, and this server has .NET 8. Install Microsoft's Hosting Bundle for .NET 10.", card.Rows[1].Live, new Uri("http://localhost/shop/api")));
+            await RunAsync(card.RefreshCommand);
+            await RunAsync(card.Rows[1].ReasonCommand);
+            await PictureAsync(card, "three-projects", theme);
+            await RunAsync(card.Rows[1].ReasonCommand);
+            card.Direction = FlowDirection.RightToLeft;
+            card.Title = "خادم الشركة";
+            await PictureAsync(card, "arabic", theme);
+            (card.Title, card.Direction) = ("Company server", FlowDirection.LeftToRight);
+
+            _iis.Steps.Add("Warning: the rule “Angular” in its web.config leads to /, which is the website above /reports and not this project.");
+            await RunAsync(card.Rows[2].DeployCommand);
+            _iis.Steps.Clear();
+            _iis.DeployFails = new DeployException("Its web.config needs Microsoft's URL Rewrite module, which is not installed on this server. Install it from https://www.iis.net/downloads/microsoft/url-rewrite and deploy again.");
+            await RunAsync(card.Rows[0].PlaceCommand);
+            _iis.DeployFails = null;
+            await RunAsync(card.Rows[0].ReasonCommand);
+            await PictureAsync(card, "warning", theme);
+            await RunAsync(card.Rows[0].DeployCommand);
+
+            card.UpdateSizeFromResize(480, 420, _h.Clock.UtcNow);
+            await RunAsync(card.ShowIisCommand);
+            await Eventually.TrueAsync(() => card.Iis!.Rows.Count > 0);
+            await PictureAsync(card, "iis", theme);
+            card.UpdateSizeFromResize(480, 260, _h.Clock.UtcNow);
+            DateTimeOffset at = DateTimeOffset.Now;
+            _iis.Log.Clear();
+            _iis.Say(new(at.AddSeconds(1), DeployLogSource.Project, false, "info: Microsoft.Hosting.Lifetime[14] Now listening on http://localhost:5000"));
+            _iis.Say(new(at.AddSeconds(2), DeployLogSource.Project, true, "fail: Shop.Orders[0] The database does not answer"));
+            _iis.Say(new(at.AddSeconds(3), DeployLogSource.Windows, true, "IIS AspNetCore Module V2: Application '/LM/W3SVC/1/ROOT/shop' failed to start"));
+            await RunAsync(card.Rows[0].LogCommand);
+            await Eventually.TrueAsync(() => card.Log!.Lines.Count >= 4);
+            await PictureAsync(card, "log", theme);
+            await RunAsync(card.Rows[0].VersionsCommand);
+            await PictureAsync(card, "versions", theme);
+            await RunAsync(card.ShowProjectsCommand);
+
+            await RemoveCardsAsync();
+        }
+
+        async Task PictureAsync(DeployElementViewModel card, string name, string theme)
+        {
+            (Window window, _) = await SmallCard.ShowAsync(card, theme);
+            (window.Width, window.Height) = (card.Width + 60, card.Height + 90);
+            window.Background = (Brush)window.FindResource("CanvasBackgroundBrush");
+            await HiddenDesktop.SettleAsync();
+            await Task.Delay(400);
+            CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(window, 0), $"{name}-{theme}", 1.5);
+            window.Close();
+        }
+    });
+
+    // ---------------------------------------------------------------- helpers
+
+    private static CardGraphRewriter Rewriter(PadWorkspaceHarness h) => new(h.Items, h.Connections, h.Vault, h.Clock, h.History, DefaultCardPlainTextProvider.Instance);
+
+    private DeployRuns Runs(PadWorkspaceHarness h, bool connectsByItself = false) => new(h.Items, Rewriter(h), h.History, h.Clock, NullLogger<DeployRuns>.Instance, _iis, _files, _publisher, _windows, connectsByItself);
+
+    private DeployProject Project(string name, int versions = 1, string source = "") => new()
+    {
+        Name = name, Source = source,
+        Versions = [.. Enumerable.Range(1, versions).Select(d => new DateTimeOffset(2026, 11, d, 9, 30, 0, TimeSpan.Zero)).Select(at => new DeployVersion(PretendFiles.IdOf(at), at, "production", 24_000_000, 118)).Reverse()]
+    };
+
+    private static InstalledProject Installed(DeployProject project, DeployVersion live, DeployTarget target) => new(project.Id, project.Name, project.Kind, target, live.Id, [live]);
+
+    private async Task<DeployElementViewModel> AddAsync(params DeployProject[] projects)
+    {
+        CanvasItem item = CanvasItem.Create(_pad.Id, CanvasItemType.Deploy, "Deploy", CanvasRect.Create(0, 0, 480, 260), StorageMode.Inline, _h.Clock.UtcNow, new DeployElementCore(new DeployElementData { Projects = projects }).Save());
+        foreach ((DeployProject project, DeployVersion version) in projects.SelectMany(p => p.Versions.Select(v => (p, v))))
+        {
+            string folder = Directory.CreateDirectory(_files.FolderOf(item.Id, project.Id, version.Id)).FullName;
+            await File.WriteAllTextAsync(Path.Combine(folder, "shop.dll"), "program");
+        }
+
+        await _h.Items.SaveAsync(item);
+        _h.Board.ApplyChangeToView(CanvasChangeSet.Between("Add", [], [item], [], []));
+        return Card(item.Id);
+    }
+
+    private async Task RemoveCardsAsync()
+    {
+        _h.Board.SelectByIds([.. _h.Board.Items.Select(i => i.Id)]);
+        await RunAsync(_h.Board.DeleteSelectedCommand);
+    }
+
+    private DeployElementViewModel Card(Guid id) => _h.Board.Items.OfType<DeployElementViewModel>().Single(c => c.Id == id);
+
+    private async Task<string> StoredAsync(Guid id) => (await _h.Items.GetByIdAsync(id))!.TextContent!;
+
+    private List<string> MenuOf(DeployElementViewModel card)
+    {
+        var list = new ActionList();
+        typeof(DeployElementViewModel).GetMethod("ContributeActions", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(card, [list, _h.Board.CreateActionContext()]);
+        return [.. list.Build().Select(a => a.Id)];
+    }
+
+    private static async Task RunAsync(ICommand command, object? parameter = null)
+    {
+        if (command is AsyncRelayCommand run)
+        {
+            await run.ExecuteAsync(parameter);
+        }
+        else if (command is AsyncRelayCommand<IReadOnlyList<string>> typed)
+        {
+            await typed.ExecuteAsync((IReadOnlyList<string>)parameter!);
+        }
+        else
+        {
+            command.Execute(parameter);
+        }
+    }
+
+    private sealed class Creation : IElementCreationServices
+    {
+        public string? Folder { get; set; }
+
+        public string? PickFolder(string title) => Folder;
+
+        public Task<string?> PromptAsync(string title, string message, string initialValue = "", string? placeholder = null, string confirmLabel = "Add") => Task.FromResult<string?>(null);
+
+        public Task<ElementBoardChoice?> PickBoardAsync(string title) => Task.FromResult<ElementBoardChoice?>(null);
+
+        public string? PickFile(string title, string filter) => null;
+    }
+}

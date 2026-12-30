@@ -97,45 +97,26 @@ public sealed class DeployIisView : ObservableObject
 
     private readonly DeployElementViewModel _card;
     private IisPicture? _picture;
-    private bool _isReading;
 
     internal DeployIisView(DeployElementViewModel card)
     {
         _card = card;
+        Update();
     }
 
     public ObservableCollection<DeployIisRow> Rows { get; } = [];
 
     /// <summary>The first picture is on its way.</summary>
-    public bool IsLoading => _isReading && _picture is null;
-
-    internal async Task RefreshAsync()
-    {
-        if (_card.Runs is not { IsConnected: true, Iis: { } iis })
-        {
-            Take(null);
-            return;
-        }
-
-        _isReading = true;
-        OnPropertyChanged(nameof(IsLoading));
-        try
-        {
-            Take(await Task.Run(() => iis.ReadAsync()));
-        }
-        finally
-        {
-            _isReading = false;
-            OnPropertyChanged(nameof(IsLoading));
-        }
-    }
+    public bool IsLoading => _card.IsConnected && _picture is null;
 
     internal void Update()
     {
-        if (!_card.IsConnected && _picture is not null)
+        if (!ReferenceEquals(_card.Runs?.Picture, _picture))
         {
-            Take(null);
+            Take(_card.Runs?.Picture);
         }
+
+        OnPropertyChanged(nameof(IsLoading));
     }
 
     internal AsyncRelayCommand Command(Func<Task> run, string name) => new(run, () => _card.CanUse, ex => _card.Report(name, ex));

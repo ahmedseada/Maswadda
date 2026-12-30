@@ -15,12 +15,14 @@ public sealed class DeployPanel : Border
 {
     public static readonly DependencyProperty DropCommandProperty = DependencyProperty.Register(nameof(DropCommand), typeof(ICommand), typeof(DeployPanel));
     public static readonly DependencyProperty RefreshCommandProperty = DependencyProperty.Register(nameof(RefreshCommand), typeof(ICommand), typeof(DeployPanel));
+    public static readonly DependencyProperty WatchCommandProperty = DependencyProperty.Register(nameof(WatchCommand), typeof(ICommand), typeof(DeployPanel));
     public static readonly DependencyProperty IsWideProperty = DependencyProperty.Register(nameof(IsWide), typeof(bool), typeof(DeployPanel), new PropertyMetadata(true));
 
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(4);
 
     private const double WideFrom = 360;
 
+    private bool _wasSeen;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Background) { Interval = Every };
 
     public DeployPanel()
@@ -35,7 +37,11 @@ public sealed class DeployPanel : Border
                 Look();
             }
         }, DispatcherPriority.Background);
-        Unloaded += (_, _) => _timer.Stop();
+        Unloaded += (_, _) =>
+        {
+            _timer.Stop();
+            _wasSeen = false;
+        };
     }
 
     /// <summary>Gets the dropped paths as an <see cref="IReadOnlyList{T}"/> of text.</summary>
@@ -45,10 +51,18 @@ public sealed class DeployPanel : Border
         set => SetValue(DropCommandProperty, value);
     }
 
+    /// <summary>Asked when the card comes into view.</summary>
     public ICommand? RefreshCommand
     {
         get => (ICommand?)GetValue(RefreshCommandProperty);
         set => SetValue(RefreshCommandProperty, value);
+    }
+
+    /// <summary>Asked every few seconds while the card stays in view.</summary>
+    public ICommand? WatchCommand
+    {
+        get => (ICommand?)GetValue(WatchCommandProperty);
+        set => SetValue(WatchCommandProperty, value);
     }
 
     /// <summary>There is place for the addresses.</summary>
@@ -88,11 +102,14 @@ public sealed class DeployPanel : Border
 
     private void Look()
     {
-        if (IsVisible && PresentationSource.FromVisual(this)?.RootVisual is FrameworkElement root && root is not Window { WindowState: WindowState.Minimized }
-            && TransformToAncestor(root).TransformBounds(new Rect(RenderSize)).IntersectsWith(new Rect(root.RenderSize)))
+        bool isSeen = IsVisible && PresentationSource.FromVisual(this)?.RootVisual is FrameworkElement root && root is not Window { WindowState: WindowState.Minimized }
+            && TransformToAncestor(root).TransformBounds(new Rect(RenderSize)).IntersectsWith(new Rect(root.RenderSize));
+        if (isSeen)
         {
-            RefreshCommand?.Execute(null);
+            (_wasSeen ? WatchCommand : RefreshCommand)?.Execute(null);
         }
+
+        _wasSeen = isSeen;
     }
 }
 

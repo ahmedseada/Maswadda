@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Windows;
 using Maswadda.App.AppWindows;
 using Maswadda.App.ViewModels;
@@ -8,7 +9,8 @@ namespace Maswadda.App.Elements;
 
 /// <summary>Where a project goes.</summary>
 /// <param name="Account">Whom its pool runs as, with the password of the moment; null leaves the pool as it is or as IIS makes one.</param>
-public sealed record DeployPlace(DeployTarget Target, IisAccount? Account);
+/// <param name="Replaces">What is there now and no Deploy card made: the user says yes to it by name first.</param>
+public sealed record DeployPlace(DeployTarget Target, IisAccount? Account, string? Replaces = null);
 
 /// <summary>What the small IIS window was filled in with.</summary>
 public sealed record DeployForm(string Name, string Pool, IReadOnlyList<IisBinding> Bindings, IisAccount? Account);
@@ -120,6 +122,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
     private readonly IisPicture _picture;
     private readonly DeployTarget? _now;
     private readonly bool _isThere;
+    private readonly IReadOnlyList<InstalledProject> _others;
     private DeployPlaceKind _kind;
     private string _siteName;
     private string _port;
@@ -132,10 +135,11 @@ public sealed class DeployPlaceViewModel : ObservableObject
     /// <param name="now">Where it is, or where the card remembers it was on another computer.</param>
     /// <param name="account">What the card remembers of that pool.</param>
     /// <param name="isThere">It is deployed at <paramref name="now"/> on this computer.</param>
-    public DeployPlaceViewModel(string project, IisPicture picture, DeployTarget? now, DeployPoolAccount? account, bool isThere)
+    /// <param name="others">The other projects that Deploy cards put on this computer.</param>
+    public DeployPlaceViewModel(string project, IisPicture picture, DeployTarget? now, DeployPoolAccount? account, bool isThere, IReadOnlyList<InstalledProject>? others = null)
     {
         ArgumentNullException.ThrowIfNull(picture);
-        (Project, _picture, _now, _isThere) = (project, picture, now, isThere);
+        (Project, _picture, _now, _isThere, _others) = (project, picture, now, isThere, others ?? []);
         OtherSites = [.. picture.Sites.Where(s => !DeployPlaces.Same(s.Name, DeployPlaces.DefaultSite)).Select(s => s.Name)];
         HasDefaultSite = picture.Sites.Any(s => DeployPlaces.Same(s.Name, DeployPlaces.DefaultSite));
         string own = DeployPlaces.NameFrom(project);
@@ -148,7 +152,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         _otherSite = OtherSites.FirstOrDefault();
         if (now is not null)
         {
-            if (now.Path == "/")
+            if (now.Path == "/" && (!isThere || _picture.Sites.FirstOrDefault(s => DeployPlaces.Same(s.Name, now.Site)) is null or { Ours: true }))
             {
                 (_siteName, _port, _hostName) = (now.Site, now.Port > 0 ? $"{now.Port}" : _port, now.HostName);
             }
@@ -177,7 +181,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
     public string OkText => _isThere ? "Move" : "Deploy";
 
     /// <summary>What a move does to the place it leaves.</summary>
-    public string MoveText => _isThere ? "The old place in IIS is removed first, with the older versions there. The card keeps its own files." : string.Empty;
+    public string MoveText => _isThere ? "It leaves its old place in IIS once it is at the new one, and the older versions there go. The card still has its own files of them." : string.Empty;
 
     public IReadOnlyList<string> OtherSites { get; }
 
@@ -261,7 +265,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
 
     /// <summary>What a browser on this computer opens then.</summary>
     public string Address => IsOwnSite
-        ? DeployPlaces.PortFrom(Port) is { } port && DeployPlaces.IsHostName(HostName) ? DeployPlaces.AddressOf([new IisBinding("http", "*", port, HostName.Trim())], "/") : string.Empty
+        ? DeployPlaces.PortFrom(Port) is { } port && DeployPlaces.IsHostName(HostName) ? DeployPlaces.AddressOf([new IisBinding("http", "*", port, HostName.Trim())], string.Empty) : string.Empty
         : SiteNow is { } site ? DeployPlaces.AddressOf(site.Bindings, DeployPlaces.CleanPath(Path)) : string.Empty;
 
     public string? Problem
@@ -271,6 +275,14 @@ public sealed class DeployPlaceViewModel : ObservableObject
     }
 
     public DeployPlace? Result { get; private set; }
+
+    /// <summary>What no Deploy card made and stands at the chosen place now.</summary>
+    public string? Replaces => !IsOwnSite && !IsWhereItIs && SiteNow is { } site && site.Applications.FirstOrDefault(a => DeployPlaces.Same(a.Path, DeployPlaces.CleanPath(Path))) is { Ours: false } other
+        ? site.Name + (other.Path == "/" ? string.Empty : other.Path) : null;
+
+    public string ReplacesText => Replaces is { } other ? $"“{other}” is there now, and no Deploy card made it. It would stop answering. Removing {Project} from IIS puts it back." : string.Empty;
+
+    private bool IsWhereItIs => _isThere && DeployPlaces.Same(_now?.Site, SiteText) && DeployPlaces.Same(_now?.Path, DeployPlaces.CleanPath(Path));
 
     private string SiteText => IsOwnSite ? SiteName.Trim() : IsDefaultSite ? DeployPlaces.DefaultSite : OtherSite ?? string.Empty;
 
@@ -292,7 +304,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         DeployTarget target = IsOwnSite
             ? new DeployTarget(SiteText, "/", DeployPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
             : new DeployTarget(SiteText, DeployPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
-        Result = new DeployPlace(target, IsNewPool ? Account.With(password) : null);
+        Result = new DeployPlace(target, IsNewPool ? Account.With(password) : null, Replaces);
         return true;
     }
 
@@ -306,7 +318,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
                 ?? (DeployPlaces.PortFrom(Port) is not { } port ? "A port is a number from 1 to 65535."
                 : !DeployPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
                 : SiteNow is { } same && !DeployPlaces.Same(same.Name, except) ? $"There is a website “{same.Name}” already. Choose another name, or a path under it."
-                : DeployPlaces.SiteAt(_picture, port, HostName, except) is { } other ? $"“{other.Name}” already answers there. Choose another port or host name."
+                : DeployPlaces.SiteAt(_picture, port, HostName, except) is { } there ? $"“{there.Name}” already answers there. Choose another port or host name."
                 : null);
         }
 
@@ -316,9 +328,8 @@ public sealed class DeployPlaceViewModel : ObservableObject
         }
 
         string path = DeployPlaces.CleanPath(Path);
-        bool isWhereItIs = _isThere && _now is not null && DeployPlaces.Same(_now.Site, site.Name) && DeployPlaces.Same(_now.Path, path);
-        return DeployPlaces.ProblemOfPath(path)
-            ?? (!isWhereItIs && site.Applications.Any(a => DeployPlaces.Same(a.Path, path)) ? $"There is something at {path} already. Choose another path." : null);
+        return (path == "/" && Path.Trim().Length > 0 ? null : DeployPlaces.ProblemOfPath(path))
+            ?? (_others.FirstOrDefault(o => DeployPlaces.Same(o.Target.Site, site.Name) && DeployPlaces.Same(o.Target.Path, path)) is { } other ? $"“{other.Name}” is already at this place. Choose another path." : null);
     }
 
     private void Take(bool isChosen, DeployPlaceKind kind)
@@ -509,8 +520,16 @@ public sealed class DeployFormViewModel : ObservableObject
     }
 }
 
-internal static class DeployTexts
+internal static partial class DeployTexts
 {
+    /// <summary>The first web address in a message, for example Microsoft's page of something that is missing.</summary>
+    public static string? AddressIn(string? text) => text is not null && Address().Match(text) is { Success: true } found && Uri.TryCreate(found.Value, UriKind.Absolute, out _) ? found.Value : null;
+
+    public static string? LinkText(string? address) => address is null ? null : $"Open {new Uri(address).Host}";
+
+    [GeneratedRegex(@"https://[^\s""“”<>]*[^\s""“”<>.,;:!?)]")]
+    private static partial Regex Address();
+
     /// <summary>A label inside a sentence; a name such as CORP\svc keeps its letters.</summary>
     public static string ToLowerInvariantFirst(this string text) => text.StartsWith("The ", StringComparison.Ordinal) ? $"t{text[1..]}" : text;
 }

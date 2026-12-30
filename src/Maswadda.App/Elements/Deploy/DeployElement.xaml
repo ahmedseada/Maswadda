@@ -66,7 +66,7 @@
             <elements:DeployRowPanel x:Name="Row" Background="Transparent" MinHeight="28">
                 <Ellipse DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" Margin="2,1,8,0"/>
                 <Button DockPanel.Dock="Right" x:Name="Cancel" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="Collapsed"/>
-                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="125">
+                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="150">
                     <TextBlock x:Name="Detail" Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,2,0" TextTrimming="CharacterEllipsis"/>
                     <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0">
                         <Button Command="{Binding DeployCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding DeployText}" AutomationProperties.Name="Deploy">
@@ -91,7 +91,9 @@
                 </Button>
                 <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </elements:DeployRowPanel>
-            <TextBlock x:Name="Reason" Text="{Binding Reason}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="11.5" TextWrapping="Wrap" Margin="19,0,4,6" Foreground="{DynamicResource DangerBrush}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+            <TextBlock x:Name="Reason" Text="{Binding Reason}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="11.5" TextWrapping="Wrap" Margin="19,0,4,6" Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+            <Button Content="{Binding ReasonLink}" Command="{Binding OpenReasonCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Margin="12,0,0,6" Visibility="{Binding ReasonLink, Converter={StaticResource NullToVisibility}}"/>
+            <TextBlock Text="{Binding Warnings}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="11.5" TextWrapping="Wrap" Margin="19,0,4,6" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding Warnings, Converter={StaticResource NullToVisibility}}"/>
         </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsUp}" Value="True">
@@ -104,6 +106,9 @@
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static elements:DeployTone.Bad}">
                 <Setter TargetName="State" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                 <Setter TargetName="State" Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsReasonBad}" Value="True">
+                <Setter TargetName="Reason" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
             </DataTrigger>
             <DataTrigger Binding="{Binding HasNew}" Value="True">
                 <Setter TargetName="Detail" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
@@ -280,7 +285,7 @@
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type elements:DeployElementViewModel}">
-        <elements:DeployPanel Background="Transparent" Padding="6,2" DropCommand="{Binding DropCommand}" RefreshCommand="{Binding RefreshCommand}">
+        <elements:DeployPanel Background="Transparent" Padding="6,2" DropCommand="{Binding DropCommand}" RefreshCommand="{Binding RefreshCommand}" WatchCommand="{Binding WatchCommand}">
             <DockPanel FlowDirection="{Binding Direction}">
                 <DockPanel DockPanel.Dock="Top" Margin="-2,0,0,4" Visibility="{Binding ShowsTop, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding ShowsProjects, Converter={StaticResource BoolToVisibility}}">
@@ -295,6 +300,7 @@
 
                 <DockPanel DockPanel.Dock="Top" Margin="2,0,0,4" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}">
                     <Button DockPanel.Dock="Right" Content="×" Command="{Binding DismissCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="6,1" VerticalAlignment="Top" AutomationProperties.Name="Close the message"/>
+                    <Button DockPanel.Dock="Bottom" Content="{Binding NoticeLink}" ToolTip="{Binding NoticeAddress}" Command="{Binding OpenNoticeCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Visibility="{Binding NoticeLink, Converter={StaticResource NullToVisibility}}"/>
                     <TextBlock Text="{Binding Notice}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="12" TextWrapping="Wrap" MaxHeight="90" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite"/>
                 </DockPanel>
 

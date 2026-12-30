@@ -50,6 +50,9 @@ with a double click.
 - **It starts apart.** `ExportedApp` reads `exported-app.json`; then the data folder is `Data` beside `Program`, whatever else is
   installed or set on that PC. Arguments are ignored. There is no full window, no sharing, no join link, no hooks, no MCP
   server, no shortcut and no start with Windows. Timers and reminders do ring. What is changed stays in `Data`.
+- **As administrator.** An app with a Deploy card manages IIS, so `exported-app.json` says so and the program starts itself again through
+  Windows' question (`AsAdministrator`). After a no it goes on as an ordinary program, and the card shows "Connect". The start program is
+  the same for all apps: it is made at build time, and one with an administrator's manifest would leave no way to say no.
 - **AI.** Idrak's parts go along, because the program does not start without them. Models never do; the dialog says so.
 - **Web pages, Mermaid and the browser in the popup** also need the WebView2 runtime, which Windows 11 has.
 - **Writing.** Into a new folder beside the place, which gets its name as the last step. A cancel or a failure removes it. An
@@ -74,7 +77,7 @@ The first start is slow because Windows checks the new files. 29 MB of each are 
 | | Cards |
 |---|---|
 | Whole | Text, Code, LaTeX, lists, Assumptions, Steps, Phases, Panel (a single exported panel brings its cards), Table, Data viewer, Text diff, Mermaid, Explain Error, Counter, Timer, Calc, Reminder, Calendar, Agenda, Colour palette, Ink, QR code, Contact, Link, and Image, Audio, Video, PDF, File, GIF and stickers with a copy of their file |
-| With less | API request without secret values, headers with keys, user name and answers; Repository and Project with only their address; a pad link without its pad; Chat as a note with its text |
+| With less | Deploy with its published files, without the source folders; API request without secret values, headers with keys, user name and answers; Repository and Project with only their address; a pad link without its pad; Chat as a note with its text |
 | Not | Secret, Account, Mail, Database, MCP tool, Command, Environment, Event, Hook, Clipboard shelf, Terminal, Request Chain, SSH, Teams Chat, Test Server, Ruler, Screen to GIF, Agentic Code, TODO finder, Load test, folder and app shortcuts |
 
 A file card stays when its file is missing, looks like keys or passwords, or is a database, a log or a backup. The dialog names
@@ -88,6 +91,8 @@ every card that stays or goes with less.
   text with `[left out]`. It works with patterns: a secret that looks like an ordinary word is not found, so look at the result.
 - Of the variables only those that the cards use go, and a secret one never: its name stays in the text.
 - Of the settings only the look goes (theme, text size, grid, code lines, toolbar) and whether AI is on.
+- The published files of a Deploy card go unchanged. The dialog gives their size and the names of settings that look like passwords
+  (`PublishedSite.FindSecrets`), never a value.
 - Pictures and files go unchanged, also with what they hold inside, such as a photo's place.
 
 `AppExporterTests` plants secrets, names and paths, exports, and searches every byte of the result.

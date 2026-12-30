@@ -488,6 +488,23 @@ A card that holds other cards. The cards stay normal cards of the pad, with plac
 - Folding only hides the members (`IsHiddenInPanel`); they stay loaded, so what runs in them goes on. Use `ShownItems` where hidden cards must
   not count, and `DrawnAs` for the card a line ends at.
 
+## Deploy
+
+Only a click of the user of this computer publishes, deploys or changes IIS. Agents, hooks, MCP tools and guests never do.
+
+- `DeployElementCore` stores the projects, their versions and places, and whom a pool runs as. A state is never stored, and a password never leaves the
+  window but for `IIisManager`: `DeployAccountBox.Take` reads the box once and empties it.
+- `DeployRuns` is what all Deploy cards share: the connection, what IIS last said, the publishes and deploys going on, and the published files.
+  Write a card through `DeployRuns.ChangeAsync`; it works with the pad closed.
+- **`GetStatusAsync` visits every project's first page.** `WatchAsync` (every few seconds, only in view) reads IIS alone, and asks the projects when
+  something changed there or a minute is over. Do not ask more often: it fills their logs and keeps idle pools awake.
+- Windows asks for an administrator only after "Connect" or an action. An exported app that runs as administrator connects by itself.
+- `DeployPlaceViewModel` holds the rules of the place window. What no Deploy card made needs a yes that names it (`DeployPlace.Replaces`).
+- The files are at `Deploy/<card>/<project>/<version>`. A copied card gets new project ids and `copyOf`, and `DeployRuns` copies its files. Files of
+  deleted cards go at the next start (`CleanUpAsync`), so undo always finds them.
+- Guests get the names and states through `DeployStates`, which is only in memory.
+- `IDeployCards` is the way in for whoever publishes (`DeployCards`).
+
 ## Request Chain
 
 Steps are API Request cards (by ID, read when it runs) or requests of its own. `RequestChainRunner` (Application) does the work

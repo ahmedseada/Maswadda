@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.CardGraph;
 using Maswadda.Application.Deploy;
@@ -24,6 +26,9 @@ public sealed class DeployRun
     /// <summary><see cref="DeployState.Publishing"/> or <see cref="DeployState.Deploying"/>.</summary>
     public DeployState State { get; }
 
+    /// <summary>What the user has to know also when all went well: IIS does not say it again.</summary>
+    public string? Warnings { get; private set; }
+
     /// <summary>What it does now.</summary>
     public string Text { get; private set; } = string.Empty;
 
@@ -47,6 +52,11 @@ public sealed class DeployRun
         lock (_gate)
         {
             Text = text.Trim();
+            if (Text.StartsWith("Warning:", StringComparison.Ordinal) || Text.StartsWith("It is still at its old place", StringComparison.Ordinal))
+            {
+                Warnings = Warnings is null ? Text : $"{Warnings}\n{Text}";
+            }
+
             _lines.Add(new DeployLogLine(DateTimeOffset.Now, DeployLogSource.Project, false, text));
             if (_lines.Count > MaxLines)
             {
@@ -68,6 +78,9 @@ public sealed class DeployRuns : IDisposable
     /// <summary>The start of a folder's name while a copied card gets its files.</summary>
     private const string Copying = ".copy-";
 
+    /// <summary>How often the projects themselves are asked while nothing changes in IIS.</summary>
+    private static readonly TimeSpan AskEvery = TimeSpan.FromMinutes(1);
+
     private readonly ICanvasItemRepository _items;
     private readonly ICardGraphRewriter _rewriter;
     private readonly ICanvasChangeHistory _history;
@@ -77,6 +90,7 @@ public sealed class DeployRuns : IDisposable
     private readonly ConcurrentDictionary<Guid, DeployStatus> _statuses = new();
     private readonly ConcurrentDictionary<Guid, Task> _copies = new();
     private readonly ConcurrentDictionary<(Guid Card, Guid Project, string Version), bool> _there = new();
+    private readonly ConcurrentDictionary<Guid, long> _asked = new();
     private readonly List<DeployElementViewModel> _open = [];
     private readonly SemaphoreSlim _writing = new(1, 1);
     private readonly DateTime _started = DateTime.UtcNow;
@@ -111,6 +125,9 @@ public sealed class DeployRuns : IDisposable
 
     public bool IsConnected => Readiness?.Connected == true;
 
+    /// <summary>The websites and pools as IIS last said; null when it is not connected.</summary>
+    public IisPicture? Picture { get; private set; }
+
     /// <summary>What this computer's IIS holds of Deploy cards.</summary>
     public IReadOnlyList<InstalledProject> Installed { get; private set; } = [];
 
@@ -132,7 +149,35 @@ public sealed class DeployRuns : IDisposable
         await LookAsync(ct).ConfigureAwait(false);
     }
 
-    /// <summary>Asks IIS how the projects are. Without a connection it only looks what is installed, which needs no administrator.</summary>
+    /// <summary>
+    /// Looks at IIS alone, and asks the projects only when something changed there or a minute is over: a question is a visit to the
+    /// project's first page, which fills its log and keeps it awake.
+    /// </summary>
+    public async Task WatchAsync(IReadOnlyCollection<Guid> projects, CancellationToken ct = default)
+    {
+        string before = KeyOf(Picture);
+        if (IsConnected && Iis is { } iis && projects.All(p => _asked.TryGetValue(p, out long at) && Stopwatch.GetElapsedTime(at) < AskEvery))
+        {
+            try
+            {
+                IisPicture now = await Task.Run(() => iis.ReadAsync(ct), ct).ConfigureAwait(false);
+                if (KeyOf(now) == before)
+                {
+                    return;
+                }
+            }
+            catch (DeployException)
+            {
+                // The full look says whether the helper is gone.
+            }
+        }
+
+        await RefreshAsync(projects, ct).ConfigureAwait(false);
+
+        static string KeyOf(IisPicture? picture) => JsonSerializer.Serialize(picture);
+    }
+
+    /// <summary>Asks IIS and the projects how they are. Without a connection it only looks what is installed, which needs no administrator.</summary>
     public async Task RefreshAsync(IReadOnlyCollection<Guid> projects, CancellationToken ct = default)
     {
         if (Iis is not { } iis)
@@ -156,11 +201,14 @@ public sealed class DeployRuns : IDisposable
 
         try
         {
-            (IReadOnlyList<InstalledProject> installed, IReadOnlyDictionary<Guid, DeployStatus> states) = await Task.Run(
-                async () => (await iis.GetInstalledAsync(ct).ConfigureAwait(false), projects.Count == 0 ? new Dictionary<Guid, DeployStatus>() : await iis.GetStatusAsync(projects, ct).ConfigureAwait(false)), ct).ConfigureAwait(false);
-            Installed = installed;
+            (IisPicture picture, IReadOnlyList<InstalledProject> installed) = await Task.Run(async () => (await iis.ReadAsync(ct).ConfigureAwait(false), await iis.GetInstalledAsync(ct).ConfigureAwait(false)), ct).ConfigureAwait(false);
+            (Picture, Installed) = (picture, installed);
+            Changed?.Invoke(null); // a project can take long to answer
+            long at = Stopwatch.GetTimestamp();
+            IReadOnlyDictionary<Guid, DeployStatus> states = projects.Count == 0 ? new Dictionary<Guid, DeployStatus>() : await Task.Run(() => iis.GetStatusAsync(projects, ct), ct).ConfigureAwait(false);
             foreach (Guid project in projects)
             {
+                _asked[project] = at;
                 Keep(project, states.GetValueOrDefault(project) ?? new DeployStatus(DeployState.NotDeployed));
             }
 
@@ -207,7 +255,8 @@ public sealed class DeployRuns : IDisposable
         Readiness = now;
         if (!now.Connected)
         {
-            Installed = [];
+            (Picture, Installed) = (null, []);
+            _asked.Clear();
             foreach (Guid project in _statuses.Keys)
             {
                 _statuses.TryRemove(project, out _);

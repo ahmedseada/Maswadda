@@ -80,6 +80,7 @@
                 <ComboBox ItemsSource="{Binding Pools}" Text="{Binding Pool, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False" ToolTip="A new name makes a new pool; a pool of the list is shared" AutomationProperties.Name="Application pool"/>
                 <TextBlock Text="{Binding PoolText}" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
                 <elements:DeployAccountBox x:Name="Account" DataContext="{Binding Account}" Margin="0,10,0,0" Visibility="{Binding DataContext.IsNewPool, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding ReplacesText}" Style="{StaticResource Hint}" Foreground="{DynamicResource WarningBrush}" Margin="0,12,0,0" Visibility="{Binding Replaces, Converter={StaticResource NullToVisibility}}"/>
                 <TextBlock Text="{Binding MoveText, Mode=OneTime}" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
             </StackPanel>
         </ScrollViewer>
