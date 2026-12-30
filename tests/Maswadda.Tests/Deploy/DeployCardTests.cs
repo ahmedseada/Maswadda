@@ -158,6 +158,10 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         (_creation.Folder, _dialogs.Pick) = (Path.Combine(_folder, "work", "shop"), "staging");
         await RunAsync(card.AddProjectCommand);
         DeployRow row = Assert.Single(card.Rows);
+        Assert.Equal(("shop", "staging", 0, "Not published"), (row.Name, row.Project.Environment, row.Project.Versions.Count, row.StateText));
+        Assert.True(row.DeployCommand.CanExecute(null));
+        Assert.Null(_runs.Find(row.Project.Id));
+        await RunAsync(row.PublishCommand);
         Assert.Equal(("shop", "staging", 1), (row.Name, row.Project.Environment, row.Project.Versions.Count));
         Assert.True(File.Exists(Path.Combine(_files.FolderOf(card.Id, row.Project.Id, row.Newest!.Id), "shop.dll")));
 
@@ -673,6 +677,57 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Contains("still uses", card.Notice, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("added")]
+    [InlineData("publishing")]
+    [InlineData("published")]
+    [InlineData("deployed")]
+    [InlineData("failed")]
+    public async Task Clear_TakesEveryProjectAway_AndNothingBringsItBack(string what)
+    {
+        DeployElementViewModel card = await AddAsync();
+        _creation.Folder = Path.Combine(_folder, "work", "shop");
+        await RunAsync(card.AddProjectCommand);
+        DeployRow row = Assert.Single(card.Rows);
+        Task? publishing = null;
+        switch (what)
+        {
+            case "publishing":
+                _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                publishing = RunAsync(row.PublishCommand);
+                await Eventually.TrueAsync(() => row.IsBusy);
+                break;
+            case "published":
+                await RunAsync(row.PublishCommand);
+                break;
+            case "deployed":
+                await RunAsync(row.DeployCommand);
+                Assert.Equal("Running", row.StateText);
+                break;
+            case "failed":
+                _publisher.Fails = new DeployException("It does not build.");
+                await RunAsync(row.PublishCommand);
+                Assert.Equal("Publish failed", row.StateText);
+                break;
+        }
+
+        _dialogs.Accept = true;
+        Assert.True(card.HasContent);
+        await RunAsync(card.ClearContentCommand);
+        if (publishing is not null)
+        {
+            _publisher.Gate!.TrySetResult();
+            await publishing;
+        }
+
+        await RunAsync(card.RefreshCommand);
+        Assert.Empty(card.Rows);
+        Assert.Empty(DeployElementCore.Load(await StoredAsync(card.Id)).Data.Projects);
+        Assert.False(card.HasContent);
+        await RunAsync(card.AddProjectCommand);
+        Assert.Equal(("shop", "Not published"), (Assert.Single(card.Rows).Name, card.Rows[0].StateText));
+    }
+
     [Fact]
     public async Task APublishedFolder_IsTaken_AndUpdated_AndDroppedFoldersToo()
     {
@@ -688,7 +743,7 @@ public sealed class DeployCardTests(ITestOutputHelper output) : IAsyncLifetime
         Assert.Equal(2, Assert.Single(card.Rows).Project.Versions.Count);
 
         await RunAsync(card.DropCommand, new[] { Path.Combine(_folder, "work", "api") });
-        Assert.Equal("api", card.Rows[^1].Name);
+        Assert.Equal(("api", 0), (card.Rows[^1].Name, card.Rows[^1].Project.Versions.Count));
         await RunAsync(card.DropCommand, new[] { Path.Combine(_folder, "nothing.txt") });
         Assert.Contains("no project", card.Notice, StringComparison.Ordinal);
     }

@@ -124,7 +124,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
     public Action<string> OpenAddress { get; set; } = Browser.Open;
 
     public IReadOnlyList<ActionDescriptor> AddChoices => new ActionList()
-        .Add("deploy.addProject", "Project Folder…", AddProjectCommand, ActionGroups.Open, 0, toolTip: "Publishes it on this PC", iconKey: "IconFolder")
+        .Add("deploy.addProject", "Project Folder…", AddProjectCommand, ActionGroups.Open, 0, toolTip: "Adds it to the card; Publish or Deploy starts the build", iconKey: "IconFolder")
         .Add("deploy.addPublished", "Published Folder…", AddPublishedCommand, ActionGroups.Open, 1, toolTip: "Takes a folder that is already published, as it is").Build();
 
     public bool IsEmpty => Rows.Count == 0;
@@ -544,6 +544,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         }
     }
 
+    /// <summary>Only puts it on the card: it is published when the user says so.</summary>
     private async Task AddSourceAsync(string source, PublishChoices choices)
     {
         if (await AskEnvironmentAsync(choices, null) is not { } environment || IsDisposed || !CanUse)
@@ -553,7 +554,6 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
 
         DeployProject project = (ElementCore.FindSource(source) ?? new DeployProject { Name = choices.Name, Source = source }) with { Kind = choices.Kind, Environment = environment };
         await ApplyAsync(core => core.Put(project));
-        await PublishAsync(project);
     }
 
     /// <summary>The only environment, or the one the user picks; null when the user picks none.</summary>
@@ -1011,7 +1011,7 @@ public sealed class DeployElementViewModel : CoreElementViewModel<DeployElementC
         }
 
         const ActionPlacement Menu = ActionPlacement.ContextMenu;
-        actions.Add("deploy.addProject", "Add a Project Folder…", AddProjectCommand, ActionGroups.Element, 0, Menu, toolTip: "Publishes it on this PC");
+        actions.Add("deploy.addProject", "Add a Project Folder…", AddProjectCommand, ActionGroups.Element, 0, Menu, toolTip: "Adds it to the card; Publish or Deploy starts the build");
         actions.Add("deploy.addPublished", "Add a Published Folder…", AddPublishedCommand, ActionGroups.Element, 1, Menu);
         if (Rows.Count > 0)
         {
