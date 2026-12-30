@@ -240,15 +240,16 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Line" Background="Transparent" Padding="6,0">
-                                            <TextBlock x:Name="LineText" Text="{Binding Text}"/>
-                                        </Border>
+                                        <Grid Background="Transparent">
+                                            <Rectangle x:Name="Chosen" Fill="{DynamicResource AccentBrush}" Opacity="0.25" Visibility="Collapsed"/>
+                                            <TextBlock x:Name="LineText" Text="{Binding Text}" Margin="6,0"/>
+                                        </Grid>
                                         <ControlTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsError}" Value="True">
                                                 <Setter TargetName="LineText" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                             </DataTrigger>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                <Setter TargetName="Chosen" Property="Visibility" Value="Visible"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>

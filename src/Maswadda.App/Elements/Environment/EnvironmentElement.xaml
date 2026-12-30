@@ -419,12 +419,13 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Line" Background="Transparent" Padding="{TemplateBinding Padding}">
-                                            <TextBlock Text="{Binding Text}"/>
-                                        </Border>
+                                        <Grid Background="Transparent">
+                                            <Rectangle x:Name="Chosen" Fill="{DynamicResource AccentBrush}" Opacity="0.25" Visibility="Collapsed"/>
+                                            <TextBlock Text="{Binding Text}" Margin="{TemplateBinding Padding}"/>
+                                        </Grid>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                                <Setter TargetName="Chosen" Property="Visibility" Value="Visible"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>

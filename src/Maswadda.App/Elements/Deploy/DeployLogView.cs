@@ -39,7 +39,7 @@ public sealed class DeployLogView : ObservableObject, IDisposable
     {
         _card = card;
         Row = row;
-        CopyCommand = new RelayCommand<IList>(selected => card.Copy(string.Join(Environment.NewLine, selected is { Count: > 0 } ? Lines.Where(selected.Contains) : Lines), "The log"), onError: ex => card.Report("Copy the Log", ex));
+        CopyCommand = new RelayCommand<IList>(selected => card.Copy(Lines.TextOf(selected), "The log"), onError: ex => card.Report("Copy the Log", ex));
         _ = ReadAsync();
     }
 
@@ -150,7 +150,9 @@ public sealed class DeployLogView : ObservableObject, IDisposable
             return ([.. before, .. now.Skip(before.Count).Select(l => new DeployLogText(l))], before.Count);
         }
 
-        return ([.. now.Select(l => new DeployLogText(l))], -1);
+        // The oldest went, or one came in between: the others are still the same.
+        Dictionary<DeployLogLine, Queue<DeployLogText>> known = before.GroupBy(b => b.Line).ToDictionary(g => g.Key, g => new Queue<DeployLogText>(g));
+        return ([.. now.Select(l => known.TryGetValue(l, out Queue<DeployLogText>? same) && same.TryDequeue(out DeployLogText? text) ? text : new DeployLogText(l))], -1);
     }
 
     private void Show(IReadOnlyList<DeployLogText> before, IReadOnlyList<DeployLogText> lines, int kept, string? problem)
