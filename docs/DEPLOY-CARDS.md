@@ -93,6 +93,9 @@ every card that stays or goes with less.
 - Of the settings only the look goes (theme, text size, grid, code lines, toolbar) and whether AI is on.
 - The published files of a Deploy card go unchanged. The dialog gives their size and the names of settings that look like passwords
   (`PublishedSite.FindSecrets`), never a value.
+- The environment variables that its projects read go along with this PC's values and its name, as suggestions for the server. The dialog
+  lists the names. Other variables of this PC never go. The value of a secret goes only when the user ticks "Include these secret
+  values", and then in clear; without it only the name goes. They are in `Data\Deploy\<card>\variables.json`.
 - Pictures and files go unchanged, also with what they hold inside, such as a photo's place.
 
 `AppExporterTests` plants secrets, names and paths, exports, and searches every byte of the result.

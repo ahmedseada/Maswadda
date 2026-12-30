@@ -33,7 +33,7 @@ try
         }
     }
 
-    var work = new IisWork(new IisStore(), DeployPlaces.OfThisComputer(), new WindowsRights(), new WindowsAccounts(), caller, new LoopbackProbe(), new WindowsEvents(), TimeProvider.System);
+    var work = new IisWork(new IisStore(), DeployPlaces.OfThisComputer(), new WindowsRights(), new WindowsAccounts(), caller, new LoopbackProbe(), new WindowsEvents(), TimeProvider.System, computer: new ThisComputer());
     string? problem = null;
     try
     {

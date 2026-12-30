@@ -47,6 +47,43 @@ Something that no Deploy card made is replaced only after you say yes to its nam
 IIS starts and stops websites and pools, not single paths. So stopping a project under a shared website stops its pool, and the card names
 what else is in that pool first.
 
+## Environment variables
+
+Right-click the card, then **Environment Variables…**. For one project, right-click that project. The window looks for the environment
+variables that the projects read and lists them. Each has a name, a box with its value and **Set**. What needs a value stands on top.
+
+- It looks in the programs and libraries of the published files, in the source when it is on this PC, and for names such as `%NAME%` in
+  settings files. Settings themselves, such as connection strings in `appsettings.json`, are not listed. A name that an app puts together
+  while it runs can't be found: add it below the list. You can paste `NAME=value` lines or a whole `.env` file.
+- A value that is not set yet comes from this PC: your user variable, then the system variable, then `launchSettings.json`. It is only a
+  suggestion until you choose **Set**.
+- **Deploy** opens the window by itself when a version needs a variable that has no value yet. **Deploy Without** goes on, and the same
+  names are not asked for again.
+
+| Set for | Where it goes | When an app has it |
+|---|---|---|
+| These apps | The `web.config` of the installed copy | At once: the app starts again. If it does not start, it gets its old values back |
+| This computer | Windows' system variables. Every program sees them, and every user can read them | After IIS restarts |
+| My user | The variables of your Windows user | Only when its pool runs as your account |
+
+A value set for the card is for all its projects, also those you deploy later. Right-click a variable to give one project its own value or
+leave it out. A project's own value counts first, then the card's, then what the project's `web.config` brings. New versions, going back
+and moving keep what is set.
+
+**This computer** never changes `PATH` or another name that Windows needs. Right-click a variable to put the old value back. IIS gives apps
+the system variables that it had when it started, so a new value needs a restart of IIS, not only of the pool:
+[Microsoft's page](https://learn.microsoft.com/aspnet/core/fundamentals/environments) says to stop its services with `net stop was /y` and
+start them with `net start w3svc`, or to restart the server. The window offers **Restart IIS Now** and names every website that stops for a
+moment. It never does this by itself.
+
+An npm project has its variables in its result from the build on, and everybody who opens the page can read them. They are used when you
+publish it, not in IIS. Angular's own values are in its environment files; choose one with **Environment**.
+
+**Passwords and keys** are shown as dots, and the card keeps them encrypted for your Windows user. In IIS they are plain text in the
+`web.config`, which only administrators and the account of the app's pool can read. Apps that share a pool share that account, so each can
+read the other's. Give an app with a password a pool of its own. An export holds only the names of secrets, unless you tick
+**Include these secret values**.
+
 ## Update
 
 Publish again on your PC, export the card again and copy it to the server. The new copy finds what is installed and shows "New version, not

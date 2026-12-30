@@ -95,6 +95,11 @@
                     </StackPanel>
                     <TextBlock Text="{Binding FilesText}" Style="{StaticResource OptionalHint}"/>
                     <TextBlock Text="{Binding DeployedText}" Style="{StaticResource OptionalHint}" Foreground="{DynamicResource WarningBrush}"/>
+                    <TextBlock Text="{Binding VariablesText}" Style="{StaticResource OptionalHint}"/>
+                    <StackPanel Margin="0,8,0,0" Visibility="{Binding HasSecretVariables, Converter={StaticResource BoolToVisibility}}">
+                        <CheckBox IsChecked="{Binding WithSecretValues}" Content="Include these secret values" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.HelpText="{Binding SecretVariablesText}"/>
+                        <TextBlock Text="{Binding SecretVariablesText}" Style="{StaticResource Hint}" Foreground="{DynamicResource WarningBrush}" Margin="22,2,0,0"/>
+                    </StackPanel>
                     <TextBlock Text="{Binding AdministratorText}" Style="{StaticResource OptionalHint}"/>
                     <TextBlock Text="{Binding GapsText}" Style="{StaticResource OptionalHint}"/>
                     <TextBlock Text="{Binding SecretsText}" Style="{StaticResource OptionalHint}"/>

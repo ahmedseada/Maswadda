@@ -277,10 +277,20 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
     /// <summary>The app never answers.</summary>
     public bool Hangs { get; set; }
 
+    /// <summary>With such a web.config the app ends when it starts.</summary>
+    public Func<string, bool> EndsWith { get; set; } = _ => false;
+
+    /// <summary>How often apps were started, also again after a changed web.config.</summary>
+    public int Starts { get; private set; }
+
+    private readonly Dictionary<string, (string Config, int Times)> _started = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Another pool answers so many requests first, as long as IIS does not know the application.</summary>
     public int ElsewhereFirst { get; set; }
 
     public List<Uri> Asked { get; } = [];
+
+    private bool _ends;
 
     public async Task<ProbeAnswer> AskAsync(IisBinding binding, Uri address, TimeSpan patience, CancellationToken ct)
     {
@@ -298,6 +308,11 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
         if (Find(binding, address) is { } found && iis.Request(found.Site, found.Path) is { } worker && worker.FolderOf(found.Site, found.Path) is { } folder)
         {
             StartApp(folder, worker.Worker.Id);
+        }
+
+        if (_ends)
+        {
+            return new ProbeAnswer(500, "500.30");
         }
 
         if (Hangs)
@@ -335,10 +350,15 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
         string config = Path.Combine(folder, "web.config");
         if (File.Exists(config) && System.Xml.Linq.XDocument.Load(config).Descendants("aspNetCore").SingleOrDefault()?.Attribute("stdoutLogFile")?.Value is { } output && Path.IsPathRooted(output))
         {
-            string file = $"{output}_20261230000000_{process}.log";
+            string text = File.ReadAllText(config), app = $"{folder} {process}";
+            int times = _started.TryGetValue(app, out (string Config, int Times) last) ? last.Times + (last.Config == text ? 0 : 1) : 0;
+            _started[app] = (text, times);
+            _ends = EndsWith(text);
+            string file = $"{output}_{20261230000000 + times}_{process}.log";
             if (!File.Exists(file))
             {
-                File.WriteAllText(file, Output);
+                Starts++;
+                File.WriteAllText(file, _ends ? "Unhandled exception. System.InvalidOperationException: a value is wrong\n" : Output);
             }
         }
     }
@@ -349,6 +369,27 @@ internal sealed class FakeEvents : IWindowsEvents
     public List<WindowsEvent> All { get; } = [];
 
     public IReadOnlyList<WindowsEvent> Read(TimeSpan age, int most) => [.. All.OrderByDescending(e => e.At).Take(most)];
+}
+
+/// <summary>System variables in memory, and an IIS that only counts its restarts.</summary>
+internal sealed class FakeComputer : IComputer
+{
+    public Dictionary<string, SystemVariable> Variables { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public int Restarts { get; private set; }
+
+    public SystemVariable? Read(string name) => Variables.GetValueOrDefault(name);
+
+    public void Write(string name, SystemVariable? variable)
+    {
+        Variables.Remove(name);
+        if (variable is not null)
+        {
+            Variables[name] = variable;
+        }
+    }
+
+    public void RestartIis() => Restarts++;
 }
 
 /// <summary>The rules over fakes, with real files in a folder of the test.</summary>
@@ -382,6 +423,8 @@ internal sealed class IisWorkbench : IDisposable
     public Patience Patience { get; set; } = new(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(5));
 
     public HashSet<int> TakenPorts { get; } = [];
+
+    public FakeComputer Computer { get; } = new();
 
     public IisWork Work { get; private set; }
 
@@ -420,5 +463,5 @@ internal sealed class IisWorkbench : IDisposable
 
     public void Dispose() => Directory.Delete(Root, recursive: true);
 
-    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, new FakeCaller(), Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience);
+    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, new FakeCaller(), Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer);
 }

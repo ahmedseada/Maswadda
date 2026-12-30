@@ -79,7 +79,7 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
                 await TakePlaceAsync(_places, output, ct).ConfigureAwait(false);
                 try
                 {
-                    await PublishAsync(plan, way, Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.Destination)), output, ct).ConfigureAwait(false);
+                    await PublishAsync(plan, way, Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.Destination)), request.Variables ?? [], output, ct).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -113,7 +113,7 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
         }
     }
 
-    private async Task PublishAsync(PublishPlan plan, PublishWay way, string destination, IProgress<string> output, CancellationToken ct)
+    private async Task PublishAsync(PublishPlan plan, PublishWay way, string destination, IReadOnlyList<VariableChange> variables, IProgress<string> output, CancellationToken ct)
     {
         Directory.CreateDirectory(destination);
         if (Directory.EnumerateFileSystemEntries(destination).Any())
@@ -130,7 +130,7 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
                 Copy(Read(plan.Folder, ct), destination, ct);
                 break;
             default:
-                await PublishNodeAsync(plan, way, destination, output, ct).ConfigureAwait(false);
+                await PublishNodeAsync(plan, way, destination, variables, output, ct).ConfigureAwait(false);
                 break;
         }
     }
@@ -162,7 +162,7 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
         }
     }
 
-    private async Task PublishNodeAsync(PublishPlan plan, PublishWay way, string destination, IProgress<string> output, CancellationToken ct)
+    private async Task PublishNodeAsync(PublishPlan plan, PublishWay way, string destination, IReadOnlyList<VariableChange> variables, IProgress<string> output, CancellationToken ct)
     {
         string manager = ManagerOf(plan.Folder);
         string? modules = Up(plan.Folder).Select(f => Path.Combine(f, "node_modules")).FirstOrDefault(Directory.Exists);
@@ -193,7 +193,7 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
         }
 
         DateTime started = DateTime.UtcNow.AddSeconds(-2); // some disks keep times only so exactly
-        await RunAsync(plan, LauncherCommand.Create(new LauncherApp { Path = plan.Folder, StartCommand = command }, type: null), shown, output, ct).ConfigureAwait(false);
+        await RunAsync(plan, LauncherCommand.Create(new LauncherApp { Path = plan.Folder, StartCommand = command }, type: null), shown, output, ct, variables).ConfigureAwait(false);
         string result = FindResult(plan.Folder, way.Outputs ?? [], started);
         output.Report($"Copying {Path.GetRelativePath(plan.Folder, result)}");
         Copy(Read(result, ct), destination, ct);
@@ -261,12 +261,22 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
     }
 
     /// <summary>Runs the command with everything it starts in one job, which ends with it or with a cancel.</summary>
-    private async Task RunAsync(PublishPlan plan, LauncherCommand command, string shown, IProgress<string> output, CancellationToken ct)
+    private async Task RunAsync(PublishPlan plan, LauncherCommand command, string shown, IProgress<string> output, CancellationToken ct, IReadOnlyList<VariableChange>? variables = null)
     {
         ct.ThrowIfCancellationRequested();
         output.Report($"> {shown}");
         string? reason = null;
-        var environment = new Dictionary<string, string>(Settings, StringComparer.OrdinalIgnoreCase);
+        var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (VariableChange variable in (variables ?? []).Where(v => v.Value is not null && VariableRules.ProblemOfNameInWindows(v.Name) is null))
+        {
+            environment[variable.Name] = variable.Value!;
+        }
+
+        foreach ((string name, string value) in Settings)
+        {
+            environment[name] = value;
+        }
+
         if (searchPath is not null)
         {
             environment["PATH"] = searchPath;
@@ -275,7 +285,7 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
         CommandRun run;
         try
         {
-            run = new CommandRun(command, job: null, secrets: [], environment, line =>
+            run = new CommandRun(command, job: null, secrets: [.. (variables ?? []).Where(v => v.IsSecret).Select(v => v.Value).OfType<string>()], environment, line =>
             {
                 reason ??= ReasonIn(line, plan.Folder);
                 output.Report(line);

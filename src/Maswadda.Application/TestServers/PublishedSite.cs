@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Maswadda.Application.ApiRequests;
 using Maswadda.Application.StagedWriting;
 
@@ -12,7 +13,7 @@ public sealed record SiteFile(string Path, long Length);
 /// <param name="App">The app's name (<c>Shop</c> of <c>Shop.runtimeconfig.json</c>); null for a static site.</param>
 /// <param name="AppFile">The program or library that starts it.</param>
 /// <param name="Root">For a static site the folder in it that nginx gives out; empty for the folder itself.</param>
-public sealed record PublishedSite(string Folder, IReadOnlyList<SiteFile> Files, long Bytes, string? App, string? AppFile, string Root)
+public sealed partial record PublishedSite(string Folder, IReadOnlyList<SiteFile> Files, long Bytes, string? App, string? AppFile, string Root)
 {
     public const long MaxBytes = 1024L * 1024 * 1024;
     public const int MaxFiles = 50_000;
@@ -22,6 +23,7 @@ public sealed record PublishedSite(string Folder, IReadOnlyList<SiteFile> Files,
 
     private static readonly string[] Indexes = ["index.html", "index.htm"];
     private static readonly string[] CommonNames = ["publish", "published", "wwwroot", "dist", "build", "out", "output", "html", "public", "www", "release", "debug", "bin", "artifacts", "browser"];
+    private static readonly string[] SecretEndings = ["connectionstring", "connectionstr", "dbconnection", "databaseurl", "redisurl", "mongourl", "mongouri", "amqpurl", "dsn", "passphrase", "salt"];
     private static readonly string[] SettingTypes = [".json", ".config", ".xml", ".ini", ".yml", ".yaml", ".toml", ".properties", ".env", ".txt"];
 
     /// <summary>Looks at every file of the folder. It changes nothing and can take a while: call it in the background.</summary>
@@ -122,6 +124,18 @@ public sealed record PublishedSite(string Folder, IReadOnlyList<SiteFile> Files,
         return found;
     }
 
+    /// <summary>
+    /// The one look at a setting or variable: a name such as DB_PASSWORD, API_KEY or CONNECTION_STRING, or a value that is a key or
+    /// holds a password. It says yes too often rather than too rarely.
+    /// </summary>
+    public static bool LooksSecret(string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        string plain = string.Concat(name.Where(char.IsAsciiLetterOrDigit)).ToLowerInvariant();
+        return ApiRequestRules.IsSecretName(name) || ApiRequestRules.IsSecretName(name.Split('_', ':', '.', '-')[^1]) || SecretEndings.Any(e => plain.EndsWith(e, StringComparison.Ordinal)) || plain.StartsWith("connectionstrings", StringComparison.Ordinal)
+            || CredentialFileDetector.Detect("settings", value) is not null || HoldsPassword().IsMatch(value);
+    }
+
     private static List<string> SecretNames(string json)
     {
         var names = new List<string>();
@@ -215,4 +229,7 @@ public sealed record PublishedSite(string Folder, IReadOnlyList<SiteFile> Files,
             throw new TestServerException($"“{Path.GetFileName(file)}” could not be read: {ex.Message}", ex);
         }
     }
+
+    [GeneratedRegex(@"^[a-z][a-z0-9+.\-]*://[^\s/:@]*:[^\s/@]+@|(?:^|;)\s*(?:password|pwd|accountkey|sharedaccesskey)\s*=\s*[^;\s]", RegexOptions.IgnoreCase)]
+    private static partial Regex HoldsPassword();
 }

@@ -12,6 +12,7 @@ using Maswadda.Application.Variables;
 using Maswadda.Domain.Entities;
 using Maswadda.Domain.Enums;
 using Maswadda.Infrastructure.Configuration;
+using Maswadda.Infrastructure.Deploy;
 using Maswadda.Infrastructure.Persistence;
 using Maswadda.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
@@ -29,10 +30,21 @@ public sealed record DeployedFiles(IReadOnlyList<ExportFile> Files, IReadOnlyLis
     public long Bytes => Files.Sum(f => f.Bytes);
 }
 
+/// <summary>The environment variables of the exported Deploy cards. On the other PC they are only suggestions until somebody sets them.</summary>
+/// <param name="Cards">What each card takes along; with true the values of secrets go in clear.</param>
+/// <param name="Names">Those that go with a value.</param>
+/// <param name="Secrets">The names of those that have a secret value here, never the value.</param>
+public sealed record ExportedVariables(IReadOnlyList<(Guid Card, Func<bool, DeployVariables> Of)> Cards, IReadOnlyList<string> Names, IReadOnlyList<string> Secrets)
+{
+    public static ExportedVariables None { get; } = new([], [], []);
+}
+
 /// <summary>What an export would hold; the dialog shows it before anything is written.</summary>
 public sealed record ExportPlan(AppTarget Target, ExportedPad Pad, ProgramFiles Program)
 {
     public DeployedFiles Deployed { get; init; } = DeployedFiles.None;
+
+    public ExportedVariables Variables { get; init; } = ExportedVariables.None;
 
     /// <summary>Windows asks for an administrator when the exported app starts, because a Deploy card manages IIS.</summary>
     public bool AsksForAdministrator => Pad.Cards.Any(c => c.ItemType == CanvasItemType.Deploy);
@@ -49,7 +61,8 @@ public sealed record ExportPlan(AppTarget Target, ExportedPad Pad, ProgramFiles 
 
 /// <summary>What the user chose.</summary>
 /// <param name="Folder">The exported app gets a folder of its own in it.</param>
-public sealed record ExportChoice(string Name, string Folder, bool IsComplete);
+/// <param name="WithSecretValues">The values of secret environment variables go along in clear.</param>
+public sealed record ExportChoice(string Name, string Folder, bool IsComplete, bool WithSecretValues = false);
 
 /// <summary>An export that cannot be done, said so that the user can do something about it.</summary>
 public sealed class ExportException(string message, Exception? inner = null) : Exception(message, inner);
@@ -62,7 +75,7 @@ public sealed class ExportException(string message, Exception? inner = null) : E
 public sealed class AppExporter(
     BoardWorkspaceService workspace, ICanvasItemRepository items, IVariableRepository variables, PadVariables padVariables, IVaultStorageService vault,
     ISettingsService settings, IUiStateStore state, MaswaddaStorageOptions storage, IDateTimeProvider clock, Func<ProgramFiles>? program = null, Func<string, string?>? background = null,
-    IDeployFiles? deployed = null)
+    IDeployFiles? deployed = null, VariableSetter? deployVariables = null)
 {
     private const int Buffer = 1024 * 1024;
 
@@ -79,8 +92,40 @@ public sealed class AppExporter(
         ExportText text = await TextAsync(pad, ct).ConfigureAwait(false);
         ExportedPad content = ExportedPad.Of(
             pad, target.Kind == AppTargetKind.Card ? target.Id : null, text, name => padVariables.Find(name, id), FindFile, background ?? BackgroundImageStore.Default.ResolvePath, clock.UtcNow, ct);
-        return new ExportPlan(target, content, (program ?? ProgramFiles.OfThisProgram)()) { Deployed = DeployedOf(content.Cards, ct) };
+        return new ExportPlan(target, content, (program ?? ProgramFiles.OfThisProgram)()) { Deployed = DeployedOf(content.Cards, ct), Variables = await VariablesOfAsync(content.Cards, ct).ConfigureAwait(false) };
     }, ct);
+
+    private async Task<ExportedVariables> VariablesOfAsync(IReadOnlyList<CanvasItem> cards, CancellationToken ct)
+    {
+        List<(Guid, Func<bool, DeployVariables>)> all = [];
+        SortedSet<string> names = new(StringComparer.OrdinalIgnoreCase), secrets = new(StringComparer.OrdinalIgnoreCase);
+        foreach (CanvasItem card in cards.Where(c => deployVariables is not null && c.ItemType == CanvasItemType.Deploy))
+        {
+            // The exported card has lost its source folders already, and they say best what an app reads.
+            DeployElementCore core = DeployElementCore.Load((await items.GetByIdAsync(card.Id, ct).ConfigureAwait(false))?.TextContent);
+            VariableProject[] projects = [.. core.Data.Projects.Select(p => new VariableProject(p.Id, p.Name, p.Kind, p.Source, PublishedOf(p), p.Environment, IsDeployed: false))];
+            Func<bool, DeployVariables> of = await deployVariables!.ForExportAsync(card.Id, string.Empty, projects, ct).ConfigureAwait(false);
+            all.Add((card.Id, of));
+            foreach (SuggestedVariable variable in of(false).Suggested)
+            {
+                _ = variable.HadSecret ? secrets.Add(variable.Name) : variable.Value is not null && names.Add(variable.Name);
+            }
+
+            string? PublishedOf(DeployProject project)
+            {
+                try
+                {
+                    return project.Versions.Select(v => deployed?.FolderOf(card.Id, project.Id, v.Id)).FirstOrDefault(Directory.Exists);
+                }
+                catch (ArgumentException)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return new ExportedVariables(all, [.. names], [.. secrets]);
+    }
 
     /// <summary>The published files of the Deploy cards. A version without its files is taken off the exported card, too.</summary>
     private DeployedFiles DeployedOf(IReadOnlyList<CanvasItem> cards, CancellationToken ct)
@@ -169,6 +214,13 @@ public sealed class AppExporter(
             foreach (ExportFile file in plan.Deployed.Files)
             {
                 await copy.FileAsync(file.Source, Path.Combine(data, file.Target), ct).ConfigureAwait(false);
+            }
+
+            foreach ((Guid card, Func<bool, DeployVariables> of) in plan.Variables.Cards)
+            {
+                string file = Path.Combine(data, VariableStore.PlaceOf(card));
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                await File.WriteAllBytesAsync(file, VariableStore.Write(of(choice.WithSecretValues)), ct).ConfigureAwait(false);
             }
 
             // A panel is shown as a pad with its cards.

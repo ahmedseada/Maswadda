@@ -3,7 +3,8 @@ namespace Maswadda.Application.Deploy;
 /// <param name="Source">The folder or project file.</param>
 /// <param name="Environment">One of <see cref="PublishChoices.Environments"/>.</param>
 /// <param name="Destination">A new, empty folder that gets only what is published.</param>
-public sealed record PublishRequest(string Source, string Environment, string Destination);
+/// <param name="Variables">Environment variables for the build. An npm project has them in its result for good.</param>
+public sealed record PublishRequest(string Source, string Environment, string Destination, IReadOnlyList<VariableChange>? Variables = null);
 
 /// <summary>What can be chosen before publishing.</summary>
 /// <param name="Name">A name for the project.</param>
@@ -78,7 +79,8 @@ public sealed record IisAccount(IisIdentity Identity, string UserName = "", stri
 }
 
 /// <param name="From">The folder of the version in the card's files.</param>
-public sealed record DeployRequest(Guid ProjectId, string Name, DeployKind Kind, DeployVersion Version, string From, DeployTarget Target);
+/// <param name="Variables">What the card wants to be set. What is set in IIS already stays, unless this was said later.</param>
+public sealed record DeployRequest(Guid ProjectId, string Name, DeployKind Kind, DeployVersion Version, string From, DeployTarget Target, IReadOnlyList<VariableChange>? Variables = null);
 
 /// <summary>What a computer's IIS holds of one project, written by the helper, so that a newer copy of the card finds it again.</summary>
 /// <param name="Versions">What is still installed there, newest first; at most the live one and two before it.</param>

@@ -8,7 +8,7 @@ namespace Maswadda.DeployHost;
 /// The rules of publishing to IIS: where files go, who may read them, in which order IIS is changed, and what is taken back when
 /// a step fails. IIS, Windows' rights and accounts are behind small interfaces. One change runs at a time.
 /// </summary>
-internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRights rights, IAccounts accounts, IAsCaller caller, IProbe probe, IWindowsEvents events, TimeProvider clock, Func<int, bool>? isPortTaken = null, Patience? patience = null)
+internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRights rights, IAccounts accounts, IAsCaller caller, IProbe probe, IWindowsEvents events, TimeProvider clock, Func<int, bool>? isPortTaken = null, Patience? patience = null, IComputer? computer = null)
 {
     /// <summary>The live version and the two before it.</summary>
     private const int KeptVersions = 3;
@@ -38,6 +38,8 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         // Everything that can be known is checked before anything is changed.
         string version = Names.Version(request.Version.Id);
         string from = Names.Folder(request.From);
+        IReadOnlyList<VariableChange> changes = request.Variables ?? [];
+        Check(changes);
         string path = Names.ApplicationPath(request.Target.Path);
         if (request.ProjectId == Guid.Empty || !Enum.IsDefined(request.Kind))
         {
@@ -90,6 +92,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             if (request.Kind == DeployKind.AspNetCore)
             {
                 WebConfig.PrepareAspNetCore(folder, logs, path, now.HasRewrite);
+                WebConfig.SetVariables(folder, Merge(before is null ? [] : SetBefore(before, now, step), changes, always: false), isNew: true);
             }
             else
             {
@@ -205,6 +208,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
 
         string folder = FolderOf(entry, version);
+        string? live = Live(entry, now);
         Handover handover;
         InstalledEntry switched = entry with { Project = entry.Project with { LiveVersion = version } };
         var undo = new Undo();
@@ -212,6 +216,11 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         {
             Grant(pool, entry.Project.Kind, folder, LogsOf(entry));
             CheckPool(now, pool.Name, folder, (site.Name, target.Path));
+            if (entry.Project.Kind == DeployKind.AspNetCore && live is not null && live != version)
+            {
+                Carry(FolderOf(entry, live), folder, _ => { });
+            }
+
             ct.ThrowIfCancellationRequested();
             undo.Add(there is null ? () => iis.RemoveApplication(site.Name, target.Path) : () => PutBack(site.Name, there));
             iis.SetApplication(site.Name, target.Path, pool.Name, folder);
@@ -335,10 +344,25 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
         else
         {
+            GrantOnly(changed);
             return;
         }
 
         await FinishPoolAsync(handover, ct).ConfigureAwait(false);
+        GrantOnly(changed);
+    }
+
+    /// <summary>The account from before may not read any more: a web.config can hold secrets.</summary>
+    private void GrantOnly(StoredPool pool)
+    {
+        StoredIis now = iis.Read();
+        foreach (InstalledEntry entry in _list.All().Where(e => now.Site(e.Project.Target.Site)?.At(e.Project.Target.Path) is { } at && Names.Same(at.Pool, pool.Name)))
+        {
+            foreach (string folder in entry.Folders.Values.Select(f => Path.Combine(ProjectOf(entry), f)).Where(Directory.Exists))
+            {
+                Grant(pool, entry.Project.Kind, folder, LogsOf(entry));
+            }
+        }
     }
 
     public async Task ChangePoolAsync(string name, PoolAction action, CancellationToken ct)
@@ -495,6 +519,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         if (owner is not null)
         {
             await FinishMoveAsync(owner, handover, ct).ConfigureAwait(false);
+            GrantOnly(pool);
         }
     }
 
