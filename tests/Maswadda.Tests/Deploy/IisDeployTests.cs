@@ -67,23 +67,22 @@ public sealed class IisDeployTests : IDisposable
     }
 
     [Fact]
-    public async Task TwoNetAppsInOnePool_BothRunOutOfProcess()
+    public async Task SeveralNetAppsInOnePool_EachHaveAProcess()
     {
-        await _b.DeployAsync(_b.Request(_b.Net("One"), new DeployTarget("Default Web Site", "/one", 0, "", "P")));
-        Assert.Equal("inprocess", WebConfig.HostingModelOf(_b.LiveFolder("Default Web Site", "/one")));
-        await _b.DeployAsync(_b.Request(_b.Net("Two"), new DeployTarget("Default Web Site", "/two", 0, "", "P")));
-        Assert.Equal("outofprocess", WebConfig.HostingModelOf(_b.LiveFolder("Default Web Site", "/one")));
-        Assert.Equal("outofprocess", WebConfig.HostingModelOf(_b.LiveFolder("Default Web Site", "/two")));
+        foreach (string path in (string[])["/one", "/two", "/three"])
+        {
+            await _b.DeployAsync(_b.Request(_b.Net("App"), new DeployTarget("Default Web Site", path, 0, "", path == "/three" ? "Q" : "P")));
+            Assert.Equal("outofprocess", WebConfig.HostingModelOf(_b.LiveFolder("Default Web Site", path)));
+        }
 
-        // A file app beside them changes nothing.
-        await _b.DeployAsync(_b.Request(_b.Net("Three"), new DeployTarget("Default Web Site", "/three", 0, "", "Q")));
-        await _b.DeployAsync(_b.Request(_b.Pages(), new DeployTarget("Default Web Site", "/pages", 0, "", "Q"), kind: DeployKind.Static));
-        Assert.Equal("inprocess", WebConfig.HostingModelOf(_b.LiveFolder("Default Web Site", "/three")));
-
-        // Moving it to the other pool does the same.
         _b.Work.SetPoolOf("Default Web Site", "/three", "P");
-        Assert.Equal("outofprocess", WebConfig.HostingModelOf(_b.LiveFolder("Default Web Site", "/three")));
         Assert.Equal("P", _b.Work.Installed().Single(p => p.Target.Path == "/three").Target.Pool);
+        Assert.Contains(WindowsAccounts.PoolSid("P").Value, _b.Rights.Readers[_b.LiveFolder("Default Web Site", "/three")]);
+        Assert.Equal(["Default Web Site/one", "Default Web Site/three", "Default Web Site/two"], _b.Work.Read().Pools.Single(p => p.Name == "P").Uses.Order(StringComparer.Ordinal));
+
+        // Somebody else's app that needs IIS' own process does not go to them either.
+        _b.Iis.SetApplication("Default Web Site", "/theirs", "DefaultAppPool", _b.Net("Theirs"));
+        Assert.Throws<DeployException>(() => _b.Work.SetPoolOf("Default Web Site", "/theirs", "P"));
     }
 
     [Fact]
@@ -108,7 +107,6 @@ public sealed class IisDeployTests : IDisposable
         var target = new DeployTarget("Shop", "/api", 8080, "", "One");
         await _b.DeployAsync(_b.Request(_b.Net("App"), target, id));
         await _b.DeployAsync(_b.Request(_b.Net("Other"), target with { Path = "/other" }));
-        string neighbour = WebConfig.HostingModelOf(_b.LiveFolder("Shop", "/other"))!;
         string before = _b.Iis.Picture(), files = Files();
         string installed = string.Join('\n', _b.Work.Installed().Select(p => $"{p.Name} {p.LiveVersion} {p.Target}"));
 
@@ -116,7 +114,6 @@ public sealed class IisDeployTests : IDisposable
         await Assert.ThrowsAsync<DeployException>(() => _b.DeployAsync(_b.Request(_b.Net("App"), target with { Pool = "Two" }, id, "v2", 2)));
 
         Assert.Equal((before, files), (_b.Iis.Picture(), Files()));
-        Assert.Equal(neighbour, WebConfig.HostingModelOf(_b.LiveFolder("Shop", "/other")));
         Assert.Equal(installed, string.Join('\n', _b.Work.Installed().Select(p => $"{p.Name} {p.LiveVersion} {p.Target}")));
         Assert.DoesNotContain(_b.Work.Read().Pools, p => p.Name == "Two");
         Assert.Equal("v1", (await StatusAsync(id)).LiveVersion);
@@ -172,6 +169,18 @@ public sealed class IisDeployTests : IDisposable
         Assert.NotEqual(running, _b.LiveFolder("Shop", "/"));
         Assert.False(Directory.Exists(running));
         Assert.Equal("v3", (await StatusAsync(id)).LiveVersion);
+    }
+
+    [Fact]
+    public async Task WhatARemovedAppStillHeld_GoesWithTheNextDeploy()
+    {
+        DeployRequest first = _b.Request(_b.Net("App"), new DeployTarget("Shop", "/a", 8080, "", "P"));
+        await _b.DeployAsync(first);
+        string left = Directory.CreateDirectory(Path.Combine(_b.Places.Installed, "Old-123456789012", "v1")).FullName;
+        await _b.DeployAsync(_b.Request(_b.Net("App"), new DeployTarget("Shop", "/b", 0, "", "P")));
+        Assert.False(Directory.Exists(left));
+        Assert.Equal(DeployState.Running, (await StatusAsync(first.ProjectId)).State);
+        Assert.True(Directory.Exists(_b.LiveFolder("Shop", "/a")) && Directory.Exists(_b.LiveFolder("Shop", "/")));
     }
 
     [Fact]
@@ -485,10 +494,14 @@ public sealed class IisDeployTests : IDisposable
         Add(20, "Application Error", 1000, 0, "Faulting application name: w3wp.exe\nFaulting process id: 0x1267");
         Add(30, "Microsoft-Windows-WAS", 5011, 7, "A process serving application pool 'P' failed. The process id was '99'.");
         Add(31, ".NET Runtime", 1026, 99, "The process was ended");
+        Add(32, "IIS AspNetCore Module V2", 1001, 5, "Application '/LM/W3SVC/2/ROOT/api' started process '4136' successfully");
+        Add(33, "IIS AspNetCore Module V2", 1001, 6, "Application '/LM/W3SVC/3/ROOT/api' started process '4137' successfully");
+        Add(900, ".NET Runtime", 1026, 4136, "Application: dotnet.exe ended");
+        Add(901, ".NET Runtime", 1026, 4137, "Application: dotnet.exe ended, another");
 
         IReadOnlyList<DeployLogLine> log = _b.Work.Log(request.ProjectId, 100);
 
-        Assert.Equal([1000, 0, 0, 0, 0, 0, 1000, 5011, 1026], log.Select(l => l.Source == DeployLogSource.Project ? 0 : _b.Events.All.Single(e => e.Text == l.Text).Id));
+        Assert.Equal([1000, 0, 0, 0, 0, 0, 1000, 5011, 1026, 1001, 1026], log.Select(l => l.Source == DeployLogSource.Project ? 0 : _b.Events.All.Single(e => e.Text == l.Text).Id));
         Assert.Equal([false, false, true, true, false], log.Where(l => l.Source == DeployLogSource.Project).Select(l => l.IsError));
         Assert.Contains(log, l => l.Text == "green");
         Assert.Equal(log.TakeLast(2), _b.Work.Log(request.ProjectId, 2));

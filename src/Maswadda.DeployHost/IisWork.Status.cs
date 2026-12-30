@@ -38,28 +38,41 @@ internal sealed partial class IisWork
         IReadOnlyList<OutputFile> files = OutputFiles.In(logs);
         List<DeployLogLine> lines = OutputFiles.Tail(files, limit);
         IReadOnlyList<WindowsEvent> all = events.Read(LogAge, 1500);
-        lines.AddRange(OfProject(all, entry, files).Select(e => new DeployLogLine(e.At, DeployLogSource.Windows, e.IsError, e.Text)));
+        lines.AddRange(OfProject(all, entry, SiteId(entry), files).Select(e => new DeployLogLine(e.At, DeployLogSource.Windows, e.IsError, e.Text)));
         return [.. lines.OrderBy(l => l.At).TakeLast(limit)];
     }
 
     /// <summary>Only the events that name the project's folder, its application or its pool, or a process that belongs to it.</summary>
-    private IEnumerable<WindowsEvent> OfProject(IReadOnlyList<WindowsEvent> all, InstalledEntry entry, IReadOnlyList<OutputFile> files)
+    private IEnumerable<WindowsEvent> OfProject(IReadOnlyList<WindowsEvent> all, InstalledEntry entry, long? site, IReadOnlyList<OutputFile> files)
     {
         DeployTarget target = entry.Project.Target;
         string folder = ProjectOf(entry) + "\\";
-        string application = $"MACHINE/WEBROOT/APPHOST/{target.Site}{(target.Path == "/" ? string.Empty : target.Path)}";
-        WindowsEvent[] ofPool = [.. all.Where(e => IsAboutPool(e, target.Pool))];
+        string path = target.Path == "/" ? string.Empty : target.Path;
+
+        // The module names an app by the number of its website, other parts of IIS by its name.
+        string[] names = [$"MACHINE/WEBROOT/APPHOST/{target.Site}{path}", .. site is null ? Array.Empty<string>() : [$"/LM/W3SVC/{site}/ROOT{path}"]];
+        HashSet<WindowsEvent> named = [.. all.Where(e => IsAboutPool(e, target.Pool) || e.Text.Contains(folder, StringComparison.OrdinalIgnoreCase) || names.Any(n => HasWhole(e.Text, n)))];
         foreach (WindowsEvent e in all)
         {
-            bool isIts = ofPool.Contains(e)
-                || e.Text.Contains(folder, StringComparison.OrdinalIgnoreCase)
-                || HasWhole(e.Text, application)
+            bool isIts = named.Contains(e)
                 || Processes(e).Any(id => files.Any(f => f.Process == id && e.At >= f.Started.AddMinutes(-1) && e.At <= f.Written.AddMinutes(10))
-                    || ofPool.Any(p => Processes(p).Contains(id) && (p.At - e.At).Duration() < TimeSpan.FromMinutes(5)));
+                    || named.Any(n => Processes(n).Contains(id) && (n.Id == 1001 ? e.At >= n.At : (n.At - e.At).Duration() < TimeSpan.FromMinutes(5))));
             if (isIts)
             {
                 yield return e;
             }
+        }
+    }
+
+    private long? SiteId(InstalledEntry entry)
+    {
+        try
+        {
+            return iis.Read().Site(entry.Project.Target.Site)?.Id;
+        }
+        catch (DeployException)
+        {
+            return null; // without IIS the log is still there
         }
     }
 
@@ -231,6 +244,6 @@ internal sealed partial class IisWork
     [GeneratedRegex(@"'mimeMap'[^\r\n]*?'fileExtension'[^\r\n]*?'(?<type>\.[^'\s]{1,40})'")]
     private static partial Regex SameType();
 
-    [GeneratedRegex(@"process id(?: was|:| of)?\s*:?\s*'?(?<id>0x[0-9a-f]+|\d+)'?|ProcessId\s*:?\s*'?(?<id>0x[0-9a-f]+|\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"process\s?id(?: was| of)?\W{1,4}(?<id>0x[0-9a-f]+|\d+)|started process '(?<id>\d+)'", RegexOptions.IgnoreCase)]
     private static partial Regex ProcessInText();
 }

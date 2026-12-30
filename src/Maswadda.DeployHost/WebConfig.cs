@@ -37,7 +37,7 @@ internal static partial class WebConfig
         if (module is null)
         {
             (string process, string arguments) = StartOf(folder);
-            module = new XElement("aspNetCore", new XAttribute("processPath", process), new XAttribute("arguments", arguments), new XAttribute("hostingModel", "inprocess"));
+            module = new XElement("aspNetCore", new XAttribute("processPath", process), new XAttribute("arguments", arguments));
             Server(root).Add(module);
         }
 
@@ -70,6 +70,9 @@ internal static partial class WebConfig
             module.SetAttributeValue("arguments", arguments);
         }
 
+        // In IIS' own process the module writes the output down only when the app ends, so a running app would have an empty log.
+        // And of several apps in one pool only one could run there.
+        module.SetAttributeValue("hostingModel", OutOfProcess);
         module.SetAttributeValue("stdoutLogEnabled", "true");
         module.SetAttributeValue("stdoutLogFile", Path.Combine(logs, "stdout"));
         ForgetRewriteRules(server, hasRewrite && isBelow);
@@ -160,14 +163,6 @@ internal static partial class WebConfig
         {
             return null;
         }
-    }
-
-    public static void SetHostingModel(string folder, string model)
-    {
-        string path = Path.Combine(folder, FileName);
-        XDocument document = Load(path);
-        Module(document)?.SetAttributeValue("hostingModel", model);
-        Save(document, path);
     }
 
     /// <summary>"/shop/app/", as it is written in an address.</summary>

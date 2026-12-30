@@ -138,7 +138,7 @@ public sealed class IisRulesTests : IDisposable
         string before = File.ReadAllText(path).Replace("</system.webServer>", "  <!-- ours --><security><requestFiltering removeServerHeader=\"true\" /></security>\n</system.webServer>", StringComparison.Ordinal);
         File.WriteAllText(path, before);
         WebConfig.PrepareAspNetCore(folder, @"C:\logs", "/", hasRewrite: true);
-        string expected = before.Replace("stdoutLogEnabled=\"false\"", "stdoutLogEnabled=\"true\"", StringComparison.Ordinal).Replace(@".\logs\stdout", @"C:\logs\stdout", StringComparison.Ordinal);
+        string expected = before.Replace("stdoutLogEnabled=\"false\"", "stdoutLogEnabled=\"true\"", StringComparison.Ordinal).Replace(@".\logs\stdout", @"C:\logs\stdout", StringComparison.Ordinal).Replace("\"inprocess\"", "\"outofprocess\"", StringComparison.Ordinal);
         Assert.Equal(expected.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
 
         File.WriteAllText(path, before.Replace("<security>", "<rewrite /><security>", StringComparison.Ordinal));

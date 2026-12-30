@@ -106,7 +106,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
             StoredPool? oldPool = isUpdate && there is not null ? now.Pool(there.Pool) : null;
             Grant(pool, request.Kind, folder, logs, oldPool);
-            ShareThePool(now, target.Pool, folder, site is null ? null : (site.Name, path), undo);
+            CheckPool(now, target.Pool, folder, site is null ? null : (site.Name, path));
 
             // From here on nothing stops half way: it is done, or taken back.
             ct.ThrowIfCancellationRequested();
@@ -205,7 +205,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         try
         {
             Grant(pool, entry.Project.Kind, folder, LogsOf(entry));
-            ShareThePool(now, pool.Name, folder, (site.Name, target.Path), undo);
+            CheckPool(now, pool.Name, folder, (site.Name, target.Path));
             ct.ThrowIfCancellationRequested();
             undo.Add(there is null ? () => iis.RemoveApplication(site.Name, target.Path) : () => PutBack(site.Name, there));
             iis.SetApplication(site.Name, target.Path, pool.Name, folder);
@@ -255,12 +255,15 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         InstalledEntry entry = Find(projectId);
         TakeOut(entry);
         _list.Forget(projectId);
-        foreach (string folder in entry.Folders.Values)
-        {
-            DeleteFolder(Path.Combine(ProjectOf(entry), folder));
-        }
 
-        DeleteFolder(ProjectOf(entry));
+        // IIS lets an app end by itself, and until then it holds its files.
+        string project = ProjectOf(entry);
+        DeleteFolder(project);
+        for (int i = 0; i < 60 && Directory.Exists(project); i++)
+        {
+            Thread.Sleep(250);
+            DeleteFolder(project);
+        }
     }
 
     public void CreatePool(string name, IisAccount account)
@@ -451,7 +454,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                 }
             }
 
-            ShareThePool(now, pool.Name, application.Folder, (site.Name, application.Path), undo);
+            CheckPool(now, pool.Name, application.Folder, (site.Name, application.Path));
             undo.Add(() => iis.SetApplication(site.Name, application.Path, application.Pool, application.Folder));
             iis.SetApplication(site.Name, application.Path, pool.Name, application.Folder);
             if (owner is not null)
@@ -609,55 +612,23 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         rights.LetRead(root, [.. new[] { pool, also }.OfType<StoredPool>().Select(p => accounts.SidOf(p.Name, p.Identity, p.UserName)).OfType<SecurityIdentifier>().Distinct(), new SecurityIdentifier("S-1-5-17")]);
 
     /// <summary>
-    /// A pool runs one ASP.NET Core app in its own process at most, and IIS refuses to mix. So as soon as there are two, all of
-    /// them run in a process of their own. An app that is not ours is never changed for that.
+    /// Every app from a Deploy card has a process of its own, so any number of them share a pool. IIS does not mix them with an app
+    /// that runs in its own process, and one that is not ours is never changed for that.
     /// </summary>
-    private void ShareThePool(StoredIis now, string pool, string folder, (string Site, string Path)? place, Undo undo)
+    private void CheckPool(StoredIis now, string pool, string folder, (string Site, string Path)? place)
     {
         if (WebConfig.HostingModelOf(folder) is not { } mine)
         {
             return;
         }
 
-        IReadOnlyList<InstalledEntry> all = _list.All();
-        List<string> toChange = [];
-        bool isShared = false;
         foreach ((StoredSite site, StoredApplication application) in now.InPool(pool))
         {
-            if ((place is { } p && Names.Same(site.Name, p.Site) && Names.Same(application.Path, p.Path)) || WebConfig.HostingModelOf(application.Folder) is not { } model)
+            bool isThis = place is { } p && Names.Same(site.Name, p.Site) && Names.Same(application.Path, p.Path);
+            if (!isThis && WebConfig.HostingModelOf(application.Folder) is { } model && (model == "inprocess" || mine == "inprocess"))
             {
-                continue;
+                throw new DeployException($"The application pool {pool} already runs {site.Name}{(application.Path == "/" ? string.Empty : application.Path)}, a .NET app that cannot share a pool with this one. Choose another pool.");
             }
-
-            isShared = true;
-            if (model == "outofprocess")
-            {
-                continue;
-            }
-
-            if (OwnerOf(all, site, application) is null)
-            {
-                throw new DeployException($"The application pool {pool} already runs {site.Name}{(application.Path == "/" ? string.Empty : application.Path)}, a .NET app that no Deploy card installed, and it shares its process with nobody. Choose another pool.");
-            }
-
-            toChange.Add(application.Folder);
-        }
-
-        if (!isShared)
-        {
-            return;
-        }
-
-        if (mine != "outofprocess")
-        {
-            toChange.Add(folder);
-        }
-
-        foreach (string change in toChange)
-        {
-            string model = WebConfig.HostingModelOf(change)!;
-            undo.Add(() => WebConfig.SetHostingModel(change, model));
-            WebConfig.SetHostingModel(change, "outofprocess");
         }
     }
 
@@ -786,6 +757,17 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
 
             OutputFiles.Trim(LogsOf(entry), clock.GetUtcNow());
+
+            // Also what a removed project left because an app still held it.
+            IReadOnlyList<InstalledEntry> all = _list.All();
+            foreach (string folder in Directory.EnumerateDirectories(places.Installed))
+            {
+                string name = Path.GetFileName(folder);
+                if (!Names.Same(name, SiteFolders) && !all.Any(e => Names.Same(e.Folder, name)) && !now.Sites.Any(s => s.Applications.Any(a => Names.IsIn(a.Folder, folder))))
+                {
+                    DeleteFolder(folder);
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DeployException)
         {

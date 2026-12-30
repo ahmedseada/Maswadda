@@ -63,6 +63,7 @@ src/
   Maswadda.Ai.Idrak         Connects the AI features to Idrak
   Maswadda.App              The Windows app
   Maswadda.LauncherHost     Runs the services of an Environment card
+  Maswadda.DeployHost       Publishes to IIS for a Deploy card, as administrator
   Maswadda.McpBridge        Connects MCP clients to Maswadda
 tests/                      Automated tests
 docs/                       AI features and Idrak notes
