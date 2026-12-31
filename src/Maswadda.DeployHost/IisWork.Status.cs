@@ -46,12 +46,12 @@ internal sealed partial class IisWork
     private IEnumerable<WindowsEvent> OfProject(IReadOnlyList<WindowsEvent> all, InstalledEntry entry, long? site, IReadOnlyList<OutputFile> files)
     {
         DeployTarget target = entry.Project.Target;
-        string folder = ProjectOf(entry) + "\\";
+        string[] folders = [.. FoldersOf(entry).Append(ProjectOf(entry)).Select(f => f + "\\")];
         string path = target.Path == "/" ? string.Empty : target.Path;
 
         // The module names an app by the number of its website, other parts of IIS by its name.
         string[] names = [$"MACHINE/WEBROOT/APPHOST/{target.Site}{path}", .. site is null ? Array.Empty<string>() : [$"/LM/W3SVC/{site}/ROOT{path}"]];
-        HashSet<WindowsEvent> named = [.. all.Where(e => IsAboutPool(e, entry.Project.LivePool) || e.Text.Contains(folder, StringComparison.OrdinalIgnoreCase) || names.Any(n => HasWhole(e.Text, n)))];
+        HashSet<WindowsEvent> named = [.. all.Where(e => IsAboutPool(e, entry.Project.LivePool) || folders.Any(f => e.Text.Contains(f, StringComparison.OrdinalIgnoreCase)) || names.Any(n => HasWhole(e.Text, n)))];
         foreach (WindowsEvent e in all)
         {
             bool isIts = named.Contains(e)

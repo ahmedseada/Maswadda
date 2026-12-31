@@ -266,7 +266,19 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     public static string TextForExport(string? stored)
     {
         DeployElementData data = WithoutFolders(Load(stored).Data);
-        return new DeployElementCore(data with { CopyOf = null, Projects = [.. data.Projects.Select(p => p with { Source = string.Empty })] }).Save();
+        return new DeployElementCore(data with { CopyOf = null, IisFolder = null, Projects = [.. data.Projects.Select(p => p with { Source = string.Empty, IisFolder = null })] }).Save();
+    }
+
+    /// <summary>The folders in IIS are for the server that the card goes to, so they go along. Null of <paramref name="mayGo"/> means the usual one there.</summary>
+    public static string WithIisFolders(string exported, string? stored, Func<string?, string?> mayGo)
+    {
+        ArgumentNullException.ThrowIfNull(mayGo);
+        DeployElementCore card = Load(exported), from = Load(stored);
+        return new DeployElementCore(card.Data with
+        {
+            IisFolder = mayGo(from.Data.IisFolder),
+            Projects = [.. card.Data.Projects.Select(p => p with { IisFolder = mayGo(from.Find(p.Id)?.IisFolder) })]
+        }).Save();
     }
 
     public override string ToPlainText() => string.Join('\n', Data.Projects.Select(p => p.Name).Distinct());

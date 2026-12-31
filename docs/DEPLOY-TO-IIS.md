@@ -203,22 +203,44 @@ read the other's. Give an app with a password a pool of its own. An export holds
 
 ## Where the files go
 
-| The app is | Its folder |
+| The app is | Its usual folder |
 |---|---|
-| Under Default Web Site, such as `/shop` | `C:\inetpub\wwwroot\Shop`, or wherever Default Web Site has its folder |
-| At a website of its own, or below one | `C:\inetpub\Shop`. In wwwroot its files would be below Default Web Site too |
+| Under a website, such as `/shop` in Default Web Site | `C:\inetpub\wwwroot\shop`: the website's folder, wherever it is, and then the address of the app |
+| At a website of its own, or below one that a Deploy card made | `C:\inetpub\Shop`, beside wwwroot |
 
-Each version has a folder of its own in it, so a deploy goes over at once and can go back. The live version and the backup are there; the
-backup is closed like the live version. If a folder with this name is there already, the new one gets a number behind its name, and yours is
-not touched. The output of the apps, and the copy of an app that was there before Maswadda, are in `C:\inetpub\Maswadda`. An app that was
-deployed there by an earlier Maswadda runs on, and moves with its next deploy. A card exported by an earlier Maswadda does not know the new
-folders: export it again before you use it on the same server.
+The app runs from exactly this folder, and it is the same one after every deploy. If somebody else's files are in it already, they stay, and
+the app gets a folder beside wwwroot, with a number behind its name when that one is taken too.
+
+You can choose another folder: one for the whole card, in which each app gets a folder with its name, or the very folder of one app. It may
+be on another drive. An app stays where it is until you choose something else, and moves with its next deploy.
+
+Refused, each with the reason:
+
+- a whole drive, Windows, Program Files and ProgramData, the folders of IIS itself, and Maswadda's own;
+- the folder of another app or website, and one in it or around it;
+- a folder that a website would show at another address than the app's own;
+- a network folder, a link, a drive that can be taken out, or one that is not NTFS;
+- a folder with files that no Deploy card put there.
+
+What is behind it:
+
+- A new version first runs from `C:\inetpub\Maswadda`, outside every website, while the one before is still in the folder. When it answers, the
+  files from before become the backup in `C:\inetpub\Maswadda`, the new ones go into the folder, and IIS goes there. So the app starts twice in a
+  deploy, IIS always has a complete folder, and other apps in its pool are not stopped but get new processes twice.
+- If the files cannot go in, for example because an editor has one open, or the PC goes off, the app runs on from `C:\inetpub\Maswadda`. The card
+  says so, and the next deploy tries again.
+- A version that does not start leaves the one before in the folder, so **Restore** is back at once.
+- The backup, half copies and the output of the apps are never in a website's folder. An app's own folder is closed for everybody but
+  administrators and its pool. It is closed for the pool too until IIS has the app at its address, and again before IIS loses it.
+- An app that an earlier Maswadda deployed runs on where it is, and moves with its next deploy. A card exported by an earlier Maswadda does not
+  know this: export it again before you use it on the same server.
+- When you remove an app, files that somebody added to its folder after the deploy stay there, for administrators only.
 
 ## Open its folder in IIS
 
 Point at a project and choose the folder button, or **Open Folder in IIS** in its menu. It opens the folder that IIS runs the project from.
 Deployed folders are closed for everybody but administrators and the app's pool, so the click lets your Windows user read this one folder.
-Every deploy makes a new folder, which is closed again until you click. To change files there, Windows asks for an administrator.
+Every deploy closes the folder again until you click. To change files there, Windows asks for an administrator.
 
 ## Update
 
@@ -231,7 +253,7 @@ You can deploy the version that IIS has already, as often as you like. Point at 
 **Redeploy…**, or **Redeploy** in its backup view. The question of the first deploy opens with the place and the pool it has now, and
 you can change them, the account and the variables. **Deploy All…** has a tick for each such project and one for all of them.
 
-- The files go into a clean folder, so nothing of the old one is mixed in. IIS goes to the new folder, and only then the old one is deleted.
+- The files go into a clean folder, so nothing of the old one is mixed in. The old files are deleted only when the new ones have run.
 - If the copy fails, or the app worked before and does not start now, what ran before goes on.
 - Files that somebody changed or added in the live folder since the deploy are lost. The question says how many there are and names some.
 - The backup stays as it is. It is not replaced by a copy of the same version.

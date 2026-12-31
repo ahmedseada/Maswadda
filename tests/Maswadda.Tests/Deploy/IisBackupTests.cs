@@ -21,7 +21,7 @@ public sealed class IisBackupTests : IDisposable
 
     private string Home => Path.Combine(_b.Root, "Shop");
 
-    private string[] Folders => [.. Directory.EnumerateDirectories(Own).Concat(Directory.Exists(Home) ? Directory.EnumerateDirectories(Home) : []).Select(f => Path.GetFileName(f)!).Where(n => n != "logs").Order(StringComparer.Ordinal)];
+    private string[] Folders => _b.VersionsOf(_id);
 
     public void Dispose()
     {
@@ -41,7 +41,7 @@ public sealed class IisBackupTests : IDisposable
         Assert.Equal(("v4", "v3", null), (Installed.LiveVersion, Installed.Backup, Installed.WasThere));
         Assert.Equal(["v4", "v3"], Installed.Versions.Select(v => v.Id));
         Assert.Equal(["v3", "v4"], Folders);
-        Assert.Equal("3", await File.ReadAllTextAsync(Path.Combine(Home, "v3", "changed.txt")));
+        Assert.Equal("3", await File.ReadAllTextAsync(Path.Combine(Own, "v3", "changed.txt")));
     }
 
     [Fact]
@@ -76,8 +76,7 @@ public sealed class IisBackupTests : IDisposable
             string ran = _b.LiveFolder("Shop", "/");
             await File.WriteAllTextAsync(Path.Combine(ran, "changed.txt"), "x");
             await DeployAsync(1);
-            Assert.NotEqual(ran, _b.LiveFolder("Shop", "/"));
-            Assert.False(Directory.Exists(ran));
+            Assert.Equal(ran, _b.LiveFolder("Shop", "/"));
             Assert.False(File.Exists(Path.Combine(_b.LiveFolder("Shop", "/"), "changed.txt")));
             Assert.Equal(("v1", null, 1), (Installed.LiveVersion, Installed.Backup, Folders.Length));
         }
@@ -85,7 +84,7 @@ public sealed class IisBackupTests : IDisposable
         await DeployAsync(2);
         List<string> steps = [];
         await DeployAsync(2, steps);
-        Assert.Contains("Deleting the files that ran before", steps);
+        Assert.Contains($"Putting the files into {Home}", steps);
         Assert.Equal(("v2", "v1", 2), (Installed.LiveVersion, Installed.Backup, Folders.Length));
         Assert.Equal((DeployState.Running, "v1"), (await RestoreAsync()) is var back ? (back.State, back.LiveVersion) : default);
 
@@ -163,7 +162,7 @@ public sealed class IisBackupTests : IDisposable
 
         Assert.Equal((DeployState.Running, "v1"), (await RestoreAsync()) is var once ? (once.State, once.LiveVersion) : default);
         Assert.Equal(("v1", "v2"), (Installed.LiveVersion, Installed.Backup));
-        Assert.EndsWith("v1", _b.LiveFolder("Shop", "/"), StringComparison.Ordinal);
+        Assert.Equal((Home, Path.Combine(Own, "v2")), (_b.LiveFolder("Shop", "/"), _b.FolderOf(_id, "v2")));
         _b.Restart();
         await RestoreAsync();
         Assert.Equal(("v2", "v1"), (Installed.LiveVersion, Installed.Backup));
@@ -444,12 +443,13 @@ public sealed class IisBackupTests : IDisposable
     public async Task AListOfAnOlderHelper_WithThreeVersions_Loads_AndTheNextDeployLeavesOneBackup()
     {
         await DeployAsync(3);
-        Directory.Move(Path.Combine(Home, "v3"), Path.Combine(Own, "v3"));
-        Directory.Delete(Home);
+        Directory.Move(Home, Path.Combine(Own, "v3"));
         _b.Iis.SetApplication("Shop", "/", "P", Path.Combine(Own, "v3"));
         string file = Directory.EnumerateFiles(_b.Places.List, "project-*.json").Single();
         JsonNode entry = JsonNode.Parse(await File.ReadAllTextAsync(file))!;
         entry.AsObject().Remove("Homes");
+        entry.AsObject().Remove("Place");
+        entry["Folders"]!["v3"] = "v3";
         foreach (int day in (int[])[2, 1])
         {
             Directory.CreateDirectory(Path.Combine(Own, $"v{day}"));

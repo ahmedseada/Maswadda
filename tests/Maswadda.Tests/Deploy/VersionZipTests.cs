@@ -18,7 +18,7 @@ public sealed class VersionZipTests : IDisposable
 
     private InstalledProject Installed => _b.Work.Installed().Single(p => p.ProjectId == _id);
 
-    private string Project => Path.GetDirectoryName(_b.LiveFolder("Shop", "/"))!;
+    private string Project => _b.LiveFolder("Shop", "/");
 
     public void Dispose()
     {

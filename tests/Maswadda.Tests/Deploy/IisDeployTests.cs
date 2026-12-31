@@ -28,7 +28,7 @@ public sealed class IisDeployTests : IDisposable
         Assert.Equal((DeployState.Running, "v1", null), (status.State, status.LiveVersion, status.Reason));
         Assert.Equal($"http://localhost{(port == 0 ? "" : ":8080")}{(path == "/" ? "/" : path + "/")}", status.Address!.ToString());
         string live = _b.LiveFolder(site, path);
-        Assert.Equal(Path.Combine(site == "Default Web Site" && path != "/" ? _b.WwwRoot : _b.Root, "Shop", "v1"), live);
+        Assert.Equal(site == "Default Web Site" && path != "/" ? _b.WwwRoot + path.Replace('/', '\\') : Path.Combine(_b.Root, "Shop"), live);
         Assert.True(File.Exists(Path.Combine(live, "App.dll")));
         Assert.Equal([WindowsAccounts.PoolSid("ShopPool").Value], _b.Rights.Readers[live]);
         Assert.Equal([WindowsAccounts.PoolSid("ShopPool").Value], _b.Rights.Writers[Path.Combine(_b.OwnFolder(request.ProjectId), "logs")]);
@@ -43,7 +43,7 @@ public sealed class IisDeployTests : IDisposable
         Assert.Equal(before, _b.Iis.Picture());
         Assert.Empty(_b.Work.Installed());
         Assert.Empty(Directory.EnumerateFiles(_b.Places.Installed, "*", SearchOption.AllDirectories));
-        Assert.False(Directory.Exists(Path.GetDirectoryName(live)));
+        Assert.False(Directory.Exists(live));
         Assert.Equal(DeployState.NotDeployed, (await StatusAsync(request.ProjectId)).State);
     }
 
@@ -213,7 +213,7 @@ public sealed class IisDeployTests : IDisposable
     public async Task AProjectsName_CannotEscape_AndTheSourceMayHoldNoLinks()
     {
         await _b.DeployAsync(_b.Request(_b.Net("App"), new DeployTarget("Shop", "/", 8080, "", "P"), name: "..\\..\\Windows\r\n\"<x>"));
-        Assert.Equal(_b.Root, Path.GetDirectoryName(Path.GetDirectoryName(_b.LiveFolder("Shop", "/"))));
+        Assert.Equal(_b.Root, Path.GetDirectoryName(_b.LiveFolder("Shop", "/")));
 
         await Assert.ThrowsAsync<DeployException>(() => _b.DeployAsync(_b.Request(Path.Combine(_b.Root, "gone"), new DeployTarget("Shop", "/b", 0, "", "P"))));
         await Assert.ThrowsAsync<DeployException>(() => _b.DeployAsync(_b.Request(Directory.CreateDirectory(Path.Combine(_b.Root, "empty")).FullName, new DeployTarget("Shop", "/b", 0, "", "P"))));
@@ -449,7 +449,7 @@ public sealed class IisDeployTests : IDisposable
         _b.Probe.Output = string.Empty;
         DeployRequest request = _b.Request(_b.Net("App"), new DeployTarget("Shop", "/api", 8080, "", "P"));
         await _b.DeployAsync(request);
-        string project = Path.GetDirectoryName(_b.LiveFolder("Shop", "/api"))!;
+        string project = _b.OwnFolder(request.ProjectId);
         string file = Path.Combine(_b.OwnFolder(request.ProjectId), "logs", "stdout_20261230131104_4711.log");
         await File.WriteAllTextAsync(file, "info: Start\n      Listening\r\nfail: Broken\n      Because\n\u001b[32mgreen\u001b[0m\n");
         DateTimeOffset now = DateTimeOffset.UtcNow;

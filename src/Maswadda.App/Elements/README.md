@@ -514,8 +514,11 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   deleted cards go at the next start (`CleanUpAsync`), so undo always finds them.
 - In an exported card a version is one `files.zip` in that folder (`DeployVersion.Packed` has its hash and size). Never look for the folder's files
   yourself: `DeployRuns.FilesOf` or `DeployVersion.FilesIn` give the folder or the zip file, `PublishedFiles` reads some of them from either, and
-  the helper unpacks straight into the new folder in IIS. `VersionZip` refuses every name that leads out of the folder, because the helper is an
+  the helper unpacks straight into a closed folder outside every website. `VersionZip` refuses every name that leads out of the folder, because the helper is an
   administrator. The hash covers names, dates and content and is checked while unpacking, before IIS is switched.
+- The folder that IIS runs an app from is `DeployProject.IisFolder`, or one with the app's name in `DeployElementData.IisFolder`
+  (`DeployElementCore.IisFolderOf`). `IIisManager.FindFolderAsync` says which one a deploy would use, why the helper refuses it and what
+  moves, and `InstalledProject.Folder` where the app is now. The helper decides alone; its rules are in `IisWork.Homes.cs`.
 - Guests get the names and states through `DeployStates`, which is only in memory.
 - `IDeployCards` is the way in for whoever publishes (`DeployCards`).
 - **Nothing publishes or deploys by itself.** Adding only puts projects on the card and asks nothing. "Publish all" asks nothing either and builds the
