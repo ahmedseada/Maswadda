@@ -71,10 +71,11 @@
             <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
         </Grid>
         <ControlTemplate.Triggers>
-            <Trigger Property="Tag" Value="True">
+            <!-- Not a Trigger: Tag is any object, and "True" would be a text. -->
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                 <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
                 <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
-            </Trigger>
+            </DataTrigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
 

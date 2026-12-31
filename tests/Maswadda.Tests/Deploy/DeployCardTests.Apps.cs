@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Maswadda.App.Elements;
@@ -276,6 +278,24 @@ public sealed partial class DeployCardTests
         Assert.All([connecting, searching, all, looking], p => Assert.InRange(p, TimeSpan.Zero, UiPause.Allowed));
     });
 
+    /// <summary>The words at the stops whose highlight is cut off by what they stand in.</summary>
+    private static string[] CutWords(Window window) =>
+        [.. SmallCard.In<Button>(window).Where(b => b.IsVisible && b.DataContext is DeployStop && !IsWhole(b)).Select(b => ((DeployStop)b.DataContext).Text)];
+
+    private static bool IsWhole(FrameworkElement part)
+    {
+        for (DependencyObject? at = part; at is not null and not DeployAppPanel; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is FrameworkElement element && LayoutInformation.GetLayoutClip(element) is { } clip
+                && !Rect.Inflate(clip.Bounds, 0.7, 0.7).Contains(part.TransformToVisual(element).TransformBounds(new Rect(part.RenderSize))))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>What to look at; saved when MASWADDA_TEST_PICTURES names a folder.</summary>
     [Fact]
     public void PicturesOfTheApps() => HiddenDesktop.Run(async () =>
@@ -375,6 +395,7 @@ public sealed partial class DeployCardTests
                 await HiddenDesktop.SettleAsync();
                 await Task.Delay(300);
                 CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(window, 0), $"{name}-{width}-{theme}", 1.5);
+                Assert.Empty(CutWords(window));
                 window.Close();
             }
         }

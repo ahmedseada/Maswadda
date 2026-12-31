@@ -185,7 +185,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
-                    <Grid Margin="0,4,0,0">
+                    <Grid Margin="6,4,6,0">
                         <Border x:Name="Box" Style="{StaticResource ElementFieldPanelStyle}" Padding="10,8" Margin="0,6,0,2">
                             <ContentPresenter/>
                         </Border>
@@ -223,14 +223,15 @@
         </Setter>
     </Style>
 
-    <!-- The line with its stops and ways. Something that came published has no source, so it begins at Published. -->
+    <!-- The line with its stops and ways. Something that came published has no source, so it begins at Published.
+         The words have 6 more on both sides than the line, for their highlight. A negative margin instead is cut off on screens with 150 %. -->
     <DataTemplate x:Key="DeployLineTemplate">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Grid>
+            <Grid Margin="6,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition x:Name="PublishWay" Width="*"/>
@@ -250,9 +251,9 @@
                     <ColumnDefinition x:Name="Middle" Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Button x:Name="Source" DataContext="{Binding SourceStop}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" Margin="-6,0,0,0" HorizontalAlignment="Left" HorizontalContentAlignment="Left"/>
+                <Button x:Name="Source" DataContext="{Binding SourceStop}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" HorizontalAlignment="Left" HorizontalContentAlignment="Left"/>
                 <Button x:Name="Published" Grid.Column="1" DataContext="{Binding PublishedStop}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" HorizontalAlignment="Center" HorizontalContentAlignment="Center"/>
-                <Button Grid.Column="2" DataContext="{Binding LiveStop}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" Margin="0,0,-6,0" HorizontalAlignment="Right" HorizontalContentAlignment="Right"/>
+                <Button Grid.Column="2" DataContext="{Binding LiveStop}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" HorizontalAlignment="Right" HorizontalContentAlignment="Right"/>
             </Grid>
         </Grid>
         <DataTemplate.Triggers>
@@ -264,7 +265,6 @@
                 <Setter TargetName="SourceText" Property="Width" Value="0"/>
                 <Setter TargetName="Middle" Property="Width" Value="*"/>
                 <Setter TargetName="Published" Property="HorizontalAlignment" Value="Left"/>
-                <Setter TargetName="Published" Property="Margin" Value="-6,0,0,0"/>
                 <Setter TargetName="Published" Property="HorizontalContentAlignment" Value="Left"/>
             </DataTrigger>
         </DataTemplate.Triggers>
@@ -461,15 +461,15 @@
 
     <!-- The app: name, pipeline, and under the stop that it is about what is wrong, what goes on or what can be changed. -->
     <DataTemplate x:Key="DeployAppTemplate">
-        <Border x:Name="Panel" Style="{StaticResource ElementFieldPanelStyle}" Padding="12,8,12,10" Margin="0,2,0,6">
+        <Border x:Name="Panel" Style="{StaticResource ElementFieldPanelStyle}" Padding="6,8,6,10" Margin="0,2,0,6">
             <StackPanel>
-                <DockPanel MinHeight="24" Margin="0,0,-6,3">
+                <DockPanel MinHeight="24" Margin="6,0,0,3">
                     <elements:DeployMenuButton DockPanel.Dock="Right" Style="{StaticResource DeployRowButtonStyle}" ContentTemplate="{StaticResource DeployMoreGlyphTemplate}" Content="{Binding}" ToolTip="More" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}"/>
                     <ContentControl DockPanel.Dock="Right" Content="{Binding}" Style="{StaticResource DeployToolsStyle}"/>
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DeployNameTemplate}" TextElement.FontSize="13.5" TextElement.FontWeight="SemiBold"/>
                 </DockPanel>
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DeployLineTemplate}"/>
-                <DockPanel x:Name="Work" Margin="0,5,-5,0" Visibility="Collapsed">
+                <DockPanel x:Name="Work" Margin="6,5,1,0" Visibility="Collapsed">
                     <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource DeployLinkStyle}" AutomationProperties.Name="{Binding Name, StringFormat='Cancel {0}'}"/>
                     <Button DockPanel.Dock="Right" Content="Log" Command="{Binding LogCommand}" Style="{StaticResource DeployLinkStyle}" ToolTip="What it does now, line by line" AutomationProperties.Name="{Binding Name, StringFormat='Log of {0}'}"/>
                     <elements:DeployClock DockPanel.Dock="Right" Since="{Binding BusySince}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="8,0,4,0"/>
