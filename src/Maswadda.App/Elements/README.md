@@ -556,6 +556,8 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   (`DeployFact`). They are records, and a new one is set only when it differs, so nothing under the mouse is made anew at every look.
 - `DeployApps` arranges the apps by `DeployRank`: what needs something first. It never does it while the pointer is on the list, and never moves the app
   with the keyboard (`DeployAppList`). `HasKeyboard` and `IsHeld` are that rule; do not sort anywhere else.
+- `DeployMap` shows the same rows in the websites of `DeployRuns.Picture` (`DeployMap.xaml`; `DeployMapView` finds the place under a dragged app). A drop only starts
+  what the menu does, with a `DeployWish` for the place window. It asks IIS nothing and nothing changes its place while an app is held.
 - "Changes" come from `ISourceChanges`, which reads file times and never builds. Null means unknown, and then nothing is said (`DeployElement.Changes.cs`).
 - `DeployIisFolderBox` is the folder in IIS in the sheet and in the place window. It asks the helper a moment after the last key; do not check a folder in the card.
 - An open card is changed itself when a publish ends (`DeployRuns.Open`, from the moment it is on a pad), so nothing that the user changed meanwhile is lost.
