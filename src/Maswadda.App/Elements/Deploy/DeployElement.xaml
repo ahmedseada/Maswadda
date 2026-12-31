@@ -8,35 +8,13 @@
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Lists/ListElement.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Environment/EnvironmentElement.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployStyles.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployIis.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Slider and menu icon: a box that goes up to a server. -->
     <Geometry x:Key="IconElementDeploy">M 2,10.5 L 14,10.5 L 14,14.5 L 2,14.5 Z M 4.4,12.5 L 4.6,12.5 M 8,8.5 L 8,1.8 M 5,4.6 L 8,1.8 L 11,4.6</Geometry>
-    <Geometry x:Key="IconDeployUp">M 8,11 L 8,2.6 M 4.4,6 L 8,2.6 L 11.6,6 M 3,13.6 L 13,13.6</Geometry>
-    <Geometry x:Key="IconDeployStop">M 4,4 L 12,4 L 12,12 L 4,12 Z</Geometry>
-    <Geometry x:Key="IconDeployRecycle">M 12.8,6 A 5.2,5.2 0 1 0 13.2,9.2 M 13.2,2.6 L 13.2,6.2 L 9.6,6.2</Geometry>
-    <Geometry x:Key="IconDeployLog">M 3,4.5 L 13,4.5 M 3,8 L 13,8 M 3,11.5 L 10,11.5</Geometry>
     <Geometry x:Key="IconDeployVersions">M 2.6,8 A 5.4,5.4 0 1 0 4.4,4 M 2.4,2.4 L 4.2,4.2 L 2.4,6 M 8,5 L 8,8.4 L 10.4,9.8</Geometry>
-
-    <Style x:Key="DeployGlyphStyle" TargetType="Path">
-        <Setter Property="Width" Value="11"/>
-        <Setter Property="Height" Value="11"/>
-        <Setter Property="Stretch" Value="Uniform"/>
-        <Setter Property="StrokeThickness" Value="1.5"/>
-        <Setter Property="Stroke" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
-    </Style>
-
-    <Style x:Key="DeployRowButtonStyle" TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
-        <Setter Property="Width" Value="25"/>
-        <Setter Property="Height" Value="22"/>
-        <Setter Property="Padding" Value="0"/>
-        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-        <Style.Triggers>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.35"/>
-            </Trigger>
-        </Style.Triggers>
-    </Style>
 
     <DataTemplate x:Key="DeployClearGlyphTemplate">
         <Path Data="{StaticResource IconTrash}" Style="{StaticResource DeployGlyphStyle}" Height="13"/>
@@ -71,29 +49,6 @@
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DeployChooserTemplate}" Focusable="False"/>
         </DockPanel>
     </DataTemplate>
-
-    <!-- A ring: nothing runs, or not known. Its word stands beside it. -->
-    <Style x:Key="DeployDotStyle" TargetType="Ellipse">
-        <Setter Property="Width" Value="9"/>
-        <Setter Property="Height" Value="9"/>
-        <Setter Property="StrokeThickness" Value="1.4"/>
-        <Setter Property="Fill" Value="Transparent"/>
-        <Setter Property="Stroke" Value="{DynamicResource TextMutedBrush}"/>
-        <Setter Property="VerticalAlignment" Value="Center"/>
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding Tone}" Value="{x:Static elements:DeployTone.Busy}">
-                <Setter Property="Stroke" Value="{DynamicResource AccentBrush}"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Tone}" Value="{x:Static elements:DeployTone.Good}">
-                <Setter Property="Stroke" Value="{DynamicResource SuccessBrush}"/>
-                <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Tone}" Value="{x:Static elements:DeployTone.Bad}">
-                <Setter Property="Stroke" Value="{DynamicResource DangerBrush}"/>
-                <Setter Property="Fill" Value="{DynamicResource DangerBrush}"/>
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
 
     <!-- The setup opens in the row; every field is saved when it is left or on Enter. -->
     <DataTemplate x:Key="DeploySetupTemplate">
@@ -276,57 +231,6 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <DataTemplate x:Key="DeployIisRowTemplate">
-        <elements:DeployRowPanel x:Name="Row" Background="Transparent" MinHeight="26">
-            <Button x:Name="Add" DockPanel.Dock="Right" Command="{Binding AddCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding AddText}" AutomationProperties.Name="{Binding AddText}" Visibility="Collapsed">
-                <Path Data="{StaticResource IconPlus}" Style="{StaticResource DeployGlyphStyle}"/>
-            </Button>
-            <Ellipse x:Name="Dot" DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" ToolTip="{Binding StateHint}" Margin="2,1,8,0"/>
-            <Grid x:Name="End" DockPanel.Dock="Right" MinWidth="54">
-                <TextBlock x:Name="State" Text="{Binding StateText}" FontSize="11.5" Opacity="0.85" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,2,0"/>
-                <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0">
-                    <Button x:Name="Recycle" Command="{Binding RecycleCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Recycle" AutomationProperties.Name="Recycle" Visibility="{Binding IsPool, Converter={StaticResource BoolToVisibility}}">
-                        <Path Data="{StaticResource IconDeployRecycle}" Style="{StaticResource DeployGlyphStyle}"/>
-                    </Button>
-                    <Button Command="{Binding ToggleCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding ToggleText}" AutomationProperties.Name="{Binding ToggleText}" Visibility="{Binding CanToggle, Converter={StaticResource BoolToVisibility}}">
-                        <Path x:Name="Toggle" Data="{StaticResource IconPlay}" Style="{StaticResource DeployGlyphStyle}" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
-                    </Button>
-                </StackPanel>
-            </Grid>
-            <TextBlock x:Name="Mark" DockPanel.Dock="Right" Text="other" ToolTip="No Deploy card made it. A change asks first." FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="{Binding IsMarked, Converter={StaticResource BoolToVisibility}}"/>
-            <TextBlock x:Name="Detail" DockPanel.Dock="Right" Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="170" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="NameText" Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        </elements:DeployRowPanel>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsHeading}" Value="True">
-                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="End" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Add" Property="Visibility" Value="Visible"/>
-                <Setter TargetName="NameText" Property="FontWeight" Value="SemiBold"/>
-                <Setter TargetName="NameText" Property="Opacity" Value="0.75"/>
-                <Setter TargetName="Row" Property="Margin" Value="0,4,0,0"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsApplication}" Value="True">
-                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Row" Property="Margin" Value="19,0,0,0"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsUp}" Value="True">
-                <Setter TargetName="Toggle" Property="Data" Value="{StaticResource IconDeployStop}"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
-                <Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/>
-            </DataTrigger>
-            <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
-                <Setter TargetName="Buttons" Property="Opacity" Value="1"/>
-                <Setter TargetName="State" Property="Opacity" Value="0"/>
-            </Trigger>
-            <Trigger SourceName="Row" Property="IsKeyboardFocusWithin" Value="True">
-                <Setter TargetName="Buttons" Property="Opacity" Value="1"/>
-                <Setter TargetName="State" Property="Opacity" Value="0"/>
-            </Trigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
     <DataTemplate x:Key="DeployVersionTemplate">
         <elements:DeployRowPanel x:Name="Row" Background="Transparent" MinHeight="28">
             <TextBlock x:Name="Live" DockPanel.Dock="Right" Text="live" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Margin="6,0,8,0" Visibility="{Binding IsLive, Converter={StaticResource BoolToVisibility}}"/>
@@ -420,15 +324,6 @@
         </DockPanel>
     </DataTemplate>
 
-    <DataTemplate x:Key="DeployIisTemplate">
-        <Grid>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-                <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DeployIisRowTemplate}" Focusable="False"/>
-            </ScrollViewer>
-            <controls:Skeleton IsLoading="{Binding IsLoading}" Count="4" Margin="2,6"/>
-        </Grid>
-    </DataTemplate>
-
     <DataTemplate x:Key="DeployAskItemTemplate">
         <StackPanel Margin="0,0,0,6">
             <DockPanel>
@@ -506,10 +401,7 @@
                                 Visibility="{Binding ShowsChooser, Converter={StaticResource BoolToVisibility}}"/>
 
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2" Visibility="{Binding ShowsTop, Converter={StaticResource BoolToVisibility}}">
-                    <DockPanel DockPanel.Dock="Top" Visibility="{Binding ShowsIis, Converter={StaticResource BoolToVisibility}}">
-                        <Button DockPanel.Dock="Left" Content="‹ Back" Command="{Binding ShowProjectsCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,4,4"/>
-                        <TextBlock Text="IIS on this computer" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,4"/>
-                    </DockPanel>
+                    <ContentControl DockPanel.Dock="Top" Content="{Binding Iis}" ContentTemplate="{StaticResource DeployIisHeadTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding ShowsIis, Converter={StaticResource BoolToVisibility}}"/>
                     <DockPanel Visibility="{Binding ShowsProjects, Converter={StaticResource BoolToVisibility}}">
                         <Button DockPanel.Dock="Right" Content="IIS" Command="{Binding ShowIisCommand}" Style="{StaticResource ElementInlineButtonStyle}" VerticalAlignment="Top" Margin="2,0,0,4" ToolTip="Websites and application pools of this computer"/>
                         <WrapPanel>

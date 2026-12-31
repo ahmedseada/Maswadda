@@ -13,6 +13,9 @@ internal interface IAccounts
     /// <summary>Checks the account before IIS gets it: does it exist, and is the password right.</summary>
     void Check(IisAccount account);
 
+    /// <summary>One attempt to log on, which starts nothing, and what Windows said.</summary>
+    AccountLogin Login(IisAccount account);
+
     /// <summary>Who the pool is for Windows; null for LocalSystem, which may do everything already.</summary>
     SecurityIdentifier? SidOf(string pool, IisIdentity identity, string userName);
 }
@@ -62,15 +65,31 @@ internal sealed class WindowsAccounts : IAccounts
 
     public void Check(IisAccount account)
     {
+        if (Login(account) is { Outcome: not LoginOutcome.Works } login)
+        {
+            throw new DeployException(login.Text);
+        }
+    }
+
+    public AccountLogin Login(IisAccount account)
+    {
         if (account.Identity != IisIdentity.ServiceAccount)
         {
-            return;
+            return LoginOf(0);
         }
 
-        _ = Translate(account.UserName);
+        try
+        {
+            _ = Translate(account.UserName);
+        }
+        catch (DeployException ex)
+        {
+            return new AccountLogin(LoginOutcome.Refused, ex.Message);
+        }
+
         if (IsManaged(account.UserName))
         {
-            return;
+            return new AccountLogin(LoginOutcome.Works, "This managed account exists. It has no password, so there is no more to check.");
         }
 
         (string user, string? domain) = Parts(account.UserName);
@@ -80,11 +99,18 @@ internal sealed class WindowsAccounts : IAccounts
         bool ok = LogonUser(user, domain, account.Password, LogonNetwork, ProviderDefault, out SafeAccessTokenHandle token);
         int error = Marshal.GetLastPInvokeError();
         token.Dispose();
-        if (!ok && error != LogonTypeNotGranted)
-        {
-            throw new DeployException(Say(error));
-        }
+        return LoginOf(ok ? 0 : error);
     }
+
+    /// <summary>What an error of the logon says about the account.</summary>
+    internal static AccountLogin LoginOf(int error) => error switch
+    {
+        0 => new AccountLogin(LoginOutcome.Works, "The login works."),
+        LogonTypeNotGranted => new AccountLogin(LoginOutcome.Works, "The password is right. Windows does not let this account log on over the network, so there is no more to check."),
+        1326 => new AccountLogin(LoginOutcome.Wrong, Say(error)),
+        1311 or 1355 => new AccountLogin(LoginOutcome.Unknown, Say(error)),
+        _ => new AccountLogin(LoginOutcome.Refused, Say(error))
+    };
 
     public SecurityIdentifier? SidOf(string pool, IisIdentity identity, string userName) => identity switch
     {

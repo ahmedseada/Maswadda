@@ -423,7 +423,7 @@ public sealed partial class DeployElementViewModel
             Notice = $"The application pool “{name}” is not in IIS any more.";
         }
         else if (await MayTouchPoolAsync(pool.Name, pool, "Change the account of")
-            && await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Account, picture, pool: pool)) is { Account: { } account } && !IsDisposed && CanUse)
+            && await runs.Windows.AskFormAsync(WithLoginCheck(new DeployFormViewModel(DeployFormKind.Account, picture, pool: pool))) is { Account: { } account } && !IsDisposed && CanUse)
         {
             await ApplyAsync(core => core.SetAccount(pool.Name, account.Identity, account.UserName));
             await ActAsync(DeployReach.OfPool(pool.Name), () => iis.SetPoolAccountAsync(pool.Name, account));

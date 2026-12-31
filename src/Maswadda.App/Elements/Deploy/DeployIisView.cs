@@ -4,391 +4,289 @@ using System.Windows.Input;
 using Maswadda.App.Actions;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Deploy;
+using Maswadda.Application.Elements;
 
 namespace Maswadda.App.Elements;
 
-public enum DeployIisKind
-{
-    Heading,
-    Site,
-    Application,
-    Pool
-}
-
-/// <summary>One line of the IIS view: a website, an application in it, or a pool.</summary>
-public sealed class DeployIisRow : IDeployMenu
-{
-    private readonly DeployIisView _view;
-
-    internal DeployIisRow(DeployIisView view, DeployIisKind kind, string name, string detail, IisRunState state, bool isOurs, string site = "", string pool = "", string folder = "")
-    {
-        (_view, Kind, Name, Detail, State, IsOurs, Site, Pool, Folder) = (view, kind, name, detail, state, isOurs, site, pool, folder);
-        ToggleCommand = view.Command(() => view.ToggleAsync(this), "Start or Stop", this);
-        RecycleCommand = view.Command(() => view.RecycleAsync(this), "Recycle", this);
-        AddCommand = view.Command(kind == DeployIisKind.Pool || name == DeployIisView.PoolsHeading ? view.NewPoolAsync : view.NewSiteAsync, "New");
-    }
-
-    public DeployIisKind Kind { get; }
-
-    public string Name { get; }
-
-    public string Detail { get; }
-
-    public IisRunState State { get; }
-
-    /// <summary>A Deploy card made it.</summary>
-    public bool IsOurs { get; }
-
-    /// <summary>The website of an application.</summary>
-    public string Site { get; }
-
-    public string Pool { get; }
-
-    public string Folder { get; }
-
-    public bool IsHeading => Kind == DeployIisKind.Heading;
-
-    public bool IsApplication => Kind == DeployIisKind.Application;
-
-    public bool IsPool => Kind == DeployIisKind.Pool;
-
-    public bool CanToggle => Kind is DeployIisKind.Site or DeployIisKind.Pool;
-
-    public bool IsMarked => !IsHeading && !IsOurs;
-
-    public DeployTone Tone => State switch
-    {
-        IisRunState.Started => DeployTone.Good,
-        IisRunState.Starting or IisRunState.Stopping => DeployTone.Busy,
-        _ => DeployTone.None
-    };
-
-    public string StateText => IsHeading || IsApplication ? string.Empty : State == IisRunState.Unknown ? "Not known" : State.ToString();
-
-    public string StateHint => StateText;
-
-    public bool IsUp => State is IisRunState.Started or IisRunState.Starting;
-
-    public string ToggleText => IsUp ? "Stop" : "Start";
-
-    public string AddText => Name == DeployIisView.PoolsHeading ? "New application pool" : "New website";
-
-    public ICommand ToggleCommand { get; }
-
-    public ICommand RecycleCommand { get; }
-
-    /// <summary>On a heading: a new website or pool.</summary>
-    public ICommand AddCommand { get; }
-
-    /// <summary>What changes on the screen.</summary>
-    internal (DeployIisKind, string, string, string, IisRunState, bool, string, string) Key => (Kind, Site, Name, Detail, State, IsOurs, Pool, Folder);
-
-    public IReadOnlyList<ActionDescriptor> BuildMenu() => _view.MenuOf(this);
-}
-
 /// <summary>
 /// The websites and application pools of this computer, also those that no Deploy card made. These are marked, and every change to one asks
-/// first and names it.
+/// first and names it. This part is what the view shows; its actions are in the other parts.
 /// </summary>
-public sealed class DeployIisView : ObservableObject
+public sealed partial class DeployIisView : ObservableObject
 {
-    public const string SitesHeading = "Websites";
-    public const string PoolsHeading = "Application pools";
-
     private readonly DeployElementViewModel _card;
+    private readonly HashSet<string> _folded = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(DeployIisKind, string, string), DeployIisRow> _known = [];
     private IisPicture? _picture;
+    private DeployIisLook _look;
+    private DeployIisLook _stored;
+    private DeployIisLook? _said;
+    private string _search = string.Empty;
 
     internal DeployIisView(DeployElementViewModel card)
     {
         _card = card;
+        _look = _stored = card.Data.Iis ?? new DeployIisLook();
+        ClearSearchCommand = new RelayCommand(() => Search = string.Empty);
+        MakeSeveralCommands();
         Update();
     }
 
-    public ObservableCollection<DeployIisRow> Rows { get; } = [];
+    /// <summary>Asks the list to show and choose this line.</summary>
+    public event Action<DeployIisRow>? Revealed;
+
+    public DeployIisRows Rows { get; } = [];
 
     /// <summary>The first picture is on its way.</summary>
     public bool IsLoading => _card.IsConnected && _picture is null;
 
+    /// <summary>In names, paths, addresses and accounts. It is kept nowhere.</summary>
+    public string Search
+    {
+        get => _search;
+        set
+        {
+            if (SetProperty(ref _search, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(HasSearch));
+                Build();
+            }
+        }
+    }
+
+    public bool HasSearch => Search.Length > 0;
+
+    public ICommand ClearSearchCommand { get; }
+
+    public ICommand RefreshCommand => _card.RefreshCommand;
+
+    public bool IsFiltered => _look.IsFiltered;
+
+    public string FilterText => !IsFiltered ? "Filter" : string.Join(", ", new[]
+    {
+        _look.Show switch { DeployIisShow.Websites => "Websites", DeployIisShow.Pools => "Pools", _ => null },
+        _look.How switch { DeployIisHow.Running => "Running", DeployIisHow.Stopped => "Stopped", DeployIisHow.Problems => "Problems", _ => null },
+        _look.From switch { DeployIisFrom.Cards => "From cards", DeployIisFrom.Others => "Others", _ => null }
+    }.OfType<string>());
+
+    public IReadOnlyList<ActionDescriptor> FilterChoices =>
+    [
+        Choice("iis.show.all", "Websites and Pools", _look.Show == DeployIisShow.All, _look with { Show = DeployIisShow.All }, ActionGroups.Open, 0),
+        Choice("iis.show.sites", "Only Websites", _look.Show == DeployIisShow.Websites, _look with { Show = DeployIisShow.Websites }, ActionGroups.Open, 1),
+        Choice("iis.show.pools", "Only Application Pools", _look.Show == DeployIisShow.Pools, _look with { Show = DeployIisShow.Pools }, ActionGroups.Open, 2),
+        Choice("iis.how.any", "In Any State", _look.How == DeployIisHow.Any, _look with { How = DeployIisHow.Any }, ActionGroups.Card, 0),
+        Choice("iis.how.running", "Running", _look.How == DeployIisHow.Running, _look with { How = DeployIisHow.Running }, ActionGroups.Card, 1),
+        Choice("iis.how.stopped", "Stopped", _look.How == DeployIisHow.Stopped, _look with { How = DeployIisHow.Stopped }, ActionGroups.Card, 2),
+        Choice("iis.how.problems", "With Problems", _look.How == DeployIisHow.Problems, _look with { How = DeployIisHow.Problems }, ActionGroups.Card, 3, "The pool is stopped or missing, or its login fails"),
+        Choice("iis.from.any", "Made by Anybody", _look.From == DeployIisFrom.Any, _look with { From = DeployIisFrom.Any }, ActionGroups.Element, 0),
+        Choice("iis.from.cards", "From Deploy Cards", _look.From == DeployIisFrom.Cards, _look with { From = DeployIisFrom.Cards }, ActionGroups.Element, 1),
+        Choice("iis.from.others", "Others", _look.From == DeployIisFrom.Others, _look with { From = DeployIisFrom.Others }, ActionGroups.Element, 2)
+    ];
+
+    public string GroupText => _look.By switch { DeployIisGrouping.Pool => "By pool", DeployIisGrouping.State => "By state", _ => "By website" };
+
+    public IReadOnlyList<ActionDescriptor> GroupChoices =>
+    [
+        Choice("iis.by.website", "By Website", _look.By == DeployIisGrouping.Website, _look with { By = DeployIisGrouping.Website }, ActionGroups.Open, 0),
+        Choice("iis.by.pool", "By Pool", _look.By == DeployIisGrouping.Pool, _look with { By = DeployIisGrouping.Pool }, ActionGroups.Open, 1, "Each pool with the apps that run in it"),
+        Choice("iis.by.state", "By State", _look.By == DeployIisGrouping.State, _look with { By = DeployIisGrouping.State }, ActionGroups.Open, 2)
+    ];
+
+    public IReadOnlyList<ActionDescriptor> NewChoices =>
+    [
+        new("iis.new.site", "Website…", Command(NewSiteAsync, "New Website")) { Group = ActionGroups.Open, Order = 0, IsEnabled = IsReady },
+        new("iis.new.pool", "Application Pool…", Command(NewPoolAsync, "New Application Pool")) { Group = ActionGroups.Open, Order = 1, IsEnabled = IsReady }
+    ];
+
+    /// <summary>The tools for all of them.</summary>
+    public IReadOnlyList<ActionDescriptor> MoreChoices =>
+    [
+        new("iis.logins", "Check All Accounts…", CheckAllCommand) { Group = ActionGroups.Open, Order = 0, ToolTip = IsReady ? "Tries the login of every service account that a pool uses, once" : NotConnected },
+        new("iis.unused", "Delete Unused Pools…", UnusedCommand) { Group = ActionGroups.Open, Order = 1, ToolTip = IsReady ? "Lists the pools that nothing uses" : NotConnected }
+    ];
+
+    /// <summary>When IIS was last looked at.</summary>
+    public string LookedText => _card.Runs?.LookedAt is { } at && _picture is not null ? at.ToLocalTime().ToString("t", CultureInfo.CurrentCulture) : string.Empty;
+
+    public string LookedTip => _card.Runs?.LookedAt is { } at && _picture is not null ? $"Refresh. Last looked at {at.ToLocalTime().ToString("T", CultureInfo.CurrentCulture)}." : "Refresh";
+
+    /// <summary>In the middle while there is no line.</summary>
+    public string EmptyText => IsLoading || Rows.Count > 0 ? string.Empty
+        : _picture is null ? "Connect to IIS to see its websites and application pools."
+        : "Nothing fits the search and the filter.";
+
+    private const string NotConnected = "Connect to IIS first";
+
+    private bool IsReady => _card.CanUse && _picture is not null;
+
     internal void Update()
     {
-        if (!ReferenceEquals(_card.Runs?.Picture, _picture))
+        bool isNew = !ReferenceEquals(_card.Runs?.Picture, _picture);
+        _picture = _card.Runs?.Picture;
+        if ((_card.Data.Iis ?? new DeployIisLook()) is var stored && stored != _stored)
         {
-            Take(_card.Runs?.Picture);
+            (_stored, _look, isNew) = (stored, stored, true); // also an undo
+        }
+
+        if (isNew)
+        {
+            Build();
         }
 
         foreach (DeployIisRow row in Rows)
         {
-            (row.ToggleCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
-            (row.RecycleCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            row.NotifyActions();
         }
 
+        foreach (DeployIisDetails details in Rows.Select(r => r.Details).OfType<DeployIisDetails>())
+        {
+            details.Update();
+        }
+
+        NotifySeveral();
         OnPropertyChanged(nameof(IsLoading));
+        OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(NewChoices));
+        OnPropertyChanged(nameof(MoreChoices));
+        Looked();
+    }
+
+    /// <summary>IIS was looked at, also when nothing changed there.</summary>
+    internal void Looked()
+    {
+        OnPropertyChanged(nameof(LookedText));
+        OnPropertyChanged(nameof(LookedTip));
     }
 
     /// <param name="row">What the command changes: while something else changes it, its state is an old one.</param>
     internal AsyncRelayCommand Command(Func<Task> run, string name, DeployIisRow? row = null) => new(run, () => _card.CanUse && (row is null || !IsChanging(row)), ex => _card.Report(name, ex));
 
-    private bool IsChanging(DeployIisRow row) =>
-        _card.Runs?.IsChanging(r => row.IsPool ? r.HasPool(row.Name) : r.HasSite(row.IsApplication ? row.Site : row.Name) || r.HasPool(row.Pool)) == true;
-
-    // ---------------------------------------------------------------- actions
-
-    internal IReadOnlyList<ActionDescriptor> MenuOf(DeployIisRow row)
+    internal void Expand(DeployIisRow row)
     {
-        var menu = new ActionList();
-        if (!_card.CanUse || row.IsHeading)
+        if (row.IsHeading)
         {
-            return [];
+            Fold(row);
         }
-
-        if (row.CanToggle)
+        else if (row.Details is not null)
         {
-            menu.Add("iis.toggle", row.ToggleText, row.ToggleCommand, ActionGroups.Open, 0);
+            (row.Details as DeployIisDetails)?.Leave();
+            row.Details = null;
         }
-
-        if (row.IsPool)
+        else if (row.CanExpand && _picture is not null)
         {
-            menu.Add("iis.recycle", "Recycle", row.RecycleCommand, ActionGroups.Open, 1, toolTip: "Starts what is in it again");
-            menu.Add("iis.account", "Account…", Command(() => ChangeAccountAsync(row), "Account", row), ActionGroups.Element, 0);
-        }
-        else
-        {
-            if (AddressOf(row) is { Length: > 0 } address)
+            // One at a time: the list stays a list.
+            foreach (DeployIisRow open in Rows.Where(r => r.Details is not null))
             {
-                menu.Add("iis.open", "Open in the Browser", new RelayCommand(() => _card.Open(address)), ActionGroups.Open, 1, toolTip: address);
+                (open.Details as DeployIisDetails)?.Leave();
+                open.Details = null;
             }
 
-            if (row.Kind == DeployIisKind.Site)
+            row.Details = row.IsPool ? new DeployPoolDetails(this, row) : new DeploySiteDetails(this, row);
+        }
+    }
+
+    internal void Fold(DeployIisRow row)
+    {
+        string name = row.IsPool ? DeployIisLines.FoldOf(row.Name) : row.Name;
+        if (!_folded.Remove(name))
+        {
+            _folded.Add(name);
+        }
+
+        Build();
+    }
+
+    /// <summary>Goes to a website or application, also when the search, the filter or a folded group hides it.</summary>
+    internal void Reveal(string site, string path)
+    {
+        if (Find() is null)
+        {
+            Search = string.Empty;
+            _folded.Clear();
+            Build();
+        }
+
+        if (Find() is null && IsFiltered)
+        {
+            _ = SetLookAsync(new DeployIisLook(_look.By));
+        }
+
+        if (Find() is { } row)
+        {
+            Revealed?.Invoke(row);
+        }
+
+        DeployIisRow? Find() => Rows.FirstOrDefault(r => !r.IsPool && !r.IsHeading && PlaceOf(r) == (site, path));
+    }
+
+    internal async Task SetLookAsync(DeployIisLook look)
+    {
+        _look = look;
+        Build();
+        if (_card.CanUse)
+        {
+            await _card.TakeChangeAsync(core => core.Look(look));
+        }
+    }
+
+    /// <summary>The view goes away: nothing more is asked for it. A change that runs is finished.</summary>
+    internal void Leave()
+    {
+        StopChecking();
+        foreach (DeployIisDetails details in Rows.Select(r => r.Details).OfType<DeployIisDetails>())
+        {
+            details.Leave();
+        }
+    }
+
+    internal IisPicture? Picture => _picture;
+
+    internal DeployElementViewModel Card => _card;
+
+    /// <summary>A line of its own, for something that is not in the list.</summary>
+    internal DeployIisRow RowOf(IisSite site, IisApplication application) => new(this, Lines().Of(site, application, isUnderPool: true));
+
+    private ActionDescriptor Choice(string id, string label, bool isChosen, DeployIisLook look, string group, int order, string? tip = null) =>
+        new(id, label, new AsyncRelayCommand(() => SetLookAsync(look), onError: ex => _card.Report("Filter", ex))) { Group = group, Order = order, IsChecked = isChosen, ToolTip = tip };
+
+    private DeployIisLines Lines() => new(_picture!, _look, _search, _folded, p => _card.Runs?.Logins.ProblemOf(p));
+
+    /// <summary>Every line that stays is the same one as before, so it stays chosen and open, and a button under the mouse stays too.</summary>
+    private void Build()
+    {
+        if (_look != _said)
+        {
+            _said = _look;
+            foreach (string name in new[] { nameof(FilterText), nameof(FilterChoices), nameof(GroupText), nameof(GroupChoices), nameof(IsFiltered) })
             {
-                menu.Add("iis.bindings", "Addresses…", Command(() => ChangeBindingsAsync(row), "Addresses", row), ActionGroups.Element, 0, toolTip: "Ports and host names");
-            }
-
-            if (!row.IsOurs)
-            {
-                menu.Add("iis.folder", "Folder…", Command(() => ChangeFolderAsync(row), "Folder", row), ActionGroups.Element, 1, toolTip: row.Folder); // a Deploy card's own folder is a version's
-            }
-
-            menu.Add("iis.pool", "Application Pool…", Command(() => ChangePoolAsync(row), "Application Pool", row), ActionGroups.Element, 2, toolTip: row.Pool);
-            if (InstalledAt(row) is { } installed)
-            {
-                menu.Add(new ActionDescriptor("iis.remove", "Remove from IIS…", Command(() => RemoveAsync(installed), "Remove from IIS", row)) { Group = ActionGroups.Danger, Order = 0, IsDestructive = true });
-            }
-        }
-
-        if (row.CanToggle)
-        {
-            menu.Add(new ActionDescriptor("iis.delete", "Delete…", Command(() => DeleteAsync(row), "Delete", row)) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash" });
-        }
-
-        return menu.Build();
-    }
-
-    internal async Task ToggleAsync(DeployIisRow row)
-    {
-        if (_card.Runs?.Iis is not { } iis)
-        {
-            return;
-        }
-
-        string verb = row.ToggleText;
-        DeployReach reach = row.IsPool ? DeployReach.OfPool(row.Name) : DeployReach.OfSite(row.Name);
-        IisPicture now = await Task.Run(() => iis.ReadAsync());
-        IisRunState? state = row.IsPool ? now.Pools.FirstOrDefault(p => p.Name == row.Name)?.State : now.Sites.FirstOrDefault(s => s.Name == row.Name)?.State;
-        if (row.IsUp != (state is IisRunState.Started or IisRunState.Starting))
-        {
-            await _card.LookAfterAsync(reach); // it changed since the view looked, so what the user clicked is done already
-        }
-        else if (await MayAsync(row, verb, UsesOf(row, verb)))
-        {
-            await _card.ActAsync(reach, () => (row.IsPool, row.IsUp) switch
-            {
-                (true, true) => iis.StopPoolAsync(row.Name),
-                (true, false) => iis.StartPoolAsync(row.Name),
-                (false, true) => iis.StopSiteAsync(row.Name),
-                _ => iis.StartSiteAsync(row.Name)
-            });
-        }
-    }
-
-    internal async Task RecycleAsync(DeployIisRow row)
-    {
-        if (_card.Runs?.Iis is { } iis && await MayAsync(row, "Recycle"))
-        {
-            await _card.ActAsync(DeployReach.OfPool(row.Name), () => iis.RecyclePoolAsync(row.Name));
-        }
-    }
-
-    internal async Task NewSiteAsync()
-    {
-        if (_card.Runs is not { Iis: { } iis } runs || _picture is not { } picture
-            || await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Site, picture)) is not { } form || !_card.CanUse)
-        {
-            return;
-        }
-
-        await _card.ActAsync(new DeployReach([form.Name], [form.Pool], []), async () =>
-        {
-            if (form.Pool.Length > 0 && picture.Pools.All(p => !IisPlaces.Same(p.Name, form.Pool)))
-            {
-                await iis.CreatePoolAsync(form.Pool, new IisAccount(IisIdentity.ApplicationPool)).ConfigureAwait(false);
-            }
-
-            await iis.CreateSiteAsync(form.Name, form.Bindings[0], form.Pool).ConfigureAwait(false);
-        });
-    }
-
-    internal async Task NewPoolAsync()
-    {
-        if (_card.Runs is { Iis: { } iis } runs && _picture is { } picture && await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Pool, picture)) is { Account: { } account } form && _card.CanUse)
-        {
-            await _card.ActAsync(DeployReach.OfPool(form.Name), () => iis.CreatePoolAsync(form.Name, account));
-        }
-    }
-
-    private async Task ChangeAccountAsync(DeployIisRow row)
-    {
-        if (_card.Runs is not { Iis: { } iis } runs || _picture is not { } picture || !await MayAsync(row, "Change the account of", UsesOf(row, "Change")))
-        {
-            return;
-        }
-
-        if (await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Account, picture, pool: picture.Pools.FirstOrDefault(p => p.Name == row.Name))) is { Account: { } account } && _card.CanUse)
-        {
-            await _card.ActAsync(DeployReach.OfPool(row.Name), () => iis.SetPoolAccountAsync(row.Name, account));
-        }
-    }
-
-    private async Task ChangeBindingsAsync(DeployIisRow row)
-    {
-        if (_card.Runs is not { Iis: { } iis } runs || _picture is not { } picture || SiteOf(row) is not { } site || !await MayAsync(row, "Change the addresses of"))
-        {
-            return;
-        }
-
-        if (await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Bindings, picture, site)) is { } form && _card.CanUse)
-        {
-            await _card.ActAsync(DeployReach.OfSite(row.Name), () => iis.SetSiteBindingsAsync(row.Name, form.Bindings));
-        }
-    }
-
-    private async Task ChangeFolderAsync(DeployIisRow row)
-    {
-        if (_card.Runs?.Iis is { } iis && await MayAsync(row, "Change the folder of") && _card.PickFolder($"Choose the folder of {NameOf(row)}") is { } folder)
-        {
-            (string site, string path) = PlaceOf(row);
-            await _card.ActAsync(DeployReach.OfSite(site), () => iis.SetFolderAsync(site, path, folder));
-        }
-    }
-
-    private async Task ChangePoolAsync(DeployIisRow row)
-    {
-        if (_card.Runs?.Iis is not { } iis || _picture is not { } picture || _card.Dialogs is not { } dialogs || !await MayAsync(row, "Change the pool of"))
-        {
-            return;
-        }
-
-        DialogChoice? choice = await dialogs.PickAsync("Application pool", $"{NameOf(row)} runs in the one you choose.",
-            [.. picture.Pools.Select(p => new DialogChoice(p.Name, p.Name, DeployFormViewModel.AccountText(p)))], selectedKey: row.Pool);
-        if (choice is not null && _card.CanUse && !IisPlaces.Same(choice.Key, row.Pool))
-        {
-            (string site, string path) = PlaceOf(row);
-            await _card.ActAsync(new DeployReach([site], [row.Pool, choice.Key], []), () => iis.SetPoolOfAsync(site, path, choice.Key));
-        }
-    }
-
-    private async Task DeleteAsync(DeployIisRow row)
-    {
-        if (_card.Runs?.Iis is not { } iis)
-        {
-            return;
-        }
-
-        string what = row.IsPool ? "application pool" : "website";
-        string more = row.IsPool ? "IIS refuses while something uses it."
-            : $"{string.Join('\n', SiteOf(row)?.Applications.Where(a => a.Path != "/").Take(8).Select(a => $"{row.Name}{a.Path} goes with it.") ?? [])}\nIts folder stays on the disk.".Trim();
-        if (await _card.ConfirmAsync($"Delete the {what} “{row.Name}”?", $"{more}{(row.IsOurs ? string.Empty : $"\n\nNo Deploy card made this {what}.")}\n\nThis can't be undone.", "Delete", DialogTone.Danger))
-        {
-            await _card.ActAsync(row.IsPool ? DeployReach.OfPool(row.Name) : DeployReach.OfSite(row.Name), () => row.IsPool ? iis.DeletePoolAsync(row.Name) : iis.DeleteSiteAsync(row.Name));
-        }
-    }
-
-    private async Task RemoveAsync(InstalledProject installed)
-    {
-        if (_card.Runs?.Iis is { } iis && await _card.ConfirmAsync($"Remove “{installed.Name}” from IIS?", "It stops answering, and its files and versions on this computer's IIS are deleted. The published files in its card stay.", "Remove from IIS", DialogTone.Danger))
-        {
-            await _card.ActAsync(DeployReach.OfProject(installed.ProjectId, installed.Target.Pool), () => iis.RemoveAsync(installed.ProjectId));
-        }
-    }
-
-    /// <summary>What no Deploy card made is never changed without a yes that names it.</summary>
-    private async Task<bool> MayAsync(DeployIisRow row, string verb, string? more = null)
-    {
-        if (row.IsOurs && more is null)
-        {
-            return true;
-        }
-
-        string what = row.IsPool ? "application pool" : row.IsApplication ? "application" : "website";
-        return await _card.ConfirmAsync($"{verb} the {what} “{NameOf(row)}”?", string.Join("\n\n", new[] { more, row.IsOurs ? null : $"No Deploy card made this {what}." }.OfType<string>()), verb.Split(' ')[0]);
-    }
-
-    private string? UsesOf(DeployIisRow row, string verb) =>
-        row.IsPool && verb != "Start" && _picture?.Pools.FirstOrDefault(p => p.Name == row.Name) is { Uses: { Count: > 1 } uses } ? $"Everything in it is touched:\n{string.Join('\n', uses.Take(8))}{(uses.Count > 8 ? "\n…" : string.Empty)}" : null;
-
-    private IisSite? SiteOf(DeployIisRow row) => _picture?.Sites.FirstOrDefault(s => s.Name == (row.IsApplication ? row.Site : row.Name));
-
-    private InstalledProject? InstalledAt(DeployIisRow row)
-    {
-        (string site, string path) = PlaceOf(row);
-        return _card.Runs?.Installed.FirstOrDefault(i => IisPlaces.Same(i.Target.Site, site) && IisPlaces.Same(i.Target.Path, path));
-    }
-
-    private static (string Site, string Path) PlaceOf(DeployIisRow row) => row.IsApplication ? (row.Site, row.Name) : (row.Name, "/");
-
-    private static string NameOf(DeployIisRow row) => row.IsApplication ? row.Site + row.Name : row.Name;
-
-    private string AddressOf(DeployIisRow row) => SiteOf(row) is { } site ? IisPlaces.AddressOf(site.Bindings, row.IsApplication ? row.Name : string.Empty) : string.Empty;
-
-    // ---------------------------------------------------------------- the lines
-
-    private void Take(IisPicture? picture)
-    {
-        _picture = picture;
-        List<DeployIisRow> rows = [];
-        if (picture is not null)
-        {
-            rows.Add(new DeployIisRow(this, DeployIisKind.Heading, SitesHeading, string.Empty, IisRunState.Unknown, true));
-            foreach (IisSite site in picture.Sites)
-            {
-                IisApplication? root = site.Applications.FirstOrDefault(a => a.Path == "/");
-                rows.Add(new DeployIisRow(this, DeployIisKind.Site, site.Name, string.Join(", ", site.Bindings.Select(b => $"{(b.HostName.Length > 0 ? b.HostName : string.Empty)}:{b.Port.ToString(CultureInfo.InvariantCulture)}")),
-                    site.State, site.Ours, pool: root?.Pool ?? string.Empty, folder: root?.Folder ?? string.Empty));
-                rows.AddRange(site.Applications.Where(a => a.Path != "/").OrderBy(a => a.Path, StringComparer.OrdinalIgnoreCase)
-                    .Select(a => new DeployIisRow(this, DeployIisKind.Application, a.Path, a.Pool, IisRunState.Unknown, a.Ours, site.Name, a.Pool, a.Folder)));
-            }
-
-            rows.Add(new DeployIisRow(this, DeployIisKind.Heading, PoolsHeading, string.Empty, IisRunState.Unknown, true));
-            rows.AddRange(picture.Pools.Select(p => new DeployIisRow(this, DeployIisKind.Pool, p.Name, DeployFormViewModel.AccountText(p), p.State, p.Ours)));
-        }
-
-        // Only what changed is drawn again, so a button under the mouse stays.
-        for (int i = 0; i < rows.Count; i++)
-        {
-            if (i >= Rows.Count)
-            {
-                Rows.Add(rows[i]);
-            }
-            else if (Rows[i].Key != rows[i].Key)
-            {
-                Rows[i] = rows[i];
+                OnPropertyChanged(name);
             }
         }
 
-        while (Rows.Count > rows.Count)
+        IReadOnlyList<DeployIisLine> lines = _picture is null ? [] : Lines().Build();
+        var rows = new List<DeployIisRow>(lines.Count);
+        foreach (DeployIisLine line in lines)
         {
-            Rows.RemoveAt(Rows.Count - 1);
+            if (_known.TryGetValue(line.Id, out DeployIisRow? row))
+            {
+                row.Take(line);
+            }
+            else
+            {
+                _known[line.Id] = row = new DeployIisRow(this, line);
+            }
+
+            rows.Add(row);
         }
 
-        OnPropertyChanged(nameof(IsLoading));
+        HashSet<DeployIisRow> shown = [.. rows];
+        foreach (DeployIisRow gone in _known.Values.Where(r => !shown.Contains(r)).ToArray())
+        {
+            _known.Remove(gone.Line.Id);
+            (gone.Details as DeployIisDetails)?.Leave();
+        }
+
+        Rows.Show(rows);
+        OnPropertyChanged(nameof(EmptyText));
     }
 }

@@ -70,6 +70,13 @@ internal interface IIisStore
     /// <summary>Whether this process still lives, also when IIS does not count it any more.</summary>
     bool Lives(Worker worker);
 
+    IisPoolLook SettingsOf(string pool);
+
+    void SetSettings(string pool, IisPoolSettings settings);
+
+    /// <summary>The password that IIS holds for each pool, in their order. It is only for a login right after, and goes nowhere else.</summary>
+    IReadOnlyList<string> PasswordsOf(IReadOnlyList<string> pools);
+
     void StartSite(string name);
 
     void StopSite(string name);

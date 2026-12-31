@@ -65,7 +65,7 @@ public sealed record DeployIdentityChoice(IisIdentity Identity, string Label)
 }
 
 /// <summary>The account in both windows. A password is never in it: the window reads its box once, and empties it.</summary>
-public sealed class DeployAccountViewModel : ObservableObject
+public sealed partial class DeployAccountViewModel : ObservableObject
 {
     private DeployIdentityChoice _choice;
     private string _userName;
@@ -88,6 +88,8 @@ public sealed class DeployAccountViewModel : ObservableObject
             if (value is not null && SetProperty(ref _choice, value))
             {
                 OnPropertyChanged(nameof(NeedsName));
+                OnPropertyChanged(nameof(CanCheck));
+                InputChanged();
             }
         }
     }
@@ -99,7 +101,7 @@ public sealed class DeployAccountViewModel : ObservableObject
     public string UserName
     {
         get => _userName;
-        set => SetProperty(ref _userName, value ?? string.Empty);
+        set => SetProperty(ref _userName, value ?? string.Empty, InputChanged);
     }
 
     /// <summary>Why the account can't be used so; null when it can.</summary>

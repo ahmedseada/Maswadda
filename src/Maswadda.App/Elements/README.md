@@ -540,6 +540,10 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
 - A disabled action has its reason in a `WhyNot…` of `DeployRow`, and buttons and menu both show it. Give a new action one too.
 - The lines of the Deploy and Environment cards are `CardLinePanel`s. Delete is for the line with the keyboard and never for the card; the
   windows ask `CardLinePanel.TakesKey` before their own shortcuts. After a removal the next line gets the keyboard.
+- The IIS view is `DeployIisView` (parts: `Actions`, `Several`, `Logins`) with `DeployIis.xaml`. `DeployIisLines` is the one place that finds,
+  filters and groups; rows are kept from look to look, so the selection and an open pool stay. The list draws only the lines it shows: a test
+  asks `Rows`, not the visual tree. A change goes through `RunAsync`, which gives it Cancel.
+- Logins are tried only by a click, one at a time (`IIisTools`). Never call them from a refresh, a timer or a loop: wrong passwords lock accounts.
 - `DeployRow.Twin` is what another card put into IIS at the same place or with the same name, compared with `DeployRuns.Installed` only.
   `TakeOverAsync` copies the version folders to the new id first and then changes the id, so undo needs no files moved back.
 

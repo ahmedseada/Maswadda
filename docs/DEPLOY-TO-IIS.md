@@ -80,10 +80,49 @@ Something that no Deploy card made is replaced only after you say yes to its nam
 | Move, copy or duplicate it | Right-click the project |
 | Take it off the card | Point at it and choose **×**, or press Delete on its line. On a narrow card: click its name, then **Remove…**. IIS is not touched |
 | Change the order | Drag it by the dots at its start, or press Alt+Up or Alt+Down |
-| See all websites and pools | Choose **IIS** at the top of the card. What no Deploy card made is marked "other" |
+| See and manage all websites and pools | Choose **IIS** at the top of the card. See "Websites and application pools" |
+| Know whether a service account can log on | **Check login**. See "Check a service account" |
 
 IIS starts and stops websites and pools, not single paths. So stopping a project under a shared website stops its pool, and the card names
 what else is in that pool first.
+
+## Websites and application pools
+
+**IIS** at the top of the card lists every website and pool of the computer, also in an exported card. What no Deploy card made is marked
+"other", and a change to it asks first.
+
+| You want to | Do this |
+|---|---|
+| Find one | Type in the search box: a name, path, address or account |
+| See only some | **Filter**: websites or pools, running, stopped or with problems, from Deploy cards or others |
+| Group them | By website, by pool with the apps that run in it, or by state. The card remembers the filter and the grouping |
+| Start, stop, recycle, open | The buttons on the line. **…** and a right-click have the rest |
+| Change several | Click the first, then the others with Ctrl or Shift, or press Ctrl+A. The buttons are under the list, and one question names all of them |
+| Change a pool | The arrow before its name: its account, its apps, when it starts, idle time-out, regular recycling and 32-bit. **Set** starts it anew. If that fails, it gets its old settings back |
+| Change a website | The arrow before its name: addresses, folder, and the pool of each of its apps |
+| Make one | **+ New** |
+| Clear up | **…** at the top, **Delete unused pools…**. Those that no Deploy card made are not ticked |
+
+A pool that something uses can't be deleted, and `DefaultAppPool` always stays: IIS puts new apps into it. An older administrator helper
+doesn't know the pool settings and the login check; the card then says that it needs the newer one.
+
+## Check a service account
+
+| Where | What it checks |
+|---|---|
+| **Check login** beside the password box | What is typed. Nothing is saved |
+| **Check login** in the menu or details of a pool | The password that IIS holds for it. You don't type it again |
+| **…** at the top of the IIS view, **Check all accounts…** | Every service account in use, once each. It first says how many. Pools whose login fails turn red |
+
+The answer is "The login works", or the reason why not: wrong password, locked, expired, disabled, must be changed, or no answer from the
+domain.
+
+- **A wrong password counts toward the lockout of the account.** So one click is one attempt, nothing is checked by itself, and what was wrong
+  is not tried again until you type something else or set the account again.
+- The helper reads the stored password from IIS, tries it and forgets it. It never gets to the card, a file or a log.
+- The check starts nothing. It can't say whether Windows lets the account run a pool; the state of the pool says that.
+- "May not log on this way" means that the password is right.
+- A group managed account, whose name ends with `$`, has no password. The check only says whether it exists.
 
 ## Environment variables
 

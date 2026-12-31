@@ -191,6 +191,11 @@ public sealed class DeployRuns : IDisposable
     /// <summary>The websites and pools as IIS last said; null when it is not connected.</summary>
     public IisPicture? Picture { get; private set; }
 
+    /// <summary>When IIS itself was last asked; null when it never was.</summary>
+    public DateTimeOffset? LookedAt { get; private set; }
+
+    public DeployIisLogins Logins { get; } = new();
+
     /// <summary>What this computer's IIS holds of Deploy cards.</summary>
     public IReadOnlyList<InstalledProject> Installed { get; private set; } = [];
 
@@ -226,6 +231,7 @@ public sealed class DeployRuns : IDisposable
                 IisPicture now = await Task.Run(() => iis.ReadAsync(ct), ct).ConfigureAwait(false);
                 if (KeyOf(now) == before)
                 {
+                    LookedAt = _clock.UtcNow;
                     return;
                 }
             }
@@ -279,7 +285,7 @@ public sealed class DeployRuns : IDisposable
 
                 if (look > _lookOfPicture)
                 {
-                    (_lookOfPicture, Picture, Installed) = (look, picture, installed);
+                    (_lookOfPicture, Picture, Installed, LookedAt) = (look, picture, installed, _clock.UtcNow);
                     TakeVersions(look);
                 }
             }

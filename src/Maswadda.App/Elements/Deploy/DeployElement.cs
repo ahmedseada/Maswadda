@@ -397,6 +397,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         {
             _refreshing.Release();
         }
+
+        Iis?.Looked();
     }
 
     /// <summary>Looks at all projects in the background. One look that waits for its turn is enough.</summary>
@@ -459,6 +461,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     private void ShowPart(DeployIisView? iis)
     {
         Log?.Dispose();
+        Iis?.Leave();
         (Log, Versions, Iis) = (null, null, iis);
         NotifyParts();
     }
@@ -786,7 +789,9 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     private DeployPlaceViewModel Question(DeployRow row, DeployProject project, IisPicture picture, bool isChoice = false)
     {
         DeployTarget? now = row.Installed?.Target ?? project.Target;
-        return new DeployPlaceViewModel(project.Name, picture, now, now is null ? null : ElementCore.AccountOf(now.Pool), row.Installed is not null, [.. Runs!.Installed.Where(i => i.ProjectId != project.Id)], isChoice);
+        var question = new DeployPlaceViewModel(project.Name, picture, now, now is null ? null : ElementCore.AccountOf(now.Pool), row.Installed is not null, [.. Runs!.Installed.Where(i => i.ProjectId != project.Id)], isChoice);
+        question.Account.Checks = LoginCheck;
+        return question;
     }
 
     private async Task<bool> PutAsync(DeployProject project, DeployVersion version, DeployPlace place)

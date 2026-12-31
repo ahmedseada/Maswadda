@@ -8,6 +8,9 @@ public static class IisPlaces
 {
     public const string DefaultSite = "Default Web Site";
 
+    /// <summary>IIS puts an application into it that is made without a pool, so it is never deleted.</summary>
+    public const string DefaultPool = "DefaultAppPool";
+
     /// <summary>The longest name IIS takes for a pool.</summary>
     public const int MaxName = 64;
 

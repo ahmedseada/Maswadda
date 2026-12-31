@@ -291,7 +291,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             throw new DeployException($"There is already an application pool {name}.");
         }
 
-        accounts.Check(account);
+        CheckAccount(account);
         var undo = new Undo();
         try
         {
@@ -309,7 +309,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         StoredIis now = iis.Read();
         StoredPool pool = PoolIn(now, name);
         account = WindowsAccounts.Clean(account);
-        accounts.Check(account);
+        CheckAccount(account);
         StoredPool changed = pool with { Identity = account.Identity, UserName = account.UserName };
 
         // First the new account may read, then IIS uses it: no moment in which the apps cannot start.
@@ -383,6 +383,11 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                 iis.RecyclePool(pool.Name);
                 break;
             case PoolAction.Delete:
+                if (Names.Same(pool.Name, IisPlaces.DefaultPool))
+                {
+                    throw new DeployException($"{IisPlaces.DefaultPool} stays: IIS puts new applications into it.");
+                }
+
                 if (now.InPool(pool.Name).Select(u => u.Site.Name + (u.Application.Path == "/" ? string.Empty : u.Application.Path)).ToArray() is { Length: > 0 } uses)
                 {
                     throw new DeployException($"This pool is still used by {string.Join(", ", uses.Take(5))}.");
