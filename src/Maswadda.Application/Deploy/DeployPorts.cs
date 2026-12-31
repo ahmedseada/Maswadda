@@ -116,7 +116,7 @@ public sealed record InstalledProject(Guid ProjectId, string Name, DeployKind Ki
     public string PoolOf(string version) => IsTheirs(version) && TheirPool is { } pool ? pool : Target.Pool;
 }
 
-/// <summary>Files that somebody changed or added in the live version since its deploy.</summary>
+/// <summary>Published files that somebody changed in the live version since its deploy. A deploy replaces them; files that came later go along.</summary>
 /// <param name="IsKnown">False for what an older helper deployed, and for what was there before Maswadda.</param>
 /// <param name="Some">The names of the first ones, in the folder.</param>
 public sealed record ChangedFiles(bool IsKnown, int Count, IReadOnlyList<string> Some)

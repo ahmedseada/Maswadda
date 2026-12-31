@@ -92,6 +92,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         bool isFree = IsFree(place);
         InstalledEntry entry;
         Handover handover;
+        Carrying? carrying = null;
         var undo = new Undo();
         try
         {
@@ -105,8 +106,11 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                 throw new DeployException($"The path of this file is too long for IIS in {place}: {longest}");
             }
 
-            CheckSpace(project, copy.Files.Bytes);
-            CheckSpace(place, copy.Files.Bytes);
+            // What came into the app's folder after its deploy goes along.
+            string? ran = before is null ? null : Live(before, now) ?? (now.Site(before.Project.Target.Site)?.At(before.Project.Target.Path) is null ? before.Project.LiveVersion : null);
+            Own? wrote = OwnOf(before, ran, ct);
+            CheckSpace(project, copy.Files.Bytes + (wrote?.Bytes ?? 0));
+            CheckSpace(place, copy.Files.Bytes + (wrote?.Bytes ?? 0));
 
             if (isAgain)
             {
@@ -137,6 +141,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
 
             DateTime made = clock.GetUtcNow().UtcDateTime;
+            var complete = new VersionTimes(made, made, Has: wrote is not null && (kept?.Version.Id == ran || before!.Times!.GetValueOrDefault(ran!)!.Has));
             if (isFree)
             {
                 step($"Putting the files into {place}");
@@ -154,6 +159,19 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                     await CopyWholeAsync(prepared, place, step, ct).ConfigureAwait(false);
                     DeleteFolder(prepared);
                 }
+            }
+
+            if (wrote is not null)
+            {
+                carrying = Begin(FolderOf(before!, ran!), before!.Times![ran!], folder, complete, replaces: false, ct);
+                await CopyAheadAsync(carrying, wrote, step, ct).ConfigureAwait(false);
+            }
+
+            // Only an app that has files of its own waits for them.
+            bool waits = wrote is { Added.Count: > 0 }, closesOld = waits && before!.Project.Kind == DeployKind.AspNetCore;
+            if (waits && request.Kind == DeployKind.AspNetCore)
+            {
+                CloseApp(folder);
             }
 
             ct.ThrowIfCancellationRequested();
@@ -205,13 +223,19 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
             step("Starting");
             handover = BeginHandover(target.Pool);
+            if (closesOld)
+            {
+                undo.Add(() => OpenApp(carrying!.From));
+                CloseApp(carrying!.From);
+            }
+
             StartAgain(target.Pool, undo);
             iis.StartSite(target.Site);
 
             // Versions from another place are made for its address there. The card still has them to deploy here.
             Dictionary<string, string> folders = new() { [version] = Path.GetFileName(folder) };
             Dictionary<string, string> homes = isFree ? new() { [version] = Path.GetDirectoryName(place)! } : [];
-            Dictionary<string, VersionTimes> times = new() { [version] = new VersionTimes(made, made) };
+            Dictionary<string, VersionTimes> times = new() { [version] = complete };
             if (kept is not null)
             {
                 folders[kept.Version.Id] = kept.Folder;
@@ -239,7 +263,26 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                 undo.Add(() => _list.Save(before));
             }
 
+            entry = entry with { Keep = waits ? new KeepNote(carrying!.From, carrying.Since, false) : null };
             _list.Save(entry);
+            if (waits)
+            {
+                await CarryAsync(carrying!, handover.Old, closesOld, step, ct).ConfigureAwait(false);
+                handover = handover with { Old = [.. handover.Old.Where(iis.Lives)] };
+                entry = entry with { Keep = null };
+                _list.Save(entry);
+                OpenApp(folder);
+            }
+
+            if (wrote is not null)
+            {
+                Say(wrote, carrying!, carrying!.Put, isAgain, kept?.Version.Id == ran, step);
+            }
+            else if (kept is { TheirPool: not null } || (ran is not null && Directory.Exists(FolderOf(before!, ran))))
+            {
+                step($"Warning: it is not known which files the app that ran here wrote itself, so none is carried over.{(kept is not null && !isAgain ? " The backup has them." : string.Empty)}");
+            }
+
             if (!goesBack)
             {
                 undo.Forget();
@@ -278,6 +321,15 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
 
         DeployStatus status = await FinishAsync(entry, handover, step, ct).ConfigureAwait(false);
+        if (carrying is not null)
+        {
+            TryOpenApp(carrying.From);
+            if (status.State != DeployState.FailedToStart && carrying.Put.Count == 0)
+            {
+                await CarryLateAsync(carrying.From, carrying.Since, carrying.To, carrying.Made, step).ConfigureAwait(false);
+            }
+        }
+
         if (goesBack && status.State == DeployState.FailedToStart)
         {
             throw await PutBackAsync(before!, there!, undo, status.Reason, FolderOf(entry, version), step, ct).ConfigureAwait(false);
@@ -285,6 +337,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
         (entry, DeployStatus? moved) = await BringInAsync(entry, status, turn, step, ct).ConfigureAwait(false);
         status = moved ?? status;
+        entry = Noted(entry, status);
         await (turn?.TakeAgainAsync() ?? Task.CompletedTask).ConfigureAwait(false);
 
         string[] gone = [.. FoldersOf(before).Except(FoldersOf(entry), StringComparer.OrdinalIgnoreCase)];
@@ -322,11 +375,42 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         string folder = FolderOf(entry, version);
         string? live = Live(entry, now) is { } ran && ran != version ? ran : null;
         bool isBroken = live is not null && await FailsAsync(entry, now, ct).ConfigureAwait(false);
+
+        // What never started may have left a database half changed. The backup has it as it was before.
+        bool isNever = isBroken && entry.Times?.GetValueOrDefault(live!) is not { Ran: true };
+        Own? wrote = entry.IsTheirs(version) ? null : OwnOf(entry, live, ct);
+        bool carries = wrote is not null && !isNever, isOnlyThere = false;
+        VersionTimes? times = entry.Times?.GetValueOrDefault(version);
+        Carrying? carrying = null;
         Handover handover;
         InstalledEntry switched = entry with { Project = entry.Project with { LiveVersion = version, Backup = live ?? entry.Backup } };
+        if (times is not null)
+        {
+            switched = switched with { Times = new Dictionary<string, VersionTimes>(entry.Times!) { [version] = times with { Has = carries } } };
+        }
+
         var undo = new Undo();
         try
         {
+            OpenApp(folder);
+            bool waits = false;
+            if (carries)
+            {
+                carrying = Begin(FolderOf(entry, live!), entry.Times![live!], folder, times, entry.Times[live!].Has, ct);
+                CheckSpace(folder, wrote!.Added.Where(f => MayGo(carrying, f.Key, wrote) && !IsSame(Path.Combine(carrying.From, f.Key), Path.Combine(folder, f.Key))).Sum(f => f.Value));
+                await CopyAheadAsync(carrying, wrote, _ => { }, ct).ConfigureAwait(false);
+                waits = wrote.Added.Count > 0 || (carrying.Replaces && OwnOf(entry, version, ct)!.Added.Count > 0);
+            }
+
+            // What somebody wrote and what does not go along is only there, so that version stays although it does not work.
+            isOnlyThere = wrote is not null && (wrote.Changed.Count > 0 || wrote.Added.Keys.Any(f => carries ? !MayGo(carrying!, f, wrote) : !IsSame(Path.Combine(FolderOf(entry, live!), f), Path.Combine(folder, f))));
+            bool closes = waits && entry.Project.Kind == DeployKind.AspNetCore;
+            if (closes)
+            {
+                undo.Add(() => OpenApp(folder));
+                CloseApp(folder);
+            }
+
             GrantVersion(entry, version, pool);
             CheckPool(now, pool.Name, folder, (site.Name, target.Path));
             if (entry.Project.Kind == DeployKind.AspNetCore && live is not null && !entry.IsTheirs(live) && !entry.IsTheirs(version))
@@ -340,10 +424,24 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             undo.Add(there is null ? () => iis.RemoveApplication(site.Name, target.Path) : () => PutBack(site.Name, there));
             iis.SetApplication(site.Name, target.Path, pool.Name, folder);
             handover = BeginHandover(pool.Name);
+            if (closes)
+            {
+                undo.Add(() => OpenApp(carrying!.From));
+                CloseApp(carrying!.From);
+            }
+
             StartAgain(pool.Name, undo);
             iis.StartSite(site.Name);
             undo.Add(() => _list.Save(entry));
-            _list.Save(switched);
+            _list.Save(switched with { Keep = waits ? new KeepNote(carrying!.From, carrying.Since, carrying.Replaces) : null });
+            if (waits)
+            {
+                await CarryAsync(carrying!, handover.Old, closes, _ => { }, ct).ConfigureAwait(false);
+                handover = handover with { Old = [.. handover.Old.Where(iis.Lives)] };
+                _list.Save(switched);
+                OpenApp(folder);
+            }
+
             undo.Forget();
         }
         catch (Exception ex)
@@ -352,7 +450,16 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
 
         DeployStatus status = await FinishAsync(switched, handover, _ => { }, ct).ConfigureAwait(false);
-        if (isBroken && status.State != DeployState.FailedToStart)
+        if (carrying is not null)
+        {
+            TryOpenApp(carrying.From);
+            if (status.State != DeployState.FailedToStart && carrying.Put.Count == 0)
+            {
+                await CarryLateAsync(carrying.From, carrying.Since, carrying.To, carrying.Made, _ => { }).ConfigureAwait(false);
+            }
+        }
+
+        if (isBroken && !isOnlyThere && status.State != DeployState.FailedToStart)
         {
             // It did not work, so it is nothing to go back to. When both do not, nobody can say which one is of use.
             string gone = FolderOf(entry, live!);
@@ -362,6 +469,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
 
         (switched, DeployStatus? moved) = await BringInAsync(switched, status, null, _ => { }, ct).ConfigureAwait(false);
+        switched = Noted(switched, moved ?? status);
         CleanUp(ProjectOf(switched));
         Tidy(entry);
         return moved ?? status;

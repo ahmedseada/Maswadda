@@ -280,6 +280,8 @@ internal sealed partial class IisWork
 
             step($"Putting the files into {place}");
             await EmptyAsync(entry, place, ct).ConfigureAwait(false);
+            Own? wrote = OwnOf(entry, live, ct);
+            bool waits = wrote is { Added.Count: > 0 }, closes = waits && entry.Project.Kind == DeployKind.AspNetCore;
             string[] own = WithOwnConfig(entry);
             bool isWhole = !Directory.Exists(place) && _isSameDisk(from, place);
             string copy = isWhole ? NewFolder(ProjectOf(entry), $"{live}.new") : place;
@@ -290,7 +292,7 @@ internal sealed partial class IisWork
                 _list.Save(entry);
             }
 
-            await CopyWholeAsync(from, copy, step, ct).ConfigureAwait(false);
+            await CopyWholeAsync(from, copy, step, ct, wrote?.Added.Keys).ConfigureAwait(false);
             WebConfig.RenameOutput(copy, $"{live}.{RandomNumberGenerator.GetHexString(6, lowercase: true)}");
             if (isWhole)
             {
@@ -305,6 +307,18 @@ internal sealed partial class IisWork
                 _list.Save(entry);
             }
 
+            Carrying? carrying = wrote is null ? null : Begin(from, entry.Times![live], place, entry.Times[live], replaces: true, ct, links: _isSameDisk(from, place));
+            if (waits && !carrying!.Links)
+            {
+                CheckSpace(place, wrote!.Bytes);
+                await CopyAheadAsync(carrying, wrote, step, ct).ConfigureAwait(false);
+            }
+
+            if (closes)
+            {
+                CloseApp(place);
+            }
+
             ct.ThrowIfCancellationRequested();
             await (turn?.TakeAgainAsync() ?? Task.CompletedTask).ConfigureAwait(false);
             StoredIis now = iis.Read();
@@ -314,14 +328,37 @@ internal sealed partial class IisWork
             Handover handover = BeginHandover(before.Pool);
             undo.Add(() => PutBack(target.Site, before));
             iis.SetApplication(target.Site, target.Path, before.Pool, place);
+            if (closes)
+            {
+                undo.Add(() => OpenApp(from));
+                CloseApp(from);
+            }
+
             StartAgain(before.Pool, undo);
             InstalledEntry beside = entry;
             undo.Add(() => _list.Save(beside));
-            _list.Save(there);
+            _list.Save(waits ? there with { Keep = new KeepNote(from, carrying!.Since, true) } : there);
+            if (waits)
+            {
+                await CarryAsync(carrying!, handover.Old, closes, step, ct).ConfigureAwait(false);
+                handover = handover with { Old = [.. handover.Old.Where(iis.Lives)] };
+                _list.Save(there);
+                OpenApp(place);
+            }
+
             turn?.LetOthers();
             DeployStatus status = await FinishAsync(there, handover, step, ct).ConfigureAwait(false);
             if (status.State != DeployState.FailedToStart)
             {
+                if (closes)
+                {
+                    TryOpenApp(from);
+                }
+                else if (carrying is not null)
+                {
+                    await CarryLateAsync(from, carrying.Since, place, carrying.Made, step).ConfigureAwait(false);
+                }
+
                 return (there, status);
             }
 
@@ -329,6 +366,11 @@ internal sealed partial class IisWork
             Handover back = BeginHandover(before.Pool);
             undo.Run();
             step($"Warning: it runs from {from}, because it did not start in {place}. The next deploy tries it again.");
+            if (closes)
+            {
+                await CarryBackAsync(carrying!, back, step, ct).ConfigureAwait(false);
+            }
+
             return (entry, await FinishAsync(entry, back, step, ct).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DeployException or OperationCanceledException)
@@ -421,9 +463,16 @@ internal sealed partial class IisWork
     }
 
     /// <summary>A copy with the dates of the original, so that it stays known which files somebody changed. Only administrators see it.</summary>
-    private async Task CopyWholeAsync(string from, string to, Action<string> step, CancellationToken ct)
+    /// <param name="but">Files that come later.</param>
+    private async Task CopyWholeAsync(string from, string to, Action<string> step, CancellationToken ct, IEnumerable<string>? but = null)
     {
         CopyList files = await Task.Run(() => CopyList.Of(from, without: [], ct), ct).ConfigureAwait(false);
+        if (but is not null)
+        {
+            HashSet<string> later = new(but, StringComparer.OrdinalIgnoreCase);
+            files = new CopyList(from, [.. files.Entries.Where(e => !later.Contains(e.Relative))]);
+        }
+
         CheckSpace(to, files.Bytes);
         if (files.TooLongIn(to) is { } longest)
         {
@@ -438,9 +487,18 @@ internal sealed partial class IisWork
             await files.CopyAsync(to, file => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan), "Copying the files", keepsDates: true, step, ct).ConfigureAwait(false);
             await Task.Run(() =>
             {
-                foreach (CopyEntry file in files.Entries.Where(e => !e.IsFolder))
+                foreach (CopyEntry entry in files.Entries)
                 {
-                    File.SetCreationTimeUtc(Path.Combine(to, file.Relative), File.GetCreationTimeUtc(Path.Combine(from, file.Relative)));
+                    string original = Path.Combine(from, entry.Relative), copy = Path.Combine(to, entry.Relative);
+                    if (entry.IsFolder)
+                    {
+                        Directory.SetCreationTimeUtc(copy, Directory.GetCreationTimeUtc(original));
+                        rights.LetAsThere(original, copy, isRoot: false);
+                    }
+                    else
+                    {
+                        File.SetCreationTimeUtc(copy, File.GetCreationTimeUtc(original));
+                    }
                 }
             }, CancellationToken.None).ConfigureAwait(false);
         }

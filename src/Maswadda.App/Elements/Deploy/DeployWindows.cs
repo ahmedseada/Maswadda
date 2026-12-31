@@ -592,14 +592,14 @@ internal static partial class DeployTexts
         return text.Length <= most ? text : $"{text[..start]}…{text[^(most - 1 - start)..]}";
     }
 
-    /// <summary>What a deploy of the same version cleans away.</summary>
+    /// <summary>What a deploy of the same version replaces. Files that the app wrote itself stay.</summary>
     /// <param name="project">To name it among several.</param>
     public static string Lost(ChangedFiles changed, string? project = null)
     {
         string where = project is null ? "there" : $"in {project}";
         return !changed.IsKnown ? $"Files that somebody changed or added {where} since the deploy will be deleted."
             : changed.Count == 0 ? string.Empty
-            : $"{(changed.Count == 1 ? "1 file was" : $"{changed.Count} files were")} changed or added {where} since the deploy and will be deleted: {string.Join(", ", changed.Some)}{(changed.Count > changed.Some.Count ? "…" : string.Empty)}";
+            : $"{(changed.Count == 1 ? "1 published file was" : $"{changed.Count} published files were")} changed {where} since the deploy and will be as published again: {string.Join(", ", changed.Some)}{(changed.Count > changed.Some.Count ? "…" : string.Empty)}";
     }
 
     public static string? LinkText(string? address) => address is null ? null : $"Open {new Uri(address).Host}";

@@ -41,6 +41,7 @@ try
         {
             WorkerProcesses.Prepare();
             work.Open();
+            await work.ResumeAsync(ended.Token);
         }
         else
         {

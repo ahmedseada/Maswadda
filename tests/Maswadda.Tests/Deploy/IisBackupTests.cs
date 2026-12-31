@@ -68,16 +68,17 @@ public sealed class IisBackupTests : IDisposable
     }
 
     [Fact]
-    public async Task TheSameVersionAgain_GetsACleanFolder_AndLeavesTheBackup()
+    public async Task TheSameVersionAgain_IsAsPublished_KeepsWhatCameLater_AndLeavesTheBackup()
     {
         await DeployAsync(1);
         for (int i = 0; i < 3; i++)
         {
             string ran = _b.LiveFolder("Shop", "/");
-            await File.WriteAllTextAsync(Path.Combine(ran, "changed.txt"), "x");
+            await File.WriteAllTextAsync(Path.Combine(ran, "App.dll"), "patched");
+            await File.WriteAllTextAsync(Path.Combine(ran, "added.txt"), $"{i}");
             await DeployAsync(1);
             Assert.Equal(ran, _b.LiveFolder("Shop", "/"));
-            Assert.False(File.Exists(Path.Combine(_b.LiveFolder("Shop", "/"), "changed.txt")));
+            Assert.Equal(("app", $"{i}"), (await File.ReadAllTextAsync(Path.Combine(ran, "App.dll")), await File.ReadAllTextAsync(Path.Combine(ran, "added.txt"))));
             Assert.Equal(("v1", null, 1), (Installed.LiveVersion, Installed.Backup, Folders.Length));
         }
 
@@ -134,7 +135,7 @@ public sealed class IisBackupTests : IDisposable
         await _b.Work.SetVariablesAsync(_id, [new VariableChange("COLOR", "blue", false, DateTimeOffset.UtcNow)], CancellationToken.None);
         Assert.Equal((true, 0), Known(_b.Work.Changed(_id, CancellationToken.None)));
 
-        // One is changed, one is new, and one comes with an old date.
+        // One is changed, and one is new. That one goes along, so it is not lost.
         string live = _b.LiveFolder("Shop", "/");
         await Task.Delay(50);
         await File.WriteAllTextAsync(Path.Combine(live, "App.dll"), "patched");
@@ -143,13 +144,13 @@ public sealed class IisBackupTests : IDisposable
         File.SetLastWriteTimeUtc(Path.Combine(live, "files", "old.txt"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         await File.AppendAllTextAsync(Path.Combine(live, "web.config"), " ");
         ChangedFiles changed = _b.Work.Changed(_id, CancellationToken.None);
-        Assert.Equal((true, 3), Known(changed));
-        Assert.Equal(["App.dll", @"files\old.txt", "web.config"], changed.Some.Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal((true, 2), Known(changed));
+        Assert.Equal(["App.dll", "web.config"], changed.Some.Order(StringComparer.OrdinalIgnoreCase));
 
         await DeployAsync(2);
         Assert.Equal((true, 0), Known(_b.Work.Changed(_id, CancellationToken.None)));
         await RestoreAsync();
-        Assert.Equal((true, 3), Known(_b.Work.Changed(_id, CancellationToken.None))); // the backup is as it was left
+        Assert.Equal((true, 2), Known(_b.Work.Changed(_id, CancellationToken.None))); // the backup is as it was left
 
         static (bool, int) Known(ChangedFiles changed) => (changed.IsKnown, changed.Count);
     }

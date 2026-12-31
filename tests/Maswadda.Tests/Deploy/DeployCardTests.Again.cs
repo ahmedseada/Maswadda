@@ -29,7 +29,7 @@ public sealed partial class DeployCardTests
         await RunAsync(row.DeployCommand);
         DeployPlaceViewModel question = Assert.Single(_windows.Places);
         Assert.Equal(("Redeploy shop", "Redeploy", "shop", "8080", "shop", true), (question.Title, question.OkText, question.SiteName, question.Port, question.Pool, question.CanChangeAccount));
-        Assert.Equal("5 files were changed or added there since the deploy and will be deleted: appsettings.json, a.txt, b.txt…", question.LostText);
+        Assert.Equal("5 published files were changed there since the deploy and will be as published again: appsettings.json, a.txt, b.txt…", question.LostText);
         Assert.NotNull(question.VariablesCommand);
         Assert.Equal(["deploy shop shop/"], _iis.Taken());
         Assert.Equal((live, backup), (row.Live, row.Installed!.Backup));
@@ -96,7 +96,7 @@ public sealed partial class DeployCardTests
         await RunAsync(ask.AcceptCommand);
         string said = Assert.Single(_dialogs.Asked);
         Assert.Contains("shop: shop, again\napi: api, again\nweb: web", said, StringComparison.Ordinal);
-        Assert.Contains("1 file was changed or added in api since the deploy and will be deleted: appsettings.json", said, StringComparison.Ordinal);
+        Assert.Contains("1 published file was changed in api since the deploy and will be as published again: appsettings.json", said, StringComparison.Ordinal);
         Assert.Equal(["deploy api api/", "deploy shop shop/", "deploy web web/"], _iis.Taken().Order());
 
         // All are live: the question still opens, with all of them ticked.

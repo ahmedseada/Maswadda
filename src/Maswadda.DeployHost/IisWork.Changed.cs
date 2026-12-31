@@ -2,45 +2,23 @@ using Maswadda.Application.Deploy;
 
 namespace Maswadda.DeployHost;
 
-/// <summary>What somebody changed or added in a deployed version. A deploy of the same version makes a clean folder, so the card says it first.</summary>
+/// <summary>The published files that somebody changed in a deployed version. A deploy of the same version has them as they were published, so the card says it first.</summary>
 internal sealed partial class IisWork
 {
     private const int MostNamed = 3;
 
-    /// <summary>One look at the folder of the live version. Files that are not there any more are nothing that can get lost.</summary>
+    /// <summary>One look at the folder of the live version. What came after the deploy goes along, and files that are not there any more are nothing that can get lost.</summary>
     public ChangedFiles Changed(Guid projectId, CancellationToken ct)
     {
         InstalledEntry entry = Find(projectId);
-        if (Live(entry, iis.Read()) is not { } live || entry.IsTheirs(live) || entry.Times?.GetValueOrDefault(live) is not { } times)
-        {
-            return ChangedFiles.NotKnown;
-        }
-
-        string folder = FolderOf(entry, live), config = Path.Combine(folder, WebConfig.FileName);
-        List<string> some = [];
-        int count = 0;
         try
         {
-            foreach (FileInfo file in new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true }))
-            {
-                ct.ThrowIfCancellationRequested();
-
-                if (LastOf(file) > (Names.Same(file.FullName, config) ? times.Config : times.Files))
-                {
-                    count++;
-                    if (some.Count < MostNamed)
-                    {
-                        some.Add(Path.GetRelativePath(folder, file.FullName));
-                    }
-                }
-            }
+            return OwnOf(entry, Live(entry, iis.Read()), ct) is { } own ? new ChangedFiles(true, own.Changed.Count, [.. own.Changed.Take(MostNamed)]) : ChangedFiles.NotKnown;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return ChangedFiles.NotKnown;
         }
-
-        return new ChangedFiles(true, count, some);
     }
 
     /// <summary>A file that was copied there later can have an older date of writing.</summary>
