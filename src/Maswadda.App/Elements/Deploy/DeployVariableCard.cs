@@ -42,7 +42,7 @@ internal sealed class DeployVariableCard(Guid id, Guid list, Func<DeployElementC
         ExceptionDispatchInfo? problem = null;
         try
         {
-            await runs.ChangeAsync(DeployReach.OfProject(project, runs.InstalledOf(project)?.Target.Pool), async () =>
+            await runs.ChangeAsync(DeployReach.OfProject(project, runs.InstalledOf(project)?.LivePool), async () =>
             {
                 try
                 {
@@ -67,13 +67,13 @@ internal sealed class DeployVariableCard(Guid id, Guid list, Func<DeployElementC
     private VariableProject Of(DeployProject project)
     {
         InstalledProject? installed = runs.InstalledOf(project.Id);
-        string? version = project.Versions.FirstOrDefault(v => !runs.IsGone(id, project.Id, v.Id))?.Id;
+        DeployVersion? version = project.Versions.FirstOrDefault(v => !runs.IsGone(id, project.Id, v.Id));
         string? pool = (installed?.Target ?? project.Target)?.Pool;
         IisPool? runsIn = runs.Picture?.Pools.FirstOrDefault(p => pool is not null && IisPlaces.Same(p.Name, pool));
-        return new VariableProject(project.Id, project.Name, project.Kind, project.Source, version is null ? null : runs.FolderOf(id, project.Id, version), project.Environment,
+        return new VariableProject(project.Id, project.Name, project.Kind, project.Source, version is null ? null : runs.FilesOf(id, project.Id, version), project.Environment,
             runs.IsConnected ? installed is not null : project.Target is not null, runsIn)
         {
-            LiveFolder = installed is { LiveVersion: var live } && live != version && project.Versions.Any(v => v.Id == live) && !runs.IsGone(id, project.Id, live) ? runs.FolderOf(id, project.Id, live) : null,
+            LiveFolder = installed is { LiveVersion: var live } && live != version?.Id && project.Versions.FirstOrDefault(v => v.Id == live) is { } running && !runs.IsGone(id, project.Id, live) ? runs.FilesOf(id, project.Id, running) : null,
             PoolMates = installed is null || runsIn is null ? [] : [.. runsIn.Uses.Where(u => !IisPlaces.Same(u, PlaceOf(installed.Target))).Select(u => runs.Installed.FirstOrDefault(i => IisPlaces.Same(u, PlaceOf(i.Target)))?.Name ?? u)]
         };
     }

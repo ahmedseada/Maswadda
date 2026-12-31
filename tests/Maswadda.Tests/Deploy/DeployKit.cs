@@ -107,6 +107,9 @@ internal sealed partial class PretendIis : IIisManager
         return Readiness.Connected ? [.. _installed.Values] : throw new DeployException("The helper is gone.");
     }
 
+    /// <summary>What IIS has at the place of the first deploy, when no Deploy card made it.</summary>
+    public DeployVersion? WasThere { get; set; }
+
     public async Task<DeployStatus> DeployAsync(DeployRequest request, IProgress<string>? steps = null, CancellationToken ct = default)
     {
         steps?.Report("Copying the files…");
@@ -151,8 +154,12 @@ internal sealed partial class PretendIis : IIisManager
             }
         }
 
+        // What was there becomes the only backup: the version that ran, or what no card made. The same version again leaves the backup as it is.
+        string? kept = before is null ? null : before.LiveVersion == request.Version.Id ? before.Backup : before.LiveVersion;
+        DeployVersion? backup = isMove ? null : before is not null ? before.Versions.FirstOrDefault(v => v.Id == kept) : WasThere;
+        backup = backup?.Id == request.Version.Id ? backup with { Id = backup.Id + ".before" } : backup;
         _installed[request.ProjectId] = new(request.ProjectId, request.Name, request.Kind, request.Target, request.Version.Id,
-            [.. (isMove ? [] : before?.Versions ?? []).Where(v => v.Id != request.Version.Id).Append(request.Version).OrderByDescending(v => v.PublishedAt).Take(3)]);
+            [.. new[] { request.Version, backup }.OfType<DeployVersion>().OrderByDescending(v => v.PublishedAt)], backup?.Id, backup is not null && backup.Id == WasThere?.Id ? backup.Id : null, WasThere is null ? null : "Theirs");
         IisSite site = Sites.First(s => s.Name == request.Target.Site);
         return _states[request.ProjectId] = new(DeployState.Running, null, request.Version.Id, new Uri(IisPlaces.AddressOf(site.Bindings, request.Target.Path)));
     }
@@ -160,19 +167,19 @@ internal sealed partial class PretendIis : IIisManager
     public Task<DeployStatus> SwitchAsync(Guid projectId, string versionId, CancellationToken ct = default)
     {
         Note($"switch {versionId}");
-        _installed[projectId] = _installed[projectId] with { LiveVersion = versionId };
+        _installed[projectId] = _installed[projectId] with { LiveVersion = versionId, Backup = _installed[projectId].LiveVersion };
         return Task.FromResult(_states[projectId] = _states[projectId] with { LiveVersion = versionId });
     }
 
     public Task DeleteVersionAsync(Guid projectId, string versionId, CancellationToken ct = default)
     {
         InstalledProject project = _installed[projectId];
-        if (project.LiveVersion == versionId || project.Versions[0].Id == versionId)
+        if (project.LiveVersion == versionId)
         {
-            throw new DeployException("The live version and the newest one stay.");
+            throw new DeployException("The live version stays.");
         }
 
-        _installed[projectId] = project with { Versions = [.. project.Versions.Where(v => v.Id != versionId)] };
+        _installed[projectId] = project with { Backup = null, Versions = [.. project.Versions.Where(v => v.Id != versionId)] };
         return Do($"delete version {versionId}");
     }
 
@@ -266,7 +273,31 @@ internal sealed partial class PretendIis : IIisManager
 
     public Task SetFolderAsync(string site, string path, string folder, CancellationToken ct = default) => Do($"folder {site}{path}");
 
-    public Task SetPoolOfAsync(string site, string path, string pool, CancellationToken ct = default) => Do($"pool of {site}{path} {pool}");
+    /// <summary>What was changed in every live version; unknown when null.</summary>
+    public ChangedFiles Changed { get; set; } = new(true, 0, []);
+
+    public Task<ChangedFiles> GetChangedFilesAsync(Guid projectId, CancellationToken ct = default) => Task.FromResult(Changed);
+
+    public Exception? PoolFails { get; set; }
+
+    public Task SetPoolOfAsync(string site, string path, string pool, CancellationToken ct = default)
+    {
+        Note($"pool of {site}{path} {pool}");
+        if (PoolFails is not null)
+        {
+            throw PoolFails;
+        }
+
+        lock (_gate)
+        {
+            foreach (InstalledProject project in _installed.Values.Where(p => p.Target.Site == site && p.Target.Path == path).ToList())
+            {
+                _installed[project.ProjectId] = project.WasThere is { } theirs && project.LiveVersion == theirs ? project with { TheirPool = pool } : project with { Target = project.Target with { Pool = pool } };
+            }
+        }
+
+        return Task.CompletedTask;
+    }
 
     public Task StartSiteAsync(string name, CancellationToken ct = default) => SiteAsync(name, IisRunState.Started, "start site");
 
@@ -362,13 +393,21 @@ internal sealed class PretendFiles(string data) : IDeployFiles
         }
 
         FileInfo[] files = [.. new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories)];
-        foreach (string old in Directory.EnumerateDirectories(Path.GetDirectoryName(folder)!).OrderDescending(StringComparer.Ordinal).Skip(3).ToList())
+        foreach (string old in Directory.EnumerateDirectories(Path.GetDirectoryName(folder)!).OrderDescending(StringComparer.Ordinal).Skip(1).ToList())
         {
             Directory.Delete(old, recursive: true);
         }
 
         return new DeployVersion(IdOf(at), at, environment, files.Sum(f => f.Length), files.Length);
     }
+
+    public IDisposable Hold(Guid cardId, Guid projectId, string versionId)
+    {
+        Held.Enqueue(versionId);
+        return new MemoryStream();
+    }
+
+    public System.Collections.Concurrent.ConcurrentQueue<string> Held { get; } = [];
 
     public Task DeleteAsync(Guid cardId, Guid projectId, string versionId, CancellationToken ct = default) => DeleteFolder(FolderOf(cardId, projectId, versionId));
 
@@ -396,6 +435,9 @@ internal sealed class PretendPublisher : IDeployPublisher
 
     public List<PublishRequest> Requests { get; } = [];
 
+    /// <summary>A folder whose files a publish gives; null for the one small file.</summary>
+    public string? Writes { get; set; }
+
     /// <summary>Of the last publish, for more lines while it waits.</summary>
     public IProgress<string>? Output { get; private set; }
 
@@ -415,6 +457,24 @@ internal sealed class PretendPublisher : IDeployPublisher
         if (Fails is not null)
         {
             throw Fails;
+        }
+
+        if (Writes is not null)
+        {
+            foreach (FileSystemInfo entry in new DirectoryInfo(Writes).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+            {
+                string to = Path.Combine(request.Destination, Path.GetRelativePath(Writes, entry.FullName));
+                if (entry is FileInfo file)
+                {
+                    file.CopyTo(to);
+                }
+                else
+                {
+                    Directory.CreateDirectory(to);
+                }
+            }
+
+            return;
         }
 
         await File.WriteAllTextAsync(Path.Combine(request.Destination, "shop.dll"), "program", ct);

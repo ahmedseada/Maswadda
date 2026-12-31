@@ -14,7 +14,7 @@ and it does the same there.
 
    Or choose **Publish** in an Environment card: the project goes into the Deploy card of the pad.
 3. Right-click the card, then **App > Export as App…**. The window says how big the published files are and which settings in them
-   look like passwords. Settings files go along unchanged.
+   look like passwords. The files go along as one zip file for each project, so the folder is quick to copy. Nothing in them is changed.
 
 ### Names
 
@@ -24,8 +24,8 @@ No two projects of a list have the same name.
 ### A publish folder
 
 Choose one at the bottom of the card, for all projects, or in the setup of one project (click its name). After every publish the files are
-also copied to `<publish folder>\<name of the project>`, also when you publish from the Environment card. The card keeps its own copy, so
-versions and "Switch back" go on. Renaming a project renames its folder there, if the card made it. If the copy fails, the card says why
+also copied to `<publish folder>\<name of the project>`, also when you publish from the Environment card. The card keeps its own copy of the
+newest publish. Renaming a project renames its folder there, if the card made it. If the copy fails, the card says why
 and the version is still in the card. The path stays on this PC: an export or a shared card doesn't have it.
 
 ### Clear what was published
@@ -37,7 +37,7 @@ alone. It names every folder and its size, and what stays and why, and asks befo
 |---|---|---|
 | The publish folder | The project's folder there, for good | A folder with a file that you added or changed, or that Maswadda did not make |
 | The source folders | `bin\…\publish` of a .NET project, and the output folder of an npm project, such as `dist`. Into the Recycle Bin | The source. Also a folder that git keeps, that looks like source, or that has a link in it, and one on a drive without a Recycle Bin |
-| This card | The stored versions, for good. The project says "Not published" | The version that IIS runs. Connect first when the project has a place in IIS |
+| This card | The published files that the card keeps, for good. The project says "Not published" | The files of the version that IIS runs. Connect first when the project has a place in IIS. The backup in IIS is not touched |
 
 A project that is being published or deployed is left out. **Cancel** on a project's line stops that one; the button stops all of them.
 
@@ -51,7 +51,7 @@ The server needs IIS. ASP.NET Core projects also need Microsoft's
 [Hosting Bundle](https://learn.microsoft.com/aspnet/core/host-and-deploy/iis/hosting-bundle). The card says when one is missing, with a
 link to Microsoft's page. It installs nothing.
 
-1. Copy the whole exported folder to the server. Export a *complete* app when the server has no .NET 10 Desktop Runtime.
+1. Copy the whole exported folder to the server. Leave the zip files in it as they are: **Deploy** unpacks them into IIS. Export a *complete* app when the server has no .NET 10 Desktop Runtime.
 2. Start the program. Windows asks for an administrator, because IIS does. If you say no, the card opens and shows **Connect**.
 3. Point at a project and choose **Deploy**. The first time it asks where:
 
@@ -64,7 +64,8 @@ link to Microsoft's page. It installs nothing.
    It also asks for the application pool: a new one, or one that is there and shared. A new pool runs as its own account or as a service
    account. The password goes to IIS and is not kept.
 
-Something that no Deploy card made is replaced only after you say yes to its name. "Remove from IIS" puts it back.
+Something that no Deploy card made is replaced only after you say yes to its name. A copy of it is kept as the backup first, and its own folder
+is not touched. "Remove from IIS" puts it back.
 
 ## Every day
 
@@ -76,7 +77,9 @@ Something that no Deploy card made is replaced only after you say yes to its nam
 | Follow a publish or deploy | Choose the log beside **Cancel** while it runs. New lines come by themselves |
 | Start, stop, restart, open, see the log | Point at the project. A button that can't be used says why |
 | Start or stop everything | **Start all** and **Stop all** at the top |
-| Change its name, environment, folder, place or account | Click its name |
+| Change its name, environment, folder, place, pool or account | Click its name |
+| Deploy a version again | See "Deploy again" below |
+| Put it into another application pool | Click its name, then **Change…** beside its pool, or right-click, **Application Pool…**. Choose one that is there or **New pool…**. No files are copied |
 | Move, copy or duplicate it | Right-click the project |
 | Take it off the card | Point at it and choose **×**, or press Delete on its line. On a narrow card: click its name, then **Remove…**. IIS is not touched |
 | Change the order | Drag it by the dots at its start, or press Alt+Up or Alt+Down |
@@ -155,7 +158,7 @@ older ones only that app, so it also names what shares the pool.
 A value set for the card is for all projects of the list that the card shows, also those you deploy later. Each list has its own values, so
 Test and Live can use different databases. **Duplicate…** starts the new list with the values of the old one, and a duplicated project keeps
 its own values. Clearing the card takes its values away too, and Ctrl+Z brings them back. Right-click a variable to give one project its own value or
-leave it out. A project's own value counts first, then the card's, then what the project's `web.config` brings. New versions, going back
+leave it out. A project's own value counts first, then the card's, then what the project's `web.config` brings. New versions, restoring the backup
 and moving keep what is set.
 
 **This computer** never changes `PATH` or another name that Windows needs. **Put Back the Old System Variable** stands under a value that a
@@ -181,14 +184,24 @@ read the other's. Give an app with a password a pool of its own. An export holds
 ## Update
 
 Publish again on your PC, export the card again and copy it to the server. The new copy finds what is installed and shows "New version, not
-deployed". Choose **Deploy** or **Deploy all**. When a project runs its newest version already, the card says so and copies nothing. Variables
-that are different on the card go to IIS all the same.
+deployed". Choose **Deploy**, or right-click the card, **Deploy All…**. A project that IIS has already in this version is listed there without a tick.
+
+## Deploy again
+
+You can deploy the version that IIS has already, as often as you like. Point at the project and choose its first button, or right-click,
+**Redeploy…**, or **Redeploy** in its backup view. The question of the first deploy opens with the place and the pool it has now, and
+you can change them, the account and the variables. **Deploy All…** has a tick for each such project and one for all of them.
+
+- The files go into a clean folder, so nothing of the old one is mixed in. IIS goes to the new folder, and only then the old one is deleted.
+- If the copy fails, or the app worked before and does not start now, what ran before goes on.
+- Files that somebody changed or added in the live folder since the deploy are lost. The question says how many there are and names some.
+- The backup stays as it is. It is not replaced by a copy of the same version.
 
 ## "IIS has … from another card"
 
 A card that was made anew does not know what an older card deployed. When IIS has a project with the same name or at the same place, the row
 says so and **Open** opens it. **Use this one…** makes the row that project, after a question. Then don't use the other card for it any more.
-Nothing changes in IIS, the card keeps its own versions, and Ctrl+Z takes it back. Without it, Deploy asks for a free place and never
+Nothing changes in IIS, the card keeps its own published files, and Ctrl+Z takes it back. Without it, Deploy asks for a free place and never
 replaces what another card put there.
 
 If the project has a publish folder, its folder there still belongs to the project from before. Choose another folder or name, or the next
@@ -196,9 +209,24 @@ copy is refused.
 
 ## Go back
 
-Point at a project and choose **Versions**. The live version and the two before it stay on the server; older ones are deleted by date.
-**Switch back** makes one live again. You can delete an old version, but not the newest or the live one. After a project moves to another
-place, its older versions are deployed again from the card.
+There is one version to go back to: the last one that worked. Every deploy keeps what IIS has at the project's place until then as the
+backup, and replaces the backup from before. So the server has the live version and one backup, and the card has the newest publish.
+
+Point at a project and choose **Backup**. It shows what is live, a newer publish on the card if there is one, and the **Last working version**
+with its date and size.
+
+- **Restore** puts the backup live. What ran until then becomes the backup, so you can go forth again. If it did not work, it is deleted.
+- **Delete** deletes the backup after a question. The live version always stays.
+- A version of a Deploy card is kept as it is on the disk, with what was changed in its folder. Deploying the same version again leaves the
+  backup alone.
+- What was there before Maswadda is copied. The copy leaves out the folders of other applications and virtual directories in it, and links.
+  A restored one runs in the application pool that it had, with its own `web.config`. You can't set its environment variables here.
+- What is live but did not start never replaces a backup that worked. A stopped project counts as working.
+- If the copy can't be made, for example because the disk is full, the deploy stops and says why. IIS is unchanged.
+- The same is true when a zip file of an exported card is damaged, for example because it was not copied to its end. Copy the folder again.
+- The backup belongs to the place in IIS. A project that you move starts without one.
+
+An older Maswadda kept two versions. They stay until the next deploy, which leaves one backup.
 
 ## Good to know
 

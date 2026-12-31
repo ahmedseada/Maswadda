@@ -64,6 +64,8 @@
                     <TextBlock Text="The app is ready." Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
                     <TextBlock Text="{Binding MadeFolder}" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
                     <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Copy the whole folder to the other PC and start the program in it with a double click. What is changed there stays in that folder."/>
+                    <TextBlock Text="{Binding PackedText}" Style="{StaticResource OptionalHint}"/>
+                    <TextBlock Text="{Binding FoundText}" Style="{StaticResource OptionalHint}" Foreground="{DynamicResource WarningBrush}"/>
                 </StackPanel>
 
                 <StackPanel Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}" IsEnabled="{Binding IsEditable}">

@@ -15,7 +15,7 @@ namespace Maswadda.DeployHost;
 /// </summary>
 internal static partial class WebConfig
 {
-    private const string FileName = "web.config";
+    internal const string FileName = "web.config";
     private const string Mark = " Written by Maswadda ";
     private const string OutOfProcess = "outofprocess";
     private const string RewriteDownload = "https://www.iis.net/downloads/microsoft/url-rewrite";

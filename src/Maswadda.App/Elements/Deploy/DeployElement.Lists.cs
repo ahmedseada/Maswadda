@@ -298,7 +298,7 @@ public sealed partial class DeployElementViewModel
         });
         if (list is not null)
         {
-            Notice = $"{row.Name} is in “{ElementCore.Lists.First(l => l.Id == to).Name}” too, without its versions and its place.";
+            Notice = $"{row.Name} is in “{ElementCore.Lists.First(l => l.Id == to).Name}” too, without its published files and its place.";
         }
     }
 
@@ -384,7 +384,7 @@ public sealed partial class DeployElementViewModel
         string live = twin.Versions.FirstOrDefault(v => v.Id == twin.LiveVersion) is { } version ? $"the version of {version.PublishedAt.ToLocalTime():d MMM yyyy, HH:mm}" : "a version that is not known";
         string folder = FolderOf(project) is { } to ? $"\n\nThe files in {to.Path} count as those of the project before, so choose another publish folder or name afterwards." : string.Empty;
         if (!await ConfirmAsync($"Use “{twin.Name}” for {row.Name}?",
-            $"It is at {AddressOf(twin.Target)}, and {live} is live. From now on {row.Name} on this card is that project: it starts, stops and replaces it. Don't use the other card for it any more, because it would change the same project.\n\nNothing changes in IIS now. The card keeps its own versions, and Ctrl+Z takes it back.{folder}", "Use This One"))
+            $"It is at {AddressOf(twin.Target)}, and {live} is live. From now on {row.Name} on this card is that project: it starts, stops and replaces it. Don't use the other card for it any more, because it would change the same project.\n\nNothing changes in IIS now. The card keeps its own published files, and Ctrl+Z takes it back.{folder}", "Use This One"))
         {
             return;
         }
@@ -405,6 +405,77 @@ public sealed partial class DeployElementViewModel
             await (Variables?.KeepForAsync(Id, project.Id, twin.ProjectId) ?? Task.CompletedTask);
             await ApplyAsync(core => core.TakeOver(project.Id, twin));
             await RefreshAsync();
+        }
+    }
+
+    /// <summary>Asks for the application pool of what is at a place of IIS, and puts it there. No files are copied.</summary>
+    /// <param name="run">Runs the change in a way of its own and says whether it went well; null for <see cref="ActAsync"/>.</param>
+    internal async Task ChangePoolAsync(string name, string site, string path, string now, Func<DeployReach, Func<CancellationToken, Task>, Task<bool>>? run = null)
+    {
+        const string New = "+new"; // a pool's name has no plus
+
+        if (Runs is not { Iis: { } iis } runs || Dialogs is not { } dialogs)
+        {
+            return;
+        }
+
+        Notice = null;
+        IisPicture picture = await Task.Run(() => iis.ReadAsync());
+        string? selected = picture.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, now))?.Name;
+        if (await dialogs.PickAsync("Application pool", $"{name} runs in the one you choose. Its files stay as they are.",
+            [.. picture.Pools.Select(p => new DialogChoice(p.Name, p.Name, DeployFormViewModel.AccountText(p))), new DialogChoice(New, "New pool…")], selectedKey: selected) is not { } choice || IsDisposed || !CanUse)
+        {
+            return;
+        }
+
+        if (choice.Key != New)
+        {
+            await PutInPoolAsync(site, path, now, choice.Key, run: run);
+        }
+        else if (await runs.Windows.AskFormAsync(WithLoginCheck(new DeployFormViewModel(DeployFormKind.Pool, picture))) is { Account: { } account } form && !IsDisposed && CanUse)
+        {
+            await PutInPoolAsync(site, path, now, form.Name, account, run);
+        }
+    }
+
+    /// <param name="account">Of a pool that is made first; null when it is there.</param>
+    private async Task PutInPoolAsync(string site, string path, string now, string pool, IisAccount? account = null, Func<DeployReach, Func<CancellationToken, Task>, Task<bool>>? run = null)
+    {
+        if (Runs is not { Iis: { } iis } runs || IisPlaces.Same(pool, now))
+        {
+            return;
+        }
+
+        run ??= (reach, change) => ActAsync(reach, () => change(CancellationToken.None));
+        bool isDone = await run(new DeployReach([site], [now, pool], []), async ct =>
+        {
+            if (account is not null)
+            {
+                await iis.CreatePoolAsync(pool, account, ct).ConfigureAwait(false);
+            }
+
+            try
+            {
+                await iis.SetPoolOfAsync(site, path, pool, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (account is not null && ex is (DeployException or OperationCanceledException))
+            {
+                await iis.DeletePoolAsync(pool, CancellationToken.None).ConfigureAwait(false); // nothing needs it
+                throw;
+            }
+        });
+
+        // The card remembers it for the next deploy and for an export.
+        if (isDone && !IsDisposed && CanUse && runs.Installed.FirstOrDefault(i => IisPlaces.Same(i.Target.Site, site) && IisPlaces.Same(i.Target.Path, path)) is { } installed && ElementCore.Find(installed.ProjectId) is { } project)
+        {
+            await ApplyAsync(core =>
+            {
+                core.Put(project with { Target = installed.Target });
+                if (runs.Picture?.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, installed.Target.Pool)) is { } used)
+                {
+                    core.SetAccount(used.Name, used.Identity, used.UserName);
+                }
+            });
         }
     }
 

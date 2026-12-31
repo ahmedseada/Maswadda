@@ -222,13 +222,15 @@ public sealed partial class DeployIisView
     };
 
     /// <summary>Does it in the background. What takes longer is shown with a Cancel; what went wrong is said on the card.</summary>
-    private async Task RunAsync(string text, DeployReach reach, Func<DeployIisWork, Task> change)
+    /// <returns>Whether it went well, to its end.</returns>
+    private async Task<bool> RunAsync(string text, DeployReach reach, Func<DeployIisWork, Task> change)
     {
         var work = new DeployIisWork(text);
         _ = ShowLaterAsync(work);
         try
         {
-            await _card.ActAsync(reach, async () =>
+            bool isStopped = false;
+            return await _card.ActAsync(reach, async () =>
             {
                 try
                 {
@@ -236,9 +238,9 @@ public sealed partial class DeployIisView
                 }
                 catch (OperationCanceledException) when (work.Token.IsCancellationRequested)
                 {
-                    // The user stopped it, and the helper has taken it back.
+                    isStopped = true; // by the user, and the helper has taken it back
                 }
-            });
+            }) && !isStopped;
         }
         finally
         {

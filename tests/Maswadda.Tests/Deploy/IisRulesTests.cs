@@ -107,6 +107,66 @@ public sealed class IisRulesTests : IDisposable
     }
 
     [Fact]
+    public void ACopy_MayBeReadAndWritten_AsTheOriginal()
+    {
+        string root = Directory.CreateTempSubdirectory("MaswaddaRights_").FullName;
+        try
+        {
+            SecurityIdentifier pool = WindowsAccounts.PoolSid("P"), another = WindowsAccounts.PoolSid("Q");
+            string original = Path.Combine(root, "original"), copy = Path.Combine(root, "copy");
+            foreach (string folder in (string[])[original, copy])
+            {
+                Directory.CreateDirectory(Path.Combine(folder, "data"));
+                File.WriteAllText(Path.Combine(folder, "plain.txt"), "x");
+                File.WriteAllText(Path.Combine(folder, "data", "own.txt"), "x");
+            }
+
+            Give(original, pool, FileSystemRights.ReadAndExecute);
+            Give(Path.Combine(original, "data"), pool, FileSystemRights.Modify);
+            var file = new FileInfo(Path.Combine(original, "data", "own.txt"));
+            FileSecurity own = file.GetAccessControl();
+            own.AddAccessRule(new FileSystemAccessRule(another, FileSystemRights.Read, AccessControlType.Allow));
+            file.SetAccessControl(own);
+
+            var rights = new WindowsRights();
+            foreach (string entry in (string[])["plain.txt", "data", @"data\own.txt"])
+            {
+                rights.LetAsThere(Path.Combine(original, entry), Path.Combine(copy, entry), isRoot: false);
+            }
+
+            rights.LetAsThere(original, copy, isRoot: true);
+
+            Assert.True(new DirectoryInfo(copy).GetAccessControl().AreAccessRulesProtected);
+            foreach (string entry in (string[])["", "plain.txt", "data", @"data\own.txt"])
+            {
+                Assert.Superset(Of(Path.Combine(original, entry)), Of(Path.Combine(copy, entry)));
+            }
+
+            rights.LetReadToo(copy, [another]);
+            Assert.Contains(Of(Path.Combine(copy, "plain.txt")), r => r.StartsWith(another.Value, StringComparison.Ordinal));
+            Assert.Contains(Of(copy), r => r.StartsWith(pool.Value, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static void Give(string folder, SecurityIdentifier user, FileSystemRights what)
+        {
+            var info = new DirectoryInfo(folder);
+            DirectorySecurity rules = info.GetAccessControl();
+            rules.AddAccessRule(new FileSystemAccessRule(user, what, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            info.SetAccessControl(rules);
+        }
+
+        static HashSet<string> Of(string path) =>
+        [
+            .. (Directory.Exists(path) ? (FileSystemSecurity)new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl())
+                .GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Select(r => $"{r.IdentityReference.Value} {r.AccessControlType} {r.FileSystemRights}")
+        ];
+    }
+
+    [Fact]
     public void AnAppsWebConfig_LogsAndKeepsApartFromAboveAndBelow()
     {
         string folder = _b.Net("App");

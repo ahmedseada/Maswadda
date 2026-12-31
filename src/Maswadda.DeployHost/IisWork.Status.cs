@@ -51,7 +51,7 @@ internal sealed partial class IisWork
 
         // The module names an app by the number of its website, other parts of IIS by its name.
         string[] names = [$"MACHINE/WEBROOT/APPHOST/{target.Site}{path}", .. site is null ? Array.Empty<string>() : [$"/LM/W3SVC/{site}/ROOT{path}"]];
-        HashSet<WindowsEvent> named = [.. all.Where(e => IsAboutPool(e, target.Pool) || e.Text.Contains(folder, StringComparison.OrdinalIgnoreCase) || names.Any(n => HasWhole(e.Text, n)))];
+        HashSet<WindowsEvent> named = [.. all.Where(e => IsAboutPool(e, entry.Project.LivePool) || e.Text.Contains(folder, StringComparison.OrdinalIgnoreCase) || names.Any(n => HasWhole(e.Text, n)))];
         foreach (WindowsEvent e in all)
         {
             bool isIts = named.Contains(e)
@@ -185,7 +185,7 @@ internal sealed partial class IisWork
         return answer switch
         {
             { Failure: { } failure } => Say(DeployState.FailedToStart, WhyNot(failure, answer.Detail, pool.Name, entry.Project.Kind, recent, made)),
-            { Code: > 0 } when entry.Project.Kind == DeployKind.Static && RootFileOf(application.Folder, target.Path) is { } file => Say(DeployState.FailedToStart,
+            { Code: > 0 } when entry.Project.Kind == DeployKind.Static && !entry.IsTheirs(live) && RootFileOf(application.Folder, target.Path) is { } file => Say(DeployState.FailedToStart,
                 $"It was built for the root of a website and will not find its files under {target.Path}: its page asks for {file}. Build it for {WebConfig.Href(target.Path)}, or give it a website of its own."),
             { Code: > 0 } => Say(DeployState.Running, null),
             { TimedOut: true } => Say(DeployState.Deployed, "It has not answered yet. A first start can take a while."),

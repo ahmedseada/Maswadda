@@ -66,7 +66,7 @@ public sealed class VariableOfferTests(ITestOutputHelper output) : IAsyncLifetim
         string[] withoutNames =
         [
             // Looking for something in the card.
-            "DataViewer: Filter data", "Database: Find a table", "Mail: Search in subject and sender", "Environment: Filter the output", "FolderShortcut: Find by name", "TeamsChat: Search your chats", "TodoFinder: Folder", "TodoFinder: Filter",
+            "DataViewer: Filter data", "Database: Find a table", "Mail: Search in subject and sender", "Deploy: Search", "Environment: Filter the output", "FolderShortcut: Find by name", "TeamsChat: Search your chats", "TodoFinder: Folder", "TodoFinder: Filter",
             // Compared or read exactly as written, so a name would never become its value.
             "TextDiff: Original label", "TextDiff: Original text", "TextDiff: Changed label", "TextDiff: Changed text", "DataViewer: Data source",
             // Numbers and colours.

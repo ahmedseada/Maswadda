@@ -56,7 +56,7 @@ public sealed partial class DeployIisView
 
             if (!row.IsOurs)
             {
-                menu.Add("iis.folder", "Folder…", FolderCommandOf(row), ActionGroups.Element, 1, toolTip: row.Folder); // a Deploy card's own folder is a version's
+                menu.Add("iis.folder", "Folder…", FolderCommandOf(row), ActionGroups.Element, 1, toolTip: row.Folder); // the folder of a Deploy card's project is its own to choose
             }
 
             menu.Add("iis.pool", "Application Pool…", PoolCommandOf(row), ActionGroups.Element, 2, toolTip: row.Pool);
@@ -192,18 +192,11 @@ public sealed partial class DeployIisView
 
     private async Task ChangePoolAsync(DeployIisRow row)
     {
-        if (_card.Runs?.Iis is not { } iis || _picture is not { } picture || _card.Dialogs is not { } dialogs || !await MayAsync(row, "Change the pool of"))
-        {
-            return;
-        }
-
-        string from = row.Pool;
-        DialogChoice? choice = await dialogs.PickAsync("Application pool", $"{NameOf(row)} runs in the one you choose.",
-            [.. picture.Pools.Select(p => new DialogChoice(p.Name, p.Name, DeployFormViewModel.AccountText(p)))], selectedKey: from);
-        if (choice is not null && _card.CanUse && !IisPlaces.Same(choice.Key, from))
+        if (await MayAsync(row, "Change the pool of"))
         {
             (string site, string path) = PlaceOf(row);
-            await RunAsync($"Moving {NameOf(row)}…", new DeployReach([site], [from, choice.Key], []), work => iis.SetPoolOfAsync(site, path, choice.Key, work.Token));
+            string name = NameOf(row);
+            await _card.ChangePoolAsync(name, site, path, row.Pool, (reach, change) => RunAsync($"Moving {name}…", reach, work => change(work.Token)));
         }
     }
 
@@ -225,9 +218,9 @@ public sealed partial class DeployIisView
 
     private async Task RemoveAsync(InstalledProject installed)
     {
-        if (_card.Runs?.Iis is { } iis && await _card.ConfirmAsync($"Remove “{installed.Name}” from IIS?", "It stops answering, and its files and versions on this computer's IIS are deleted. The published files in its card stay.", "Remove from IIS", DialogTone.Danger))
+        if (_card.Runs?.Iis is { } iis && await _card.ConfirmAsync($"Remove “{installed.Name}” from IIS?", "It stops answering, and its files and its backup on this computer's IIS are deleted. The published files in its card stay.", "Remove from IIS", DialogTone.Danger))
         {
-            await RunAsync($"Removing {installed.Name}…", DeployReach.OfProject(installed.ProjectId, installed.Target.Pool), work => iis.RemoveAsync(installed.ProjectId, work.Token));
+            await RunAsync($"Removing {installed.Name}…", DeployReach.OfProject(installed.ProjectId, installed.LivePool, installed.Target.Pool), work => iis.RemoveAsync(installed.ProjectId, work.Token));
         }
     }
 

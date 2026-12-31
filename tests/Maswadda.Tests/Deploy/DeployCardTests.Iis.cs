@@ -227,6 +227,14 @@ public sealed partial class DeployCardTests
         await RunAsync(root.PoolCommand);
         Assert.Contains("No Deploy card made this website.", _dialogs.Asked[0], StringComparison.Ordinal);
         Assert.Equal(["pool of legacy/ shop"], _iis.Taken());
+
+        // A pool of its own, whose login can be checked first.
+        bool canCheck = false;
+        _dialogs.Pick = "+new";
+        _windows.Form = f => (f.Name, canCheck) = ("legacy2", f.Account.Checks is not null);
+        await RunAsync(Assert.Single(((DeploySiteDetails)row.Details!).Applications).PoolCommand);
+        Assert.Equal(["create pool legacy2 ApplicationPool", "pool of legacy/ legacy2"], _iis.Taken());
+        Assert.True(canCheck);
         _windows.Form = f => f.Bindings = "8099";
         await RunAsync(site.AddressesCommand);
         Assert.Equal(["bindings legacy http::8099"], _iis.Taken());
@@ -466,6 +474,7 @@ public sealed partial class DeployCardTests
         await HiddenDesktop.ClickAsync(SmallCard.In<TextBox>(_padControl).Single(b => b.IsVisible && System.Windows.Automation.AutomationProperties.GetName(b) == "Search"));
         await HiddenDesktop.TypeAsync(_window, "spare");
         await Eventually.TrueAsync(() => Said(card.Iis).SequenceEqual(["Not used 1", "spare"]));
+        await HiddenDesktop.SettleAsync(); // its button came just now
         await ClickInCardAsync("Clear the search");
         Assert.False(card.Iis.HasSearch);
         await ClickInCardAsync("Refresh");
