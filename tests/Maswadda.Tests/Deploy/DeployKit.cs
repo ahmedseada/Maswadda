@@ -278,6 +278,15 @@ internal sealed partial class PretendIis : IIisManager
 
     public Task<ChangedFiles> GetChangedFilesAsync(Guid projectId, CancellationToken ct = default) => Task.FromResult(Changed);
 
+    /// <summary>What IIS runs an app from.</summary>
+    public string? Folder { get; set; }
+
+    public Task<string> LetSeeFolderAsync(string site, string path, CancellationToken ct = default)
+    {
+        Note($"see {site}{path}");
+        return Folder is { } there ? Task.FromResult(there) : throw new DeployException("Its folder is not there.");
+    }
+
     public Exception? PoolFails { get; set; }
 
     public Task SetPoolOfAsync(string site, string path, string pool, CancellationToken ct = default)

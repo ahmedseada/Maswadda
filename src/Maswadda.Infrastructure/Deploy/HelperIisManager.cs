@@ -80,6 +80,8 @@ public sealed partial class HelperIisManager(HelperFolder helper) : IIisManager,
 
     public Task<ChangedFiles> GetChangedFilesAsync(Guid projectId, CancellationToken ct = default) => AskAsync<ChangedFiles>(new DeployCommand.Changed(projectId), null, ct);
 
+    public Task<string> LetSeeFolderAsync(string site, string path, CancellationToken ct = default) => AskAsync<string>(new DeployCommand.LetSee(site, path), null, ct);
+
     public Task CreatePoolAsync(string name, IisAccount account, CancellationToken ct = default) => DoAsync(new DeployCommand.CreatePool(name, account), ct);
 
     public Task SetPoolAccountAsync(string name, IisAccount account, CancellationToken ct = default) => DoAsync(new DeployCommand.SetPoolAccount(name, account), ct);

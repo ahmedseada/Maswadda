@@ -122,7 +122,7 @@
                 <Button DockPanel.Dock="Right" x:Name="BusyLog" Command="{Binding LogCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Log: what it does now" AutomationProperties.Name="Log" Visibility="Collapsed">
                     <Path Data="{StaticResource IconDeployLog}" Style="{StaticResource DeployGlyphStyle}"/>
                 </Button>
-                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="200">
+                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="225">
                     <TextBlock x:Name="Detail" Text="{Binding Detail}" ToolTip="{Binding DetailTip}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,2,0" TextTrimming="CharacterEllipsis"/>
                     <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0">
                         <Button x:Name="Ask" Command="{Binding AskCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding AskText}" AutomationProperties.Name="{Binding AskName}">
@@ -139,6 +139,9 @@
                         </Button>
                         <Button x:Name="Open" Command="{Binding OpenCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding OpenTip}" AutomationProperties.Name="Open in the browser">
                             <Path Data="{StaticResource IconExternal}" Style="{StaticResource DeployGlyphStyle}"/>
+                        </Button>
+                        <Button x:Name="IisFolder" Command="{Binding IisFolderCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding IisFolderTip}" AutomationProperties.Name="Open its folder in IIS">
+                            <Path Data="{StaticResource IconFolder}" Style="{StaticResource DeployGlyphStyle}"/>
                         </Button>
                         <Button Command="{Binding LogCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Log" AutomationProperties.Name="Log">
                             <Path Data="{StaticResource IconDeployLog}" Style="{StaticResource DeployGlyphStyle}"/>
@@ -183,6 +186,7 @@
             <!-- What does not fit the width of the card is in the menu. -->
             <DataTrigger Binding="{Binding IsRoomy, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
                 <Setter TargetName="Republish" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="IisFolder" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="End" Property="MinWidth" Value="175"/>
             </DataTrigger>
             <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">

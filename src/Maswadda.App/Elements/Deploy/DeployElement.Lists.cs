@@ -199,6 +199,16 @@ public sealed partial class DeployElementViewModel
         }
     }
 
+    /// <summary>Opens the folder that IIS runs an app from. The helper lets the user read it first.</summary>
+    internal async Task OpenIisFolderAsync(string site, string path)
+    {
+        if (Runs?.Iis is { } iis)
+        {
+            Notice = null;
+            await OpenFolderAsync(await Task.Run(() => iis.LetSeeFolderAsync(site, path)));
+        }
+    }
+
     // ---------------------------------------------------------------- what a row can change
 
     internal void ToggleSetup(DeployRow row)

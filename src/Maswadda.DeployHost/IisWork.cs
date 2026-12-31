@@ -499,6 +499,39 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         iis.SetBindings(site.Name, wanted);
     }
 
+    /// <summary>The folder at a place of IIS. The user who asks may read it from then on, when it is one of ours.</summary>
+    public string LetSee(string siteName, string path)
+    {
+        StoredSite site = SiteIn(iis.Read(), siteName);
+        StoredApplication application = ApplicationIn(site, path);
+        string folder = application.Folder;
+        if (!Directory.Exists(folder))
+        {
+            throw new DeployException($"{folder} is not there.");
+        }
+
+        if (OwnerOf(_list.All(), site, application) is not null && !caller.Run(() => MayRead(folder)))
+        {
+            rights.LetReadToo(folder, [caller.User]);
+        }
+
+        return folder;
+
+        static bool MayRead(string folder)
+        {
+            try
+            {
+                using IEnumerator<string> first = Directory.EnumerateFileSystemEntries(folder).GetEnumerator();
+                first.MoveNext();
+                return true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
+
     public void SetFolder(string siteName, string path, string folder)
     {
         StoredIis now = iis.Read();

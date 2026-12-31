@@ -42,6 +42,29 @@ public sealed class IisBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task WhoAsksForTheLiveFolder_MayReadIt_AndNothingElse()
+    {
+        await DeployAsync(1);
+        await DeployAsync(2);
+        string live = _b.LiveFolder("Shop", "/"), me = _b.Caller.User.Value;
+        Assert.Equal(live, _b.Work.LetSee("Shop", "/"));
+        Assert.DoesNotContain(me, _b.Rights.Readers[live]); // it could read it already
+
+        _b.Caller.MayRead = () => _b.Rights.Readers[live].Contains(me);
+        string[] before = _b.Rights.Readers[live];
+        Assert.Equal(live, _b.Work.LetSee("Shop", "/"));
+        Assert.Equal([.. before, me], _b.Rights.Readers[live]);
+        _b.Work.LetSee("Shop", "/");
+        Assert.Equal([.. before, me], _b.Rights.Readers[live]); // once
+        Assert.Equal([live], _b.Rights.Readers.Where(r => r.Value.Contains(me)).Select(r => r.Key)); // not the backup, and not the others
+
+        // The next version is closed again until the user asks.
+        await DeployAsync(3);
+        Assert.DoesNotContain(me, _b.Rights.Readers[_b.LiveFolder("Shop", "/")]);
+        Assert.Throws<DeployException>(() => _b.Work.LetSee("Shop", "/other"));
+    }
+
+    [Fact]
     public async Task TheSameVersionAgain_GetsACleanFolder_AndLeavesTheBackup()
     {
         await DeployAsync(1);

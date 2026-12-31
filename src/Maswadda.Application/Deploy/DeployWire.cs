@@ -16,6 +16,7 @@ namespace Maswadda.Application.Deploy;
 [JsonDerivedType(typeof(Status), "status")]
 [JsonDerivedType(typeof(Log), "log")]
 [JsonDerivedType(typeof(Changed), "changed")]
+[JsonDerivedType(typeof(LetSee), "let-see")]
 [JsonDerivedType(typeof(CreatePool), "create-pool")]
 [JsonDerivedType(typeof(SetPoolAccount), "set-pool-account")]
 [JsonDerivedType(typeof(ChangePool), "pool")]
@@ -48,6 +49,8 @@ public abstract partial record DeployCommand
     public sealed record Log(Guid Project, int Limit) : DeployCommand;
 
     public sealed record Changed(Guid Project) : DeployCommand;
+
+    public sealed record LetSee(string Site, string Path) : DeployCommand;
 
     public sealed record Deploy(DeployRequest Request) : DeployCommand;
 

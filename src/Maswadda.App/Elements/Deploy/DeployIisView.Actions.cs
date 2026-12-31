@@ -83,7 +83,7 @@ public sealed partial class DeployIisView
 
     internal ICommand AccountCommandOf(DeployIisRow row) => Command(() => ChangeAccountAsync(row), "Account", row);
 
-    internal ICommand FilesCommandOf(DeployIisRow row) => new AsyncRelayCommand(() => _card.OpenFolderAsync(row.Folder), onError: ex => _card.Report("Open Folder", ex));
+    internal ICommand FilesCommandOf(DeployIisRow row) => new AsyncRelayCommand(() => _card.OpenIisFolderAsync(PlaceOf(row).Site, PlaceOf(row).Path), onError: ex => _card.Report("Open Folder", ex));
 
     /// <summary>In the browser.</summary>
     internal void Open(DeployIisRow row) => _card.Open(AddressOf(row));

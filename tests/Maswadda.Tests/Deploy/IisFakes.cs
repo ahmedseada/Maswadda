@@ -269,7 +269,12 @@ internal sealed partial class FakeAccounts : IAccounts
 
 internal sealed class FakeCaller : IAsCaller
 {
-    public T Run<T>(Func<T> read) => read();
+    public SecurityIdentifier User { get; } = new("S-1-5-21-1-2-3-1001");
+
+    /// <summary>Folders that this user may not read, unless they were let.</summary>
+    public Func<bool>? MayRead { get; set; }
+
+    public T Run<T>(Func<T> read) => MayRead is { } may && !may() && typeof(T) == typeof(bool) ? default! : read();
 }
 
 /// <summary>Asks the processes of the <see cref="FakeIis"/>: a .NET app makes its output file, pages come from the folder that the process knows.</summary>
@@ -429,6 +434,8 @@ internal sealed class IisWorkbench : IDisposable
 
     public FakeRights Rights { get; } = new();
 
+    public FakeCaller Caller { get; } = new();
+
     public FakeAccounts Accounts { get; } = new();
 
     public FakeProbe Probe { get; }
@@ -481,5 +488,5 @@ internal sealed class IisWorkbench : IDisposable
 
     public void Dispose() => Directory.Delete(Root, recursive: true);
 
-    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, new FakeCaller(), Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer, _ => FreeSpace);
+    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, Caller, Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer, _ => FreeSpace);
 }

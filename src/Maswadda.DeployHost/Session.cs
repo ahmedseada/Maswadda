@@ -121,6 +121,8 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
                 return await work.StatusAsync(c.Projects, ct).ConfigureAwait(false);
             case DeployCommand.Changed c:
                 return work.Changed(c.Project, ct);
+            case DeployCommand.LetSee c:
+                return work.LetSee(c.Site, c.Path);
             case DeployCommand.Log c:
                 return work.Log(c.Project, c.Limit);
             case DeployCommand.Deploy c:

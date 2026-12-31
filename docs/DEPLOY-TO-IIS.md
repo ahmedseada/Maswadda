@@ -177,9 +177,16 @@ says that it does not get the value; it keeps one that it has already. To give a
 together while it runs, open the variables of that project and set it there. On a card with one project it is always for that one.
 
 Only the eye shows a password or key. **Set** and the choice of another place hide it again. They are shown as dots, and the card keeps them encrypted for your Windows user. In IIS they are plain text in the
-`web.config`, which only administrators and the account of the app's pool can read. Apps that share a pool share that account, so each can
+`web.config`, which only administrators and the account of the app's pool can read. **Open its folder in IIS** lets your Windows user read
+that folder too, with its `web.config`, until the next deploy. Apps that share a pool share that account, so each can
 read the other's. Give an app with a password a pool of its own. An export holds only the names of secrets, unless you tick
 **Include these secret values**.
+
+## Open its folder in IIS
+
+Point at a project and choose the folder button, or **Open Folder in IIS** in its menu. It opens the folder that IIS runs the project from.
+Deployed folders are closed for everybody but administrators and the app's pool, so the click lets your Windows user read this one folder.
+Every deploy makes a new folder, which is closed again until you click. To change files there, Windows asks for an administrator.
 
 ## Update
 

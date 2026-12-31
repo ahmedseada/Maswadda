@@ -172,6 +172,8 @@ internal sealed class WindowsRights : IRights
 /// <summary>Reads the files to install with the rights of the user who asked, not with those of the helper.</summary>
 internal interface IAsCaller
 {
+    SecurityIdentifier User { get; }
+
     T Run<T>(Func<T> read);
 }
 

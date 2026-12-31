@@ -35,10 +35,10 @@ public sealed partial class DeployCardTests
 
         // Not connected: what needs IIS says so, on hover and in the menu.
         await RunAsync(card.RefreshCommand);
-        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Publish", true, "Publish"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Log", true, "Log"), ("Backup", true, "Backup"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
+        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Publish", true, "Publish"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Open its folder in IIS", false, NotConnected), ("Log", true, "Log"), ("Backup", true, "Backup"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
         Assert.Equal(
         [
-            "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", "Log", "Backup", "Set Up", "- Environment Variables…: It has no version yet. Publish it first: its published files are scanned.", "Rename",
+            "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", $"- Open Folder in IIS: {NotConnected}", "Log", "Backup", "Set Up", "- Environment Variables…: It has no version yet. Publish it first: its published files are scanned.", "Rename",
             "Choose Place…", $"- Application Pool…: {NotConnected}", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Clear Published", "Remove from This Card…"
         ], await MenuAsync(0));
 
@@ -83,7 +83,7 @@ public sealed partial class DeployCardTests
         List<string> opened = [];
         card.OpenAddress = opened.Add;
 
-        Assert.Equal([("Publish or redeploy", true), ("Republish", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Log", true), ("Backup", true), (RemoveIt, true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
+        Assert.Equal([("Publish or redeploy", true), ("Republish", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Open its folder in IIS", true), ("Log", true), ("Backup", true), (RemoveIt, true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
         await ClickAsync(0, "Stop");
         await Eventually.TrueAsync(() => row.StateText == "Stopped" && row.ToggleCommand.CanExecute(null));
         Assert.Contains("Redeploy…", await MenuAsync(0)); // also what IIS has already
@@ -103,6 +103,15 @@ public sealed partial class DeployCardTests
         await ClickAsync(0, "Open in the browser");
         await PickAsync(0, "Open in the Browser");
         Assert.Equal([row.Address, row.Address], opened);
+        _iis.Folder = _folder;
+        await HiddenDesktop.HoverAsync(Lines()[0]);
+        CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), "deploy-row-buttons", 1.5);
+        await ClickAsync(0, "Open its folder in IIS");
+        await Eventually.TrueAsync(() => _h.Shell.OpenedPaths.Contains(_folder));
+        _iis.Folder = null; // IIS lost it: the card says so
+        await PickAsync(0, "Open Folder in IIS");
+        await Eventually.TrueAsync(() => card.Notice?.Contains("Its folder is not there.", StringComparison.Ordinal) == true);
+        Assert.Equal(["see shop/", "see shop/"], _iis.Taken());
         await PickAsync(0, "Copy Address");
         await Eventually.TrueAsync(() => _h.Clipboard.LastSetText == row.Address);
         await PickAsync(0, "Copy Path");

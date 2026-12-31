@@ -60,7 +60,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         _h = await PadWorkspaceHarness.CreateAsync(dialogs: _dialogs, tools: new ElementTools(dialogs: _dialogs), appServices: h =>
         {
             _runs = Runs(h);
-            return new DictionaryServiceProvider(h.Services).Add(_runs).Add<IClipboardPort>(h.Clipboard).Add(MakeVariables(h)).Add<ISourceOutputs>(new SourceOutputs(Bin, new PretendGit()));
+            return new DictionaryServiceProvider(h.Services).Add(_runs).Add<IClipboardPort>(h.Clipboard).Add<IShellLauncherPort>(h.Shell).Add(MakeVariables(h)).Add<ISourceOutputs>(new SourceOutputs(Bin, new PretendGit()));
         });
         _pad = await _h.CreatePadAsync("Pad");
         _other = await _h.CreatePadAsync("Other");
@@ -926,7 +926,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     {
         DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
         Assert.Equal(["deploy.add", "deploy.publishAll", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.variables", "deploy.clear"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
-        Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.log", "deploy.backup", "deploy.setup", "deploy.variables", "deploy.rename", "deploy.place", "deploy.pool", "deploy.folder", "deploy.openFolder",
+        Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.iisFolder", "deploy.log", "deploy.backup", "deploy.setup", "deploy.variables", "deploy.rename", "deploy.place", "deploy.pool", "deploy.folder", "deploy.openFolder",
             "deploy.copyPath", "deploy.copy", "deploy.duplicate", "deploy.clear", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
         await RunAsync(card.Rows[0].DeployCommand);
         string[] menu = [.. card.Rows[0].BuildMenu().Select(a => a.Id)];

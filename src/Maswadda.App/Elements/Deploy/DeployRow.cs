@@ -47,6 +47,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         SourceCommand = Command(() => card.ChangeSourceAsync(this), () => WhyNotNow is null, "Project Folder");
         VariablesCommand = Command(() => card.ShowVariablesAsync(Project.Id), () => WhyNotVariables is null, "Environment Variables");
         CopyToFolderCommand = Command(() => card.CopyToFolderAsync(this), () => WhyNotCopied is null, "Copy to the Publish Folder");
+        IisFolderCommand = Command(() => _installed is { } there ? card.OpenIisFolderAsync(there.Target.Site, there.Target.Path) : Task.CompletedTask, () => WhyNotInIis is null, "Open the Folder in IIS");
         OpenFolderCommand = Command(() => card.OpenFolderAsync(DeployNames.FolderOfSource(Project.Source)), () => HasSource, "Open Folder");
         CopyPathCommand = new RelayCommand(() => card.Copy(Project.Source, "The path"), () => HasSource);
         DuplicateCommand = Command(() => card.DuplicateAsync(this), () => card.CanUse, "Duplicate");
@@ -101,7 +102,11 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public ICommand CopyToFolderCommand { get; }
 
+    /// <summary>The project's folder.</summary>
     public ICommand OpenFolderCommand { get; }
+
+    /// <summary>The folder that IIS runs it from.</summary>
+    public ICommand IisFolderCommand { get; }
 
     public ICommand CopyPathCommand { get; }
 
@@ -258,6 +263,8 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     public string RestartTip => WhyNotInIis ?? "Restart";
 
     public string OpenTip => AddressThere.Length > 0 ? $"Open {AddressThere}" : WhyNotInIis ?? "Its address is not known yet";
+
+    public string IisFolderTip => WhyNotInIis ?? "Open its folder in IIS. Your Windows user gets the right to read it.";
 
     /// <summary>A disabled action says one of these.</summary>
     private string? WhyNotNow => !_card.CanUse ? "The card can't be changed now"
@@ -466,6 +473,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         menu.Add("deploy.toggle", ToggleText, Command(() => _card.ToggleAsync(this, stops), () => WhyNotInIis is null, "Start or Stop"), ActionGroups.Element, 0, toolTip: WhyNotInIis);
         menu.Add("deploy.restart", "Restart", RestartCommand, ActionGroups.Element, 1, toolTip: WhyNotInIis ?? "Recycles its application pool");
         menu.Add("deploy.open", "Open in the Browser", OpenCommand, ActionGroups.Element, 2, toolTip: AddressThere.Length > 0 ? AddressThere : OpenTip);
+        menu.Add("deploy.iisFolder", "Open Folder in IIS", IisFolderCommand, ActionGroups.Element, 2, toolTip: IisFolderTip);
         menu.Add("deploy.log", "Log", LogCommand, ActionGroups.Element, 3);
         menu.Add("deploy.backup", "Backup", BackupCommand, ActionGroups.Element, 4, toolTip: "The last working version, to restore or delete");
         menu.Add("deploy.setup", IsExpanded ? "Close Setup" : "Set Up", ToggleSetupCommand, ActionGroups.Edit, 0, iconKey: "IconSettings", toolTip: "Name, environment, publish folder, place and account");
@@ -517,7 +525,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         OnPropertyChanged(string.Empty);
         foreach (ICommand command in new[]
         {
-            AskCommand, RepublishCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, LogCommand, BackupCommand, ReasonCommand, PlaceCommand, PoolCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
+            AskCommand, RepublishCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, IisFolderCommand, LogCommand, BackupCommand, ReasonCommand, PlaceCommand, PoolCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
         })
         {
             (command as RelayCommand)?.NotifyCanExecuteChanged();

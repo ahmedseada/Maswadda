@@ -164,6 +164,12 @@ public interface IIisManager
     /// <summary>What a deploy of the version that is live already would clean away.</summary>
     Task<ChangedFiles> GetChangedFilesAsync(Guid projectId, CancellationToken ct = default);
 
+    /// <summary>
+    /// The folder that IIS shows at a place. One that a Deploy card made is closed for everybody but administrators and its pool, so the
+    /// Windows user who asks gets the right to read that one. Any other folder stays as it is.
+    /// </summary>
+    Task<string> LetSeeFolderAsync(string site, string path, CancellationToken ct = default);
+
     Task CreatePoolAsync(string name, IisAccount account, CancellationToken ct = default);
 
     Task SetPoolAccountAsync(string name, IisAccount account, CancellationToken ct = default);
