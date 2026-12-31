@@ -32,7 +32,7 @@ public sealed partial class DeployCardTests
             VersionZipTests.Fill(published);
             await File.WriteAllTextAsync(Path.Combine(published, "assets", "keys.json"), "{\"key\":\"-----BEGIN " + "PRIVATE KEY-----\"}"); // no key, only what one starts with
             _publisher.Writes = published;
-            DeployElementViewModel card = await AddAsync(Project("shop", source: Source("shop")), Project("pages"));
+            DeployElementViewModel card = await AddAsync(Project("shop", source: Source("shop")) with { IisFolder = @"D:\Apps\shop" }, Project("pages"));
             await RunAsync(card.Rows[0].RepublishCommand);
             DeployVersion here = card.Rows[0].Project.Versions[0];
 
@@ -67,8 +67,9 @@ public sealed partial class DeployCardTests
 
             Assert.Equal(["shop", "pages"], _iis.Deployed.Select(d => d.Name));
             DeployRequest request = _iis.Deployed[0];
+            Assert.Equal([@"D:\Apps\shop", null], _iis.Deployed.Select(d => d.Folder)); // the folder in IIS goes along
             Assert.Equal(Path.Combine(_files.FolderOf(card.Id, request.ProjectId, here.Id), "files.zip"), request.From);
-            await server.DeployAsync(request with { Target = new DeployTarget("Default Web Site", "/shop", 0, "", "shop") });
+            await server.DeployAsync(request with { Target = new DeployTarget("Default Web Site", "/shop", 0, "", "shop"), Folder = null });
             VersionZipTests.AssertSame(published, server.LiveFolder("Default Web Site", "/shop"));
 
             // Without its zip file it says so, as with a folder.

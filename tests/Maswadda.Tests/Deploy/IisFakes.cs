@@ -27,6 +27,9 @@ internal sealed partial class FakeIis : IIisStore
     /// <summary>The name of a step, for example "CreateSite"; it fails once.</summary>
     public string? FailAt { get; set; }
 
+    /// <summary>Told before each step.</summary>
+    public Action<string>? Before { get; set; }
+
     /// <summary>The processes of each pool, as IIS counts them, with the applications that each of them knows.</summary>
     public List<FakeWorker> Processes { get; } = [];
 
@@ -184,6 +187,7 @@ internal sealed partial class FakeIis : IIisStore
     private void Do(string step)
     {
         Calls.Add(step);
+        Before?.Invoke(step);
         if (FailAt == step)
         {
             FailAt = null;
@@ -463,6 +467,9 @@ internal sealed class IisWorkbench : IDisposable
 
     public IisWork Work { get; private set; }
 
+    /// <summary>False as with the folder of the app on another drive than Maswadda's.</summary>
+    public bool IsOneDisk { get; set; } = true;
+
     public long FreeSpace { get; set; } = long.MaxValue;
 
     /// <summary>As after a restart of the helper: only the files and IIS know anything.</summary>
@@ -501,7 +508,23 @@ internal sealed class IisWorkbench : IDisposable
     /// <summary>The project's folder of Maswadda, with its output and the copies of what was there before.</summary>
     public string OwnFolder(Guid project) => Directory.GetDirectories(Places.Installed, $"*-{project.ToString("N")[..12]}").Single();
 
+    /// <summary>The folder of a version, as the list says.</summary>
+    public string FolderOf(Guid project, string version)
+    {
+        InstalledEntry entry = new InstalledList(Places, Rights).Find(project)!;
+        return Path.Combine(entry.Homes?.GetValueOrDefault(version) ?? Path.Combine(Places.Installed, entry.Folder), entry.Folders[version]);
+    }
+
+    /// <summary>The versions whose files are there. Nothing else may be left in the project's folder of Maswadda.</summary>
+    public string[] VersionsOf(Guid project)
+    {
+        InstalledEntry entry = new InstalledList(Places, Rights).Find(project)!;
+        Dictionary<string, string> all = entry.Folders.Keys.Where(v => Directory.Exists(FolderOf(project, v))).ToDictionary(v => FolderOf(project, v), v => v, StringComparer.OrdinalIgnoreCase);
+        Xunit.Assert.DoesNotContain(Directory.EnumerateDirectories(OwnFolder(project)), f => Path.GetFileName(f) != "logs" && !all.ContainsKey(f));
+        return [.. all.Values.Order(StringComparer.Ordinal)];
+    }
+
     public void Dispose() => Directory.Delete(Root, recursive: true);
 
-    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, Caller, Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer, _ => FreeSpace);
+    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, Caller, Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer, _ => FreeSpace, (_, _) => IsOneDisk);
 }

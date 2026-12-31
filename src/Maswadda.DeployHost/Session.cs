@@ -122,6 +122,8 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
                 return work.Log(c.Project, c.Limit);
             case DeployCommand.Deploy c:
                 return await work.DeployAsync(c.Request, step => _ = SayQuietlyAsync(new DeployAnswer(id, Step: step)), ct, turn).ConfigureAwait(false);
+            case DeployCommand.FindFolder c:
+                return work.FindFolder(c.Project, c.Name, c.Target, c.Folder);
             case DeployCommand.Switch c:
                 return await work.SwitchAsync(c.Project, c.Version, ct).ConfigureAwait(false);
             case DeployCommand.DeleteVersion c:

@@ -71,7 +71,7 @@ internal sealed partial class IisWork
             string from = new DirectoryInfo(there.Folder).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? there.Folder;
             string[] others =
             [
-                .. now.Sites.SelectMany(s => s.Applications.Select(a => a.Folder).Concat(s.Shown ?? [])).Append(places.Installed).Concat(_list.All().SelectMany(HomesOf))
+                .. now.Sites.SelectMany(s => s.Applications.Select(a => a.Folder).Concat(s.Shown ?? [])).Append(places.Installed).Concat(_list.All().SelectMany(FoldersOf))
                     .Where(f => f.Length > 0 && Names.IsIn(f, there.Folder) && !Names.Same(Path.TrimEndingDirectorySeparator(f), Path.TrimEndingDirectorySeparator(there.Folder)))
                     .Select(f => Path.TrimEndingDirectorySeparator(Path.Combine(from, Path.GetRelativePath(there.Folder, f))))
             ];

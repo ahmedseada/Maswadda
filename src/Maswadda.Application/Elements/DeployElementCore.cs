@@ -17,6 +17,10 @@ public sealed record DeployElementData
     /// <summary>The accounts the user chose, for the next computer.</summary>
     public IReadOnlyList<DeployPoolAccount> Accounts { get; init; } = [];
 
+    /// <summary>IIS runs each app of the card from a folder of its own in this one. Null for the usual place of each: in the folder of its website.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IisFolder { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeployCopy? CopyOf { get; init; }
 
@@ -150,7 +154,7 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     public static DeployProject Again(DeployProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
-        return project with { Id = Guid.NewGuid(), Versions = [], Target = null, Folder = null };
+        return project with { Id = Guid.NewGuid(), Versions = [], Target = null, Folder = null, IisFolder = null };
     }
 
     public void ChangeList(Guid id, Func<DeployList, DeployList> change)
@@ -189,6 +193,15 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
         : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(own)) is { Length: > 0 } above ? new DeployFolder(above, Path.GetFileName(Path.TrimEndingDirectorySeparator(own)))
         : new DeployFolder(own, DeployNames.FolderFrom(name));
 
+    public void SetIisFolder(string? folder) => Data = Data with { IisFolder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim() };
+
+    /// <summary>What a deploy says for <see cref="DeployRequest.Folder"/>: the project's own folder, or one with its name in that of the card.</summary>
+    public string? IisFolderOf(DeployProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return project.IisFolder ?? (Data.IisFolder is { } above ? Path.Combine(above, DeployNames.FolderFrom(project.Name)) : null);
+    }
+
     /// <summary>
     /// The text of a cleared card. Its list is a new one, so that the environment variables of the list before are not those of projects
     /// that are added now; an undo brings the old list back, and its variables with it.
@@ -196,7 +209,7 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     public static string Cleared() => new DeployElementCore(new DeployElementData { Lists = [new DeployList(Guid.NewGuid(), FirstList)] }).Save();
 
     /// <summary>Nothing on it is the user's.</summary>
-    public bool IsCleared => Data.Projects.Count == 0 && Data.Accounts.Count == 0 && Lists is [{ Name: FirstList, PublishFolder: "" }];
+    public bool IsCleared => Data.Projects.Count == 0 && Data.Accounts.Count == 0 && Data.IisFolder is null && Lists is [{ Name: FirstList, PublishFolder: "" }];
 
     /// <summary>The project whose files go to this folder already, or to one in it or around it.</summary>
     public DeployProject? UserOf(string folder, IReadOnlyCollection<Guid> except) =>
@@ -253,7 +266,19 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     public static string TextForExport(string? stored)
     {
         DeployElementData data = WithoutFolders(Load(stored).Data);
-        return new DeployElementCore(data with { CopyOf = null, Projects = [.. data.Projects.Select(p => p with { Source = string.Empty })] }).Save();
+        return new DeployElementCore(data with { CopyOf = null, IisFolder = null, Projects = [.. data.Projects.Select(p => p with { Source = string.Empty, IisFolder = null })] }).Save();
+    }
+
+    /// <summary>The folders in IIS are for the server that the card goes to, so they go along. Null of <paramref name="mayGo"/> means the usual one there.</summary>
+    public static string WithIisFolders(string exported, string? stored, Func<string?, string?> mayGo)
+    {
+        ArgumentNullException.ThrowIfNull(mayGo);
+        DeployElementCore card = Load(exported), from = Load(stored);
+        return new DeployElementCore(card.Data with
+        {
+            IisFolder = mayGo(from.Data.IisFolder),
+            Projects = [.. card.Data.Projects.Select(p => p with { IisFolder = mayGo(from.Find(p.Id)?.IisFolder) })]
+        }).Save();
     }
 
     public override string ToPlainText() => string.Join('\n', Data.Projects.Select(p => p.Name).Distinct());

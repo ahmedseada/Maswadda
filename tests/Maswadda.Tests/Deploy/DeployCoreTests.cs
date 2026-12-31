@@ -37,6 +37,37 @@ public sealed class DeployCoreTests
     }
 
     [Fact]
+    public void TheFolderInIis_IsTheProjectsOwn_OrOneInThatOfTheCard()
+    {
+        var core = new DeployElementCore();
+        var shop = new DeployProject { Name = "My: Shop" };
+        core.Put(shop);
+        Assert.Null(core.IisFolderOf(shop));
+        core.SetIisFolder(@" D:\Apps ");
+        core = DeployElementCore.Load(core.Save());
+        Assert.False(core.IsCleared);
+        Assert.Equal(@"D:\Apps\My- Shop", core.IisFolderOf(core.Find(shop.Id)!));
+        core.Put(shop with { IisFolder = @"E:\Shop" });
+        core = DeployElementCore.Load(core.Save());
+        Assert.Equal(@"E:\Shop", core.IisFolderOf(core.Find(shop.Id)!));
+        Assert.Equal(string.Empty, core.IisFolderOf(shop with { IisFolder = string.Empty }));
+        Assert.Null(DeployElementCore.Again(core.Find(shop.Id)!).IisFolder);
+
+        // It is for the server that an exported card goes to, unless it tells about this PC.
+        var text = new Maswadda.Application.AppExport.ExportText(["somebody"], [@"D:\Work"], []);
+        foreach ((string folder, string? there) in new (string, string?)[] { (@"E:\Shop", @"E:\Shop"), (@"C:\Users\Somebody\Shop", null), (@"D:\Work\Shop", null), ("", "") })
+        {
+            core.Put(shop with { IisFolder = folder });
+            string exported = DeployElementCore.WithIisFolders(text.CleanJson(DeployElementCore.TextForExport(core.Save())), core.Save(), text.FolderForOthers);
+            Assert.Equal((there, @"D:\Apps"), DeployElementCore.Load(exported) is var card ? (card.Data.Projects[0].IisFolder, card.Data.IisFolder) : default);
+        }
+
+        core.SetIisFolder(" ");
+        Assert.Null(core.IisFolderOf(shop));
+        Assert.DoesNotContain("IisFolder", new DeployElementCore().Save(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ACopy_HasProjectsOfItsOwn_AndAnExportNoSource()
     {
         var core = new DeployElementCore();

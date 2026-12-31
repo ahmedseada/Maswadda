@@ -142,6 +142,22 @@ internal static partial class Names
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
     }
 
+    /// <summary>With the whole names of folders that are there: "PROGRA~1" is Program Files.</summary>
+    public static string LongFolder(string folder)
+    {
+        if (!folder.Contains('~', StringComparison.Ordinal) || Path.GetDirectoryName(folder) is not { } above)
+        {
+            return folder;
+        }
+
+        above = LongFolder(above);
+        string name = Path.GetFileName(folder);
+        return Path.Combine(above, Directory.Exists(Path.Combine(above, name)) ? new DirectoryInfo(above).EnumerateFileSystemInfos(name).FirstOrDefault()?.Name ?? name : name);
+    }
+
+    /// <summary>The name of a folder in <c>C:\inetpub</c> that IIS or Maswadda uses.</summary>
+    public static bool IsOfInetpub(string name) => OfInetpub.Contains(name);
+
     public static bool IsIn(string path, string folder) =>
         (Path.TrimEndingDirectorySeparator(path) + "\\").StartsWith(Path.TrimEndingDirectorySeparator(folder) + "\\", StringComparison.OrdinalIgnoreCase);
 

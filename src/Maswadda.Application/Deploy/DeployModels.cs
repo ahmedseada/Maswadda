@@ -63,6 +63,13 @@ public sealed record DeployProject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Folder { get; init; }
 
+    /// <summary>
+    /// The very folder that IIS runs it from. Null for the card's <see cref="Elements.DeployElementData.IisFolder"/>, empty for the usual one
+    /// although the card has another.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IisFolder { get; init; }
+
     /// <summary>The <see cref="DeployList"/> it is in.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Guid List { get; init; }
