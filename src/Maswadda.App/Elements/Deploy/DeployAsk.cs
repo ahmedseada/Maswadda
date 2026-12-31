@@ -18,11 +18,10 @@ public sealed class DeployAskItem : ObservableObject
     private string _folderText = string.Empty;
 
     /// <param name="environments">The usual one first.</param>
-    /// <param name="published">The folder when it is published already.</param>
     /// <param name="cannotBuild">Why its source can't be published now; null when it can.</param>
-    internal DeployAskItem(DeployProject project, bool isNew, IReadOnlyList<string> environments, string? published = null, string? cannotBuild = null)
+    internal DeployAskItem(DeployProject project, IReadOnlyList<string> environments, string? cannotBuild = null)
     {
-        (Project, IsNew, Environments, Published, CannotBuild) = (project, isNew, environments, published, cannotBuild);
+        (Project, Environments, CannotBuild) = (project, environments, cannotBuild);
         (_name, _own) = (project.Name, project.Folder);
         _environment = environments.FirstOrDefault(e => e == project.Environment) ?? environments.FirstOrDefault() ?? project.Environment;
     }
@@ -30,17 +29,13 @@ public sealed class DeployAskItem : ObservableObject
     /// <summary>As it was before the question.</summary>
     public DeployProject Project { get; }
 
-    public bool IsNew { get; }
-
-    internal string? Published { get; }
-
     internal string? CannotBuild { get; }
 
     /// <summary>There is a source to build; a folder that is published already has none.</summary>
     public bool CanBuild => Project.Source.Length > 0;
 
     /// <summary>A project with versions is renamed on its row, because its folder gets the new name too.</summary>
-    public bool CanName => IsNew || Project.Versions.Count == 0;
+    public bool CanName => Project.Versions.Count == 0;
 
     public string Name
     {
@@ -54,7 +49,7 @@ public sealed class DeployAskItem : ObservableObject
         }
     }
 
-    public string Source => Published ?? Project.Source;
+    public string Source => Project.Source;
 
     public IReadOnlyList<string> Environments { get; }
 
@@ -107,7 +102,7 @@ public sealed class DeployAskItem : ObservableObject
 }
 
 /// <summary>
-/// The question on the card, before something is added and before a publish or deploy: which projects, with which name and environment,
+/// The question on the card before a publish or deploy: which projects, with which name and environment,
 /// where a copy goes, and what is done. Nothing is built or deployed before its button, which says what it does.
 /// </summary>
 public sealed class DeployAsk : ObservableObject
@@ -119,13 +114,12 @@ public sealed class DeployAsk : ObservableObject
     private string _listFolder;
     private int _round;
 
-    internal DeployAsk(DeployElementViewModel card, IReadOnlyList<DeployAskItem> items, bool isAdding, DeployAct act)
+    internal DeployAsk(DeployElementViewModel card, IReadOnlyList<DeployAskItem> items, DeployAct act)
     {
-        (_card, Items, IsAdding, _listFolder) = (card, items, isAdding, card.CurrentList.PublishFolder);
+        (_card, Items, _listFolder) = (card, items, card.CurrentList.PublishFolder);
         IReadOnlyList<DeployAct> can = Acts;
-        _act = can.Contains(act) ? act : can.Contains(DeployAct.PublishAndDeploy) && act != DeployAct.Publish && !isAdding ? DeployAct.PublishAndDeploy : can[0];
+        _act = can.Contains(act) ? act : can.Contains(DeployAct.PublishAndDeploy) && act != DeployAct.Publish ? DeployAct.PublishAndDeploy : can[0];
         AcceptCommand = new AsyncRelayCommand(() => card.AnswerAsync(this, Act), () => card.CanUse, ex => card.Report("Publish or Deploy", ex));
-        OnlyAddCommand = new AsyncRelayCommand(() => card.AnswerAsync(this, null), () => card.CanUse, ex => card.Report("Add to Deploy", ex));
         CancelCommand = new RelayCommand(() => card.CloseAsk(this));
         foreach (DeployAskItem item in items)
         {
@@ -137,21 +131,18 @@ public sealed class DeployAsk : ObservableObject
 
     public IReadOnlyList<DeployAskItem> Items { get; }
 
-    /// <summary>The projects are not on the card yet.</summary>
-    public bool IsAdding { get; }
-
     public bool HasTicks => Items.Count > 1;
 
-    public string Title => Items.Count > 1 ? IsAdding ? $"Add {Items.Count} projects" : "Which projects?" : IsAdding ? "Add a project" : Items[0].Project.Name;
+    public string Title => Items.Count > 1 ? "Which projects?" : Items[0].Project.Name;
 
     private bool CanBuild => Items.Any(i => i.CanBuild);
 
     /// <summary>What can be done with these projects.</summary>
     internal IReadOnlyList<DeployAct> Acts =>
     [
-        .. CanBuild || IsAdding ? [DeployAct.Publish] : Array.Empty<DeployAct>(),
-        .. IsAdding || (CanBuild && Items.All(i => i.Project.Versions.Count == 0)) ? [] : new[] { DeployAct.Deploy },
-        .. CanBuild || IsAdding ? [DeployAct.PublishAndDeploy] : Array.Empty<DeployAct>()
+        .. CanBuild ? [DeployAct.Publish] : Array.Empty<DeployAct>(),
+        .. CanBuild && Items.All(i => i.Project.Versions.Count == 0) ? [] : new[] { DeployAct.Deploy },
+        .. CanBuild ? [DeployAct.PublishAndDeploy] : Array.Empty<DeployAct>()
     ];
 
     public DeployAct Act
@@ -175,9 +166,6 @@ public sealed class DeployAsk : ObservableObject
     public bool HasActs => Acts.Count > 1;
 
     public string ActTip => TipOf(Act);
-
-    /// <summary>A folder that is published already is taken in any case, so there is nothing to leave out.</summary>
-    public bool CanOnlyAdd => IsAdding && CanBuild;
 
     /// <summary>The question where the copy goes makes sense.</summary>
     public bool HasWhere => CanBuild && Act != DeployAct.Deploy;
@@ -218,18 +206,14 @@ public sealed class DeployAsk : ObservableObject
 
     public ICommand AcceptCommand { get; }
 
-    /// <summary>Puts the projects on the card and builds nothing.</summary>
-    public ICommand OnlyAddCommand { get; }
-
     public ICommand CancelCommand { get; }
 
     /// <summary>Checks the ticked projects, also with a look at the disk, and says beside each one what is wrong.</summary>
-    /// <param name="act">Null when they are only added.</param>
-    internal async Task<bool> CheckAsync(DeployAct? act)
+    internal async Task<bool> CheckAsync(DeployAct act)
     {
         int round = ++_round;
         (DeployAskItem Item, string? Problem, DeployFolder? Folder)[] all = [.. Items.Select(i => (i, i.IsChecked ? ProblemOf(i, act) : null, FolderOf(i)))];
-        if (act is not (null or DeployAct.Deploy) && _card.Runs?.Folder is { } folder)
+        if (act != DeployAct.Deploy && _card.Runs?.Folder is { } folder)
         {
             all = await Task.Run(() => all.Select(a => a.Problem is null && a.Folder is { } to && a.Item is { IsChecked: true, CanBuild: true }
                 ? a with { Problem = folder.ProblemOf(to.Root, to.Name, a.Item.Project.Id, a.Item.Project.Source) } : a).ToArray());
@@ -255,18 +239,16 @@ public sealed class DeployAsk : ObservableObject
         _ => "Builds a new version and puts it on IIS"
     };
 
-    internal static string TextOf(DeployAct act, bool builds) => act switch
+    internal static string TextOf(DeployAct act) => act switch
     {
-        DeployAct.Publish => builds ? "Publish" : "Add",
+        DeployAct.Publish => "Publish",
         DeployAct.Deploy => "Deploy",
-        _ => builds ? "Publish and deploy" : "Add and deploy"
+        _ => "Publish and deploy"
     };
-
-    private string TextOf(DeployAct act) => TextOf(act, CanBuild);
 
     private DeployFolder? FolderOf(DeployAskItem item) => item.CanBuild ? DeployElementCore.FolderFor(item.Own, _listFolder, item.Name) : null;
 
-    private string? ProblemOf(DeployAskItem item, DeployAct? act)
+    private string? ProblemOf(DeployAskItem item, DeployAct act)
     {
         string name = DeployNames.Clean(item.Name);
         DeployAskItem[] others = [.. Items.Where(i => i != item && i.IsChecked)];
@@ -280,7 +262,7 @@ public sealed class DeployAsk : ObservableObject
             return $"“{name}” is on this card already. Choose another name.";
         }
 
-        if (act is not (null or DeployAct.Deploy) && item.CannotBuild is { } why)
+        if (act != DeployAct.Deploy && item.CannotBuild is { } why)
         {
             return why;
         }

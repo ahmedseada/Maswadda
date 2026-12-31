@@ -10,7 +10,7 @@ using Maswadda.Application.TestServers;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>How projects come onto the card, and the question before something is done with them.</summary>
+/// <summary>How projects come onto the card, and the question before something is done with them. Adding builds nothing and asks nothing.</summary>
 public sealed partial class DeployElementViewModel
 {
     private const int MaxAdded = 50;
@@ -22,6 +22,14 @@ public sealed partial class DeployElementViewModel
     public ICommand AddFileCommand { get; private set; } = null!;
 
     public ICommand PasteCommand { get; private set; } = null!;
+
+    public static string PublishAllText => "Builds a new version of every project of this list, one after another. IIS is not touched.";
+
+    /// <summary>Publishes every project of the list that has a source, each with its own environment and folder.</summary>
+    public ICommand PublishAllCommand { get; private set; } = null!;
+
+    /// <summary>A project that was added published has nothing to build.</summary>
+    public bool HasSources => Rows.Any(r => r.HasSource);
 
     public static string AskAllText => "Asks which projects, with which environment, and whether to publish, deploy or both";
 
@@ -52,12 +60,13 @@ public sealed partial class DeployElementViewModel
 
     private void MakeAddCommands()
     {
-        AddFolderCommand = new AsyncRelayCommand(() => PickFolder("Choose a project or a published folder") is { } folder ? AddAsync([folder]) : Task.CompletedTask, () => CanUse, ex => Report("Add a Folder", ex));
+        AddFolderCommand = new AsyncRelayCommand(() => PickFolder("Choose a project or a published folder") is { } folder ? AddAsync([folder]) : Task.CompletedTask, () => CanUse, ex => Report("Add a Folder", ex), allowReentrancy: true);
         AddFileCommand = new AsyncRelayCommand(
             () => Host?.CreateActionContext().Board.CreationServices?.PickFile("Choose the project", "Projects|*.csproj;*.fsproj;*.vbproj;*.sln;*.slnx;package.json;angular.json|All files (*.*)|*.*") is { Length: > 0 } file ? AddAsync([file]) : Task.CompletedTask,
-            () => CanUse, ex => Report("Add a Project", ex));
-        PasteCommand = new AsyncRelayCommand(PasteFromMenuAsync, () => CanUse, ex => Report("Paste", ex));
-        DropCommand = new AsyncRelayCommand<IReadOnlyList<string>>(paths => AddAsync(paths ?? []), _ => CanUse, ex => Report("Add to Deploy", ex));
+            () => CanUse, ex => Report("Add a Project", ex), allowReentrancy: true);
+        PasteCommand = new AsyncRelayCommand(PasteFromMenuAsync, () => CanUse, ex => Report("Paste", ex), allowReentrancy: true);
+        DropCommand = new AsyncRelayCommand<IReadOnlyList<string>>(paths => AddAsync(paths ?? []), _ => CanUse, ex => Report("Add to Deploy", ex), allowReentrancy: true);
+        PublishAllCommand = new AsyncRelayCommand(() => PublishAllAsync(Rows), () => CanUse && Rows.Any(r => r.WhyNotPublish is null), ex => Report("Publish All", ex), allowReentrancy: true);
         AskAllCommand = new AsyncRelayCommand(() => AskAsync(Rows), () => CanUse && Rows.Any(r => r.WhyNotDeploy is null), ex => Report("Publish or Deploy", ex));
     }
 
@@ -82,7 +91,7 @@ public sealed partial class DeployElementViewModel
         return true;
     }
 
-    /// <summary>Looks what the paths are and asks. Nothing is on the card or built before the answer.</summary>
+    /// <summary>Looks what the paths are and puts the projects on the card. Nothing is built.</summary>
     internal async Task AddAsync(IReadOnlyList<string> paths)
     {
         if (paths.Count == 0 || Runs is null)
@@ -106,7 +115,7 @@ public sealed partial class DeployElementViewModel
             found.AddRange(here.Where(f => f.Problem is null));
         }
 
-        await AskToAddAsync(found, notes);
+        await PutOnCardAsync(found, notes);
     }
 
     /// <summary>The projects of an Environment card, with the names and environments they have there.</summary>
@@ -123,7 +132,7 @@ public sealed partial class DeployElementViewModel
 
         if (!IsDisposed && CanUse)
         {
-            await AskToAddAsync([.. found.Where(f => f.Problem is null)], projects.Count == 0 ? [$"{card.Title} has no project that can be published."] : [.. found.Select(f => f.Problem).OfType<string>()]);
+            await PutOnCardAsync([.. found.Where(f => f.Problem is null)], projects.Count == 0 ? [$"{card.Title} has no project that can be published."] : [.. found.Select(f => f.Problem).OfType<string>()]);
         }
     }
 
@@ -132,41 +141,47 @@ public sealed partial class DeployElementViewModel
     /// <param name="KeepsName">The user gave the name.</param>
     private sealed record Found(string Path, string Name, string Folder, DeployKind Kind, IReadOnlyList<string> Environments, bool IsPublished = false, string? Problem = null, bool KeepsName = false, string Environment = "");
 
-    private async Task AskToAddAsync(IReadOnlyList<Found> found, List<string> notes)
+    private async Task PutOnCardAsync(IReadOnlyList<Found> found, List<string> notes)
     {
-        List<DeployAskItem> items = Ask is { IsAdding: true } open ? [.. open.Items] : [];
-        List<string> known = [];
-        foreach (Found one in found.DistinctBy(f => Path.TrimEndingDirectorySeparator(f.Path), StringComparer.OrdinalIgnoreCase))
-        {
-            if (!one.IsPublished && (ElementCore.FindSource(one.Path)?.Name ?? items.FirstOrDefault(i => IisPlaces.Same(i.Source, one.Path))?.Name) is { } name)
-            {
-                known.Add(name);
-                continue;
-            }
-
-            items.Add(new DeployAskItem(new DeployProject
-            {
-                Name = one.KeepsName && !IsUsed(one.Name) ? one.Name : DeployNames.Suggest(one.Name, one.Folder, IsUsed),
-                Kind = one.Kind, Source = one.IsPublished ? string.Empty : one.Path, List = CurrentList.Id, Environment = one.Environment
-            }, isNew: true, one.Environments, one.IsPublished ? one.Path : null));
-        }
-
-        if (known.Count > 0)
+        Found[] all = [.. found.DistinctBy(f => Path.TrimEndingDirectorySeparator(f.Path), StringComparer.OrdinalIgnoreCase)];
+        string[] known = [.. all.Where(f => !f.IsPublished).Select(f => ElementCore.FindSource(f.Path)?.Name).OfType<string>()];
+        Found[] fresh = [.. all.Where(f => f.IsPublished || ElementCore.FindSource(f.Path) is null)];
+        if (known.Length > 0)
         {
             notes.Add($"Already here: {string.Join(", ", known)}");
         }
 
-        DeployAct act = Runs is { } runs ? await runs.LastActAsync() : DeployAct.Publish;
-        await OnUiAsync(() =>
+        Notice = notes.Count == 0 ? null : string.Join('\n', notes);
+        if (fresh.Length == 0)
         {
-            Notice = notes.Count == 0 ? null : string.Join('\n', notes);
-            if (items.Count > 0)
+            return;
+        }
+
+        List<(Guid Project, string Folder)> published = [];
+        await ApplyAsync(core =>
+        {
+            foreach (Found one in fresh)
             {
-                Ask = new DeployAsk(this, items, isAdding: true, act);
+                var project = new DeployProject
+                {
+                    Name = one.KeepsName && !IsUsed(one.Name) ? one.Name : DeployNames.Suggest(one.Name, one.Folder, IsUsed),
+                    Kind = one.Kind, Source = one.IsPublished ? string.Empty : one.Path, List = core.Current.Id,
+                    Environment = one.Environments.Count == 0 || one.Environments.Contains(one.Environment) ? one.Environment : one.Environments[0]
+                };
+                core.Put(project);
+                if (one.IsPublished)
+                {
+                    published.Add((project.Id, one.Path));
+                }
             }
+
+            bool IsUsed(string name) => core.IsUsed(name, core.Current.Id);
         });
 
-        bool IsUsed(string name) => ElementCore.IsUsed(name, CurrentList.Id) || items.Any(i => IisPlaces.Same(i.Name, name));
+        foreach ((Guid project, string folder) in published)
+        {
+            await TakeFolderAsync(project, folder);
+        }
     }
 
     /// <summary>Tells a project, a folder with several projects and a published folder apart. Not for the UI thread.</summary>
@@ -189,7 +204,7 @@ public sealed partial class DeployElementViewModel
         }
         catch (DeployException ex)
         {
-            // Several projects are in it: the user ticks those that are meant.
+            // Several projects are in it.
             List<Found> several = [];
             foreach (string source in PublishPlan.CanPublish(path) ? LauncherGuess.For(path, LauncherGuess.DefaultTypes).Apps.Select(SourceOf).Distinct(StringComparer.OrdinalIgnoreCase) : [])
             {
@@ -291,7 +306,7 @@ public sealed partial class DeployElementViewModel
                 }
             }
 
-            Ask = new DeployAsk(this, items, isAdding: false, first);
+            Ask = new DeployAsk(this, items, first);
         });
 
         async Task<DeployAskItem> LookAsync(DeployRow row)
@@ -299,16 +314,16 @@ public sealed partial class DeployElementViewModel
             DeployProject project = row.Project;
             if (project.Source.Length == 0 || runs.Publisher is not { } publisher)
             {
-                return new DeployAskItem(project, isNew: false, []);
+                return new DeployAskItem(project, []);
             }
 
             try
             {
-                return new DeployAskItem(project, isNew: false, (await Task.Run(() => publisher.LookAsync(project.Source))).Environments);
+                return new DeployAskItem(project, (await Task.Run(() => publisher.LookAsync(project.Source))).Environments);
             }
             catch (DeployException ex)
             {
-                return new DeployAskItem(project, isNew: false, [], cannotBuild: ex.Message);
+                return new DeployAskItem(project, [], cannotBuild: ex.Message);
             }
         }
     }
@@ -322,8 +337,7 @@ public sealed partial class DeployElementViewModel
     }
 
     /// <summary>Does what the button of the question says.</summary>
-    /// <param name="act">Null to add the projects and do nothing with them.</param>
-    internal async Task AnswerAsync(DeployAsk ask, DeployAct? act)
+    internal async Task AnswerAsync(DeployAsk ask, DeployAct act)
     {
         if (Ask != ask || Runs is not { } runs || !await ask.CheckAsync(act) || IsDisposed || !CanUse || Ask != ask)
         {
@@ -341,35 +355,21 @@ public sealed partial class DeployElementViewModel
 
             foreach (DeployAskItem item in chosen)
             {
-                DeployProject? now = core.Find(item.Project.Id);
-                if (now is not null || item.IsNew)
+                if (core.Find(item.Project.Id) is { } now)
                 {
-                    core.Put((now ?? item.Project) with { Name = item.CanName ? DeployNames.Clean(item.Name) : (now ?? item.Project).Name, Environment = item.Environment, Folder = item.Own });
+                    core.Put(now with { Name = item.CanName ? DeployNames.Clean(item.Name) : now.Name, Environment = item.Environment, Folder = item.Own });
                 }
             }
         });
-        if (act is { } remembered)
-        {
-            await runs.RememberAsync(remembered);
-        }
-
-        foreach (DeployAskItem item in chosen.Where(i => i.Published is not null))
-        {
-            await TakeFolderAsync(item.Project.Id, item.Published!);
-        }
-
+        await runs.RememberAsync(act);
         DeployRow[] rows = [.. Rows.Where(r => chosen.Any(c => c.Project.Id == r.Project.Id))];
         if (act is DeployAct.Deploy or DeployAct.PublishAndDeploy)
         {
             await DeployAllAsync(rows, publishes: act == DeployAct.PublishAndDeploy);
         }
-        else if (act == DeployAct.Publish)
+        else
         {
-            // One after another: projects of one solution build the same libraries.
-            foreach (DeployRow row in rows.Where(r => r.Project.Source.Length > 0))
-            {
-                await PublishAsync(row.Project);
-            }
+            await PublishAllAsync(rows);
         }
     }
 

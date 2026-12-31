@@ -1,9 +1,4 @@
-using System.Buffers.Binary;
 using System.IO.Enumeration;
-using System.Reflection.Emit;
-using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
-using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -13,9 +8,13 @@ using Maswadda.Application.Launcher;
 namespace Maswadda.Application.Deploy;
 
 /// <param name="Where">Where the app reads it, for the user: "Shop.dll", "launchSettings.json".</param>
-public sealed record NeededVariable(string Name, IReadOnlyList<string> Where);
+public sealed record NeededVariable(string Name, IReadOnlyList<string> Where)
+{
+    /// <summary>The app asks only for Windows' own variable of this name. A value that IIS gives the app does not reach it.</summary>
+    public bool OnlyWindows { get; init; }
+}
 
-/// <summary>The environment variables that an app reads by name, from its published files and, when it is there, its source.</summary>
+/// <summary>The environment variables that an app reads by name, from its published files. Those of an npm project are from its source.</summary>
 /// <param name="Launch">The values of launchSettings.json, for a computer that develops it.</param>
 /// <param name="Own">What the web.config that the project brings sets already.</param>
 /// <param name="Environments">For which there is a settings file, such as appsettings.Staging.json.</param>
@@ -26,6 +25,8 @@ public sealed record AppVariables(
 {
     /// <summary>Not all of its code could be looked into, so it can read more than <see cref="Needed"/>.</summary>
     public bool IsUnsure { get; init; }
+
+    public const string NotPublished = "Not published yet, so it could not be scanned.";
 
     public const string PutTogether = "Names that an app puts together while it runs can't be found. Add them below.";
 
@@ -46,16 +47,13 @@ public static partial class AppVariableScan
     private const long MaxAll = 256L * 1024 * 1024;
     private const int MaxNames = 500;
 
-    private static readonly HashSet<string> CodeOfNet = new(StringComparer.OrdinalIgnoreCase) { ".cs", ".vb", ".fs", ".razor", ".cshtml" };
     private static readonly HashSet<string> CodeOfNode = new(StringComparer.OrdinalIgnoreCase) { ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte", ".astro" };
     private static readonly HashSet<string> SettingFiles = new(StringComparer.OrdinalIgnoreCase) { ".json", ".config", ".xml", ".ini", ".yml", ".yaml", ".toml", ".properties" };
 
     /// <summary>What the build tools set themselves.</summary>
     private static readonly HashSet<string> OfBuild = new(StringComparer.OrdinalIgnoreCase) { "NODE_ENV", "MODE", "DEV", "PROD", "SSR", "BASE_URL", "CI", "npm_package_version", "npm_package_name" };
 
-    private static readonly Dictionary<ushort, OperandType> Operands = typeof(OpCodes).GetFields().Where(f => f.FieldType == typeof(OpCode)).Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => (ushort)o.Value, o => o.OperandType);
-
-    /// <param name="source">The project's folder or file; empty when it is not on this computer.</param>
+    /// <param name="source">The project's folder or file; empty when it is not on this computer. Of a .NET project only its launchSettings.json is read, for values.</param>
     /// <param name="folder">The published files; null when there are none yet.</param>
     public static AppVariables Read(DeployKind kind, string source, string? folder, CancellationToken ct = default)
     {
@@ -68,124 +66,21 @@ public static partial class AppVariableScan
             return OfPages(found, plan);
         }
 
-        string? note = null;
-        bool isUnsure = folder is null;
+        string? note = AppVariables.NotPublished;
+        bool isUnsure = true;
         if (folder is not null)
         {
             note = Published(found, folder);
             isUnsure = note is not null || found.HasLeftOut;
         }
 
-        if (plan is { Tool: PublishTool.DotNet })
+        if (plan is { Tool: PublishTool.DotNet } && Path.Combine(plan.Folder, "Properties", "launchSettings.json") is var file && File.Exists(file) && found.Text(file) is { } launch)
         {
-            Source(found, plan.Folder);
-            isUnsure = false;
+            Launch(found, launch);
         }
 
         found.Add(VariableRules.Environment, "ASP.NET Core");
         return new AppVariables(found.All(), found.Launch, found.Own, [.. new[] { folder, plan?.Folder }.OfType<string>().SelectMany(EnvironmentsIn).Append("Production").Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)], AtBuild: false, note) { IsUnsure = isUnsure };
-    }
-
-    /// <summary>The names that a program or library gives to Environment.GetEnvironmentVariable and ExpandEnvironmentVariables as they are.</summary>
-    public static IReadOnlyList<string> InProgram(string file, CancellationToken ct = default)
-    {
-        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            using FileStream stream = File.OpenRead(file);
-            using var program = new PEReader(stream);
-            if (!program.HasMetadata)
-            {
-                return [];
-            }
-
-            MetadataReader reader = program.GetMetadataReader();
-            Dictionary<int, string> asks = [];
-            foreach (MemberReferenceHandle handle in reader.MemberReferences)
-            {
-                MemberReference member = reader.GetMemberReference(handle);
-                if (member.Parent.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)member.Parent) is var type
-                    && reader.StringComparer.Equals(type.Name, "Environment") && reader.StringComparer.Equals(type.Namespace, "System")
-                    && reader.GetString(member.Name) is "GetEnvironmentVariable" or "ExpandEnvironmentVariables")
-                {
-                    asks[MetadataTokens.GetToken(handle)] = reader.GetString(member.Name);
-                }
-            }
-
-            if (asks.Count == 0)
-            {
-                return [];
-            }
-
-            foreach (MethodDefinitionHandle handle in reader.MethodDefinitions)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (reader.GetMethodDefinition(handle).RelativeVirtualAddress is > 0 and var at && program.GetMethodBody(at).GetILBytes() is { } code)
-                {
-                    InMethod(code, reader, asks, names);
-                }
-            }
-        }
-        catch (Exception ex) when (ex is BadImageFormatException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or OverflowException)
-        {
-            // No program of .NET, or a broken one: what was found so far counts.
-        }
-
-        return [.. names];
-    }
-
-    /// <summary>A text is meant when it is loaded directly before the call, with at most the number of the second parameter between.</summary>
-    private static void InMethod(byte[] code, MetadataReader reader, Dictionary<int, string> asks, HashSet<string> names)
-    {
-        string? text = null;
-        int since = 0;
-        for (int at = 0; at < code.Length;)
-        {
-            ushort operation = code[at++];
-            if (operation == 0xFE && at < code.Length)
-            {
-                operation = (ushort)(0xFE00 | code[at++]);
-            }
-
-            if (!Operands.TryGetValue(operation, out OperandType operand))
-            {
-                return;
-            }
-
-            int size = operand switch
-            {
-                OperandType.InlineNone => 0,
-                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-                OperandType.InlineVar => 2,
-                OperandType.InlineI8 or OperandType.InlineR => 8,
-                OperandType.InlineSwitch => at + 4 <= code.Length ? 4 + (4 * BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(at))) : -1,
-                _ => 4
-            };
-            if (size < 0 || at + size > code.Length)
-            {
-                return;
-            }
-
-            if (operation == 0x72) // ldstr
-            {
-                (text, since) = (reader.GetUserString(MetadataTokens.UserStringHandle(BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(at)) & 0xFFFFFF)), 0);
-            }
-            else if (operation is 0x28 or 0x6F && text is not null && asks.TryGetValue(BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(at)), out string? asked)) // call, callvirt
-            {
-                names.UnionWith(asked == "GetEnvironmentVariable" ? [text] : Percent().Matches(text).Select(m => m.Groups["name"].Value));
-                text = null;
-            }
-            else if (!(operation is >= 0x15 and <= 0x20 && since == 0)) // the number of EnvironmentVariableTarget
-            {
-                text = null;
-            }
-            else
-            {
-                since++;
-            }
-
-            at += size;
-        }
     }
 
     private static string? Published(Found found, string folder)
@@ -204,24 +99,16 @@ public static partial class AppVariableScan
             note = "Its program is one file, so its code can't be looked into. Add the names below that it reads.";
         }
 
-        foreach (string program in there)
-        {
-            if (found.MayRead(program, MaxProgram))
-            {
-                foreach (string name in InProgram(program, found.Ct))
-                {
-                    found.Add(name, Path.GetFileName(program));
-                }
-            }
-            else
-            {
-                found.HasLeftOut = true;
-            }
-        }
-
+        string[] small = [.. there.Where(p => found.MayRead(p, MaxProgram))];
+        found.HasLeftOut = small.Length < there.Length;
         foreach (string file in Directory.EnumerateFiles(folder).Where(IsSetting))
         {
             Setting(found, file);
+        }
+
+        foreach (ReadName read in ProgramVariables.Read(small, found.Ct).Where(r => !r.IsKey || !found.Settings.Contains(r.Name)))
+        {
+            found.Add(read.Name, read.Program, read.OnlyWindows);
         }
 
         return note;
@@ -251,36 +138,6 @@ public static partial class AppVariableScan
         }
 
         return own;
-    }
-
-    private static void Source(Found found, string folder)
-    {
-        foreach (string file in Files(found, folder))
-        {
-            string name = Path.GetFileName(file);
-            if (CodeOfNet.Contains(Path.GetExtension(name)) && found.Text(file) is { } code)
-            {
-                foreach (Match match in AskedInCode().Matches(code))
-                {
-                    if (match.Groups["name"].Success)
-                    {
-                        found.Add(match.Groups["name"].Value, name);
-                    }
-                    else
-                    {
-                        found.Add(Percent().Matches(match.Groups["text"].Value).Select(m => m.Groups["name"].Value), name);
-                    }
-                }
-            }
-            else if (VariableRules.Same(name, "launchSettings.json") && found.Text(file) is { } launch)
-            {
-                Launch(found, launch);
-            }
-            else if (VariableRules.Same(Path.GetDirectoryName(file), folder) && IsSetting(file))
-            {
-                Setting(found, file);
-            }
-        }
     }
 
     /// <summary>The profile that <c>dotnet run</c> takes comes first; another one adds only what it does not have.</summary>
@@ -325,10 +182,28 @@ public static partial class AppVariableScan
         {
             WebConfig(found, text);
         }
+        else if (name.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase))
+        {
+            Settings(found, text);
+        }
 
         // Two digits of an address such as %C3%A9 are no name, and log formats have small ones in ${}.
         found.Add(Percent().Matches(text).Select(m => m.Groups["name"].Value).Where(n => !(n.Length == 2 && n.All(char.IsAsciiHexDigit))), name);
         found.Add(Braces().Matches(text).Select(m => m.Groups["name"].Value), name);
+    }
+
+    /// <summary>The app's own settings are no environment variables, however they are written.</summary>
+    private static void Settings(Found found, string text)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(text, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            found.Settings.UnionWith(document.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement.EnumerateObject().Select(p => p.Name) : []);
+        }
+        catch (JsonException)
+        {
+            // The app says what is wrong with it.
+        }
     }
 
     private static void WebConfig(Found found, string text)
@@ -413,6 +288,7 @@ public static partial class AppVariableScan
     private sealed class Found(CancellationToken ct)
     {
         private readonly Dictionary<string, List<string>> _names = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool> _onlyWindows = new(StringComparer.OrdinalIgnoreCase);
         private long _read;
 
         public CancellationToken Ct => ct;
@@ -420,11 +296,15 @@ public static partial class AppVariableScan
         /// <summary>A program was too big to be read.</summary>
         public bool HasLeftOut { get; set; }
 
+        /// <summary>The keys at the top of the app's settings files.</summary>
+        public HashSet<string> Settings { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         public Dictionary<string, string> Launch { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<string, string> Own { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public bool Add(string name, string where)
+        /// <param name="onlyWindows">See <see cref="NeededVariable.OnlyWindows"/>; null when the place says nothing about it.</param>
+        public bool Add(string name, string where, bool? onlyWindows = null)
         {
             if (!VariableRules.IsOffered(name) || (_names.Count >= MaxNames && !_names.ContainsKey(name)))
             {
@@ -434,6 +314,11 @@ public static partial class AppVariableScan
             if (!_names.TryGetValue(name, out List<string>? places))
             {
                 _names[name] = places = [];
+            }
+
+            if (onlyWindows is { } only)
+            {
+                _onlyWindows[name] = _onlyWindows.GetValueOrDefault(name, true) && only;
             }
 
             if (places.Count < 5 && !places.Contains(where, StringComparer.OrdinalIgnoreCase))
@@ -452,7 +337,7 @@ public static partial class AppVariableScan
             }
         }
 
-        public IReadOnlyList<NeededVariable> All() => [.. _names.Select(n => new NeededVariable(n.Key, n.Value)).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase)];
+        public IReadOnlyList<NeededVariable> All() => [.. _names.Select(n => new NeededVariable(n.Key, n.Value) { OnlyWindows = _onlyWindows.GetValueOrDefault(n.Key) }).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase)];
 
         public bool MayRead(string file, long most)
         {
@@ -485,9 +370,6 @@ public static partial class AppVariableScan
 
     [GeneratedRegex(@"\$\{(?:environment:|env:)(?<name>[A-Za-z_][A-Za-z0-9_]{0,100})[:}]|\$\{(?<name>[A-Z][A-Z0-9_]{1,100})(?::?-[^}]*)?\}")]
     private static partial Regex Braces();
-
-    [GeneratedRegex("""\bGetEnvironmentVariable\s*\(\s*@?"(?<name>[^"\\\r\n]{1,200})"|\bExpandEnvironmentVariables\s*\(\s*@?"(?<text>[^"\r\n]{1,1000})"|\bEnviron\s*\(\s*"(?<name>[^"\r\n]{1,200})"\s*\)""")]
-    private static partial Regex AskedInCode();
 
     [GeneratedRegex("""\b(?:import\.meta|process|_NGX_ENV_)\.env(?:\.|\?\.|\[\s*['"`])(?<name>[A-Za-z_]\w{0,100})|\b_NGX_ENV_\.(?<name>[A-Z]\w{0,100})|\b(?<name>NG_APP_\w{1,100})""")]
     private static partial Regex AskedInScript();

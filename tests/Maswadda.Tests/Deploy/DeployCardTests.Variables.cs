@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Maswadda.Tests.Deploy;
 
-/// <summary>The environment variables on the card: how their window is opened, what every deploy asks first, and that values follow their projects.</summary>
+/// <summary>The environment variables on the card: how their window is opened, that no deploy opens it, and that values follow their projects.</summary>
 public sealed partial class DeployCardTests
 {
     private readonly PretendComputer _computer = new();
@@ -26,7 +26,7 @@ public sealed partial class DeployCardTests
     private VariableSetter _setter = null!;
     private IDeployVariables _variables = null!;
 
-    /// <summary>What a test does in the window; without it a deploy goes on without values.</summary>
+    /// <summary>What a test does in the window; without it the window only opens.</summary>
     private Func<DeployVariablesViewModel, Task>? _answer;
 
     private bool _showsRealWindow;
@@ -46,7 +46,7 @@ public sealed partial class DeployCardTests
 
             await model.LoadAsync();
             _askedFor.Add([.. model.Projects.Select(p => p.Name)]);
-            await (_answer?.Invoke(model) ?? (model.IsBeforeDeploy ? model.WithoutCommand.ExecuteAsync() : Task.CompletedTask));
+            await (_answer?.Invoke(model) ?? Task.CompletedTask);
         });
     }
 
@@ -54,12 +54,12 @@ public sealed partial class DeployCardTests
     private static Task ShowRealAsync(DeployVariablesViewModel model) =>
         (Task)typeof(DeployVariableWindows).GetMethod("ShowAsync", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, [model])!;
 
-    /// <summary>A folder whose program reads these names.</summary>
+    /// <summary>A project that reads these names once it is published.</summary>
     private string Reads(string name, params string[] variables)
     {
         string folder = Source(name);
         File.WriteAllText(Path.Combine(folder, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
-        File.WriteAllText(Path.Combine(folder, "Program.cs"), string.Join('\n', variables.Select(v => $"_ = Environment.GetEnvironmentVariable(\"{v}\");")));
+        ReadsFile.Write(folder, variables);
         return folder;
     }
 
@@ -117,13 +117,15 @@ public sealed partial class DeployCardTests
         await CloseAsync(window);
         Assert.True(InSetup("Environment variables").IsEnabled);
 
-        // Before a deploy: Cancel by a click, and nothing happened.
-        await PickAsync(1, "Publish and Deploy");
+        // The button on the card.
+        await ClickInCardAsync("Scan variables");
         window = await OpenedAsync();
-        Assert.True(((DeployVariablesViewModel)window.DataContext).IsBeforeDeploy);
-        await ClickAsync(SmallCard.In<Button>(window).Single(b => b.IsVisible && Equals(b.Content, "Cancel")));
-        await Eventually.TrueAsync(() => card.Rows[1].VariablesCommand.CanExecute(null));
-        Assert.Equal((0, 0, 1, false), (_publisher.Requests.Count, _iis.Taken().Length, card.Rows[1].Project.Versions.Count, card.Rows[1].IsBusy));
+        Assert.Equal(["shop", "admin"], ((DeployVariablesViewModel)window.DataContext).Projects.Select(p => p.Name));
+        await CloseAsync(window);
+
+        // A deploy opens no window.
+        await RunAsync(card.Rows[1].DeployCommand);
+        Assert.Equal(("Running", 0), (card.Rows[1].StateText, Windows().Length));
 
         async Task<DeployVariablesWindow> OpenedAsync()
         {
@@ -151,57 +153,22 @@ public sealed partial class DeployCardTests
     [InlineData("all")]
     [InlineData("move")]
     [InlineData("version")]
-    public async Task EveryDeploy_AsksOnceBeforeAnythingIsDone_AndCancelLeavesAllAsItWas(string how)
+    public async Task NoDeploy_OpensTheWindow_AndEachBringsWhatIsSet(string how)
     {
         DeployElementViewModel card = await AddAsync(Project("shop", versions: 2, source: Reads("shop", "SHOP_DB")), Project("admin", source: Reads("admin", "ADMIN_KEY")), Project("site"));
         DeployRow row = card.Rows[0];
         if (how is "move" or "version")
         {
             await RunAsync(row.DeployCommand);
-            await _store.DeleteAsync(card.Id); // as if nobody was asked
             _windows.Place = w => w.Port = "8099";
-            _askedFor.Clear();
         }
 
-        _iis.Taken();
-        string before = await StoredAsync(card.Id);
-        string[] folders = Folders();
-        _answer = model =>
-        {
-            Assert.Equal((0, 0), (_publisher.Requests.Count, _iis.Calls.Count));
-            model.CancelCommand.Execute(null);
-            return Task.CompletedTask;
-        };
-        await DoAsync();
-        Assert.Single(_askedFor);
-        Assert.Equal((0, 0), (_publisher.Requests.Count, _iis.Taken().Length));
-        Assert.Equal(folders, Folders());
-        Assert.Equal(DeployElementCore.Load(before).Data.Projects.Select(p => (p.Target, string.Join(',', p.Versions.Select(v => v.Id)))), DeployElementCore.Load(await StoredAsync(card.Id)).Data.Projects.Select(p => (p.Target, string.Join(',', p.Versions.Select(v => v.Id)))));
-        Assert.Null(card.Notice);
-
-        // The same again with a value: one window for all, before the first publish, and the value is there at the deploy.
-        _askedFor.Clear();
-        _answer = async model =>
-        {
-            Assert.Equal((0, 0), (_publisher.Requests.Count, _iis.Calls.Count));
-            foreach (VariableRowViewModel variable in model.Rows.Where(r => r.NeedsLook))
-            {
-                variable.Value = "typed";
-            }
-
-            await model.SetAllCommand.ExecuteAsync();
-        };
+        await KeepAsync(card.Id, string.Empty, null, "SHOP_DB", "typed");
         int done = _iis.Deployed.Count;
         await DoAsync();
-        Assert.Equal(how is "question" or "all" ? ["shop", "admin"] : ["shop"], Assert.Single(_askedFor).Where(p => p != "site"));
+        Assert.Empty(_askedFor);
         Assert.Equal("typed", _iis.Deployed.Skip(done).Single(d => d.Name == "shop").Variables!.Single(v => v.Name == "SHOP_DB").Value);
         Assert.Equal(how is "both" or "question for one" ? 1 : how == "question" ? 2 : 0, _publisher.Requests.Count);
-        if (how is "question" or "all")
-        {
-            Assert.Equal("typed", _iis.Deployed.Single(d => d.Name == "admin").Variables!.Single(v => v.Name == "ADMIN_KEY").Value);
-        }
-
-        string[] Folders() => [.. Directory.EnumerateDirectories(_files.Root, "*", SearchOption.AllDirectories).Order()];
 
         async Task DoAsync()
         {
@@ -231,45 +198,43 @@ public sealed partial class DeployCardTests
         }
     }
 
-    /// <summary>With real deploys: nobody is asked twice for a name, but for one that only the next version reads.</summary>
     [Fact]
-    public async Task AfterDeployWithout_ANewVersionAsksOnlyForNewNames()
+    public async Task TheScanButton_NeedsAPublishedApp_AndOnlyAClickScans()
     {
-        string source = Reads("shop", "SHOP_DB");
-        DeployElementViewModel card = await AddAsync(Project("shop", source: source));
-        List<string[]> asks = [];
-        _answer = async model =>
-        {
-            Assert.True(model.IsBeforeDeploy);
-            IReadOnlyList<string> known = (await _store.ReadAsync(card.Id)).Asked.GetValueOrDefault(card.Rows[0].Project.Id) ?? [];
-            asks.Add([.. model.Rows.Where(r => r.NeedsLook).Select(r => r.Name).Except(known)]);
-            await model.WithoutCommand.ExecuteAsync();
-        };
-        await RunAsync(card.Rows[0].PublishAndDeployCommand);
-        _h.Clock.Advance(TimeSpan.FromMinutes(1));
-        await RunAsync(card.Rows[0].PublishAndDeployCommand);
-        Assert.Equal([["SHOP_DB"]], asks);
-        Assert.Equal(2, _iis.Deployed.Select(d => d.Version.Id).Distinct().Count());
+        DeployElementViewModel card = await AddAsync();
+        await RunAsync(card.DropCommand, new[] { Reads("shop", "SHOP_DB"), Reads("admin", "ADMIN_KEY") });
+        Assert.Equal((false, "Publish an app first: its published files are scanned"), (card.VariablesCommand.CanExecute(null), card.ScanTip));
+        Assert.Equal((false, true), (card.Rows[0].VariablesCommand.CanExecute(null), card.Rows[0].VariablesTip.Contains("Publish it first", StringComparison.Ordinal)));
 
-        await File.AppendAllTextAsync(Path.Combine(source, "Program.cs"), "\n_ = Environment.GetEnvironmentVariable(\"SHOP_MAIL\");");
-        _h.Clock.Advance(TimeSpan.FromMinutes(1));
-        await RunAsync(card.Rows[0].PublishAndDeployCommand);
-        _h.Clock.Advance(TimeSpan.FromMinutes(1));
-        await RunAsync(card.Rows[0].PublishAndDeployCommand);
-        Assert.Equal([["SHOP_DB"], ["SHOP_MAIL"]], asks);
-        Assert.Equal(4, _iis.Deployed.Count);
+        await RunAsync(card.Rows[0].PublishCommand);
+        await RunAsync(card.Ask!.AcceptCommand);
+        Assert.Equal((true, true, false), (card.VariablesCommand.CanExecute(null), card.Rows[0].VariablesCommand.CanExecute(null), card.Rows[1].VariablesCommand.CanExecute(null)));
+        Assert.Empty(_askedFor);
+
+        // All apps of the card are in the window; the one without files says so.
+        string[] names = [];
+        _answer = model =>
+        {
+            names = [.. model.Rows.Select(r => r.Name)];
+            return Task.CompletedTask;
+        };
+        await RunAsync(card.VariablesCommand);
+        Assert.Equal(["shop", "admin"], Assert.Single(_askedFor));
+        Assert.Contains("SHOP_DB", names);
+        Assert.DoesNotContain("ADMIN_KEY", names);
+        await RunAsync(card.PublishAllCommand);
+        await RunAsync(card.VariablesCommand);
+        Assert.Contains("ADMIN_KEY", names);
     }
 
     [Fact]
     public async Task DeployingWhatIsLive_SaysSo_AndBringsChangedVariables()
     {
         DeployElementViewModel card = await AddAsync(Project("Vars API", source: Reads("api", "COLOR", "API_KEY")), Project("Vars Report", source: Reads("report", "COLOR")), Project("Site"));
-        _answer = model => model.WithoutCommand.ExecuteAsync();
         await RunAsync(card.DeployAllCommand);
         Assert.Equal(3, _iis.Deployed.Count);
         Guid api = card.Rows[0].Project.Id, report = card.Rows[1].Project.Id;
         _iis.Taken();
-        _askedFor.Clear();
 
         // Nothing differs.
         await DeployAsync(card.Rows[0]);
@@ -324,7 +289,7 @@ public sealed partial class DeployCardTests
         _publisher.Gate.SetResult();
         await run;
         Assert.Equal("late", Assert.Single(_iis.Deployed[0].Variables!).Value);
-        Assert.Single(_askedFor);
+        Assert.Empty(_askedFor);
     }
 
     [Fact]
@@ -372,6 +337,7 @@ public sealed partial class DeployCardTests
         await KeepAsync(card.Id, string.Empty, card.Rows[0].Project.Id, "OWN", "1");
         _dialogs.Prompt = "Live";
         await RunAsync(Choice(card.ListChoices, "deploy.list.copy"));
+        await RunAsync(card.PublishAllCommand);
         Assert.Equal("OWN=1 SHOP_DB=test", await ValuesAsync(card, card.Rows[0]));
 
         // The window keeps to its list, also when the card shows another one meanwhile.
@@ -393,12 +359,12 @@ public sealed partial class DeployCardTests
         _dialogs.Prompt = "Empty";
         await RunAsync(Choice(card.ListChoices, "deploy.list.new"));
         await RunAsync(card.DropCommand, new[] { Reads("more", "SHOP_DB") });
-        await RunAsync(card.Ask!.OnlyAddCommand);
+        await RunAsync(card.PublishAllCommand);
         Assert.Equal(string.Empty, await ValuesAsync(card, card.Rows[0]));
 
         // An export takes each list's own values, and the next start those of lists that are gone.
         DeployElementCore core = DeployElementCore.Load(await StoredAsync(card.Id));
-        VariableProject[] projects = [.. core.Data.Projects.Select(p => new VariableProject(p.Id, p.Name, p.Kind, p.Source, null, "", false))];
+        VariableProject[] projects = [.. core.Data.Projects.Select(p => new VariableProject(p.Id, p.Name, p.Kind, p.Source, p.Versions.Count == 0 ? null : _files.FolderOf(card.Id, p.Id, p.Versions[0].Id), "", false))];
         DeployVariables exported = (await _setter.ForExportAsync(card.Id, id => DeployVariables.KeyOf(core.Find(id)!.List), projects))(false);
         Assert.Equal(["test", "live", null], exported.Suggested.Where(s => s.Name == "SHOP_DB").Select(s => s.Value));
         await RunAsync(card.ListChoices[1].Command!);
@@ -464,7 +430,7 @@ public sealed partial class DeployCardTests
         await RunAsync(card.ClearContentCommand);
         Assert.False(card.HasContent);
         await RunAsync(card.DropCommand, new[] { shop });
-        await RunAsync(card.Ask!.OnlyAddCommand);
+        await RunAsync(card.PublishAllCommand);
         Assert.Equal(string.Empty, await ValuesAsync(card, card.Rows[0]));
         _answer = model =>
         {
@@ -475,8 +441,11 @@ public sealed partial class DeployCardTests
         await RunAsync(card.Rows[0].VariablesCommand);
         Assert.Equal(2, _askedFor.Count);
 
-        Assert.True(await _h.Board.UndoAsync());
-        Assert.True(await _h.Board.UndoAsync());
+        while (Card(card.Id).Rows is not [{ Project.Versions.Count: > 0 } first] || await ValuesAsync(card, first) != "SHOP_DB=before")
+        {
+            Assert.True(await _h.Board.UndoAsync());
+        }
+
         Assert.Equal("SHOP_DB=before", await ValuesAsync(card, Card(card.Id).Rows[0]));
         Assert.True(await _h.Board.RedoAsync());
         await StartAgainAsync();
@@ -630,7 +599,6 @@ public sealed partial class DeployCardTests
             await PictureAsync(new DeployVariablesViewModel(On(card), _setter, card.Rows[0].Project.Id), "one-project");
             await PictureAsync(new DeployVariablesViewModel(On(card), _setter, card.Rows[0].Project.Id), "secret", async model => await model.Rows.Single(r => r.Name == "SHOP_API_KEY").RevealCommand.ExecuteAsync());
             await _store.DeleteAsync(card.Id);
-            await PictureAsync(new DeployVariablesViewModel(On(card), _setter, deploying: [.. card.Rows.Select(r => r.Project.Id)]), "before-deploy");
             await RemoveCardsAsync();
             _iis.Reset();
 

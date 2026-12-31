@@ -184,9 +184,6 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
             wish.Name, wish.State, wish is { State: VariableState.Set, IsSecret: false } ? wish.Value : null, wish is { State: VariableState.Set, IsSecret: true, Value: { } secret } ? protector.Protect(secret) : null, wish.IsSecret, at);
     }
 
-    public Task AskedAsync(Guid card, IReadOnlyDictionary<Guid, IReadOnlyList<string>> names, CancellationToken ct = default) =>
-        store.ChangeAsync(card, v => names.Aggregate(v, (all, n) => all.WithAsked(n.Key, n.Value)), ct);
-
     /// <summary>What IIS should have in a project, for the helper.</summary>
     /// <param name="found">What the project reads. Without it no secret of the card goes along.</param>
     public IReadOnlyList<VariableChange> ChangesOf(DeployVariables variables, string list, Guid project, AppVariables? found)

@@ -25,7 +25,7 @@ public sealed class VariableScanTests : IDisposable
     public async Task APublishedApp_IsReadFromItsPrograms()
     {
         Write("Lib/Lib.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
-        Write("Lib/Lib.cs", "namespace Lib; public static class Reads { public static string? It() => System.Environment.GetEnvironmentVariable(\"SCAN_LIBRARY\", System.EnvironmentVariableTarget.Machine); }");
+        Write("Lib/Lib.cs", "namespace Lib; public interface ISettings { string? Get(string prefix, string name); } public sealed class Settings : ISettings { public string? Get(string prefix, string name) => System.Environment.GetEnvironmentVariable(name); } public static class Reads { public static string? It() => System.Environment.GetEnvironmentVariable(\"SCAN_LIBRARY\", System.EnvironmentVariableTarget.Machine) ?? System.Environment.GetEnvironmentVariable(\"SCAN_LIBRARY\", System.EnvironmentVariableTarget.User); public static async System.Threading.Tasks.Task<string?> LateAsync(string name) { await System.Threading.Tasks.Task.Yield(); return System.Environment.GetEnvironmentVariable(name); } }");
         Write("App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include=\"../Lib/Lib.csproj\" /></ItemGroup></Project>");
         Write("App/Program.cs", """
             using System;
@@ -36,6 +36,21 @@ public sealed class VariableScanTests : IDisposable
             Console.WriteLine("SCAN_ONLY_TEXT");
             Func<string?> late = () => Environment.GetEnvironmentVariable("SCAN_LAMBDA") ?? Lib.Reads.It();
             Console.WriteLine(late());
+            string chosen = args.Length > 1 ? "SCAN_ONE" : "SCAN_OTHER";
+            Console.WriteLine(Environment.GetEnvironmentVariable(chosen));
+            foreach (string name in new[] { "SCAN_LIST_1", "SCAN_LIST_2" })
+            {
+                Console.WriteLine(Environment.GetEnvironmentVariable(name));
+            }
+
+            Lib.ISettings settings = new Lib.Settings();
+            Console.WriteLine(settings.Get("SCAN_NO_NAME", Names.Constant) + settings.Get("x", Names.Field) + await Lib.Reads.LateAsync("SCAN_LATE"));
+
+            static class Names
+            {
+                public const string Constant = "SCAN_CONSTANT";
+                public static readonly string Field = "SCAN_FIELD";
+            }
             """);
         string output = Path.Combine(_root, "out");
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = Path.Combine(_root, "App") };
@@ -51,26 +66,29 @@ public sealed class VariableScanTests : IDisposable
         Assert.True(process.ExitCode == 0, said + await errors);
 
         AppVariables found = AppVariableScan.Read(DeployKind.AspNetCore, string.Empty, output);
-        Assert.Equal(["ASPNETCORE_ENVIRONMENT", "SCAN_EXPANDED", "SCAN_LAMBDA", "SCAN_LIBRARY", "SCAN_PLAIN"], found.Needed.Select(n => n.Name));
+        Assert.Equal(["ASPNETCORE_ENVIRONMENT", "SCAN_CONSTANT", "SCAN_EXPANDED", "SCAN_FIELD", "SCAN_LAMBDA", "SCAN_LATE", "SCAN_LIBRARY", "SCAN_LIST_1", "SCAN_LIST_2", "SCAN_ONE", "SCAN_OTHER", "SCAN_PLAIN"], found.Needed.Select(n => n.Name));
+        Assert.Equal(["SCAN_LIBRARY"], found.Needed.Where(n => n.OnlyWindows).Select(n => n.Name));
         Assert.Equal(["Lib.dll"], found.Needed.Single(n => n.Name == "SCAN_LIBRARY").Where);
     }
 
     [Fact]
-    public void TheSource_AndSettingsFiles_GiveNames_ButNoSettingKeys()
+    public void PublishedSettingsFiles_GiveNames_ButNoSettingKeys_AndTheSourceOnlyItsLaunchValues()
     {
         Write("App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
         Write("App/Data/Store.cs", "var x = Environment.GetEnvironmentVariable(\"FROM_CODE\"); Environment.ExpandEnvironmentVariables(\"%IN_TEXT%/%TEMP%\");");
-        Write("App/obj/Other.cs", "Environment.GetEnvironmentVariable(\"FROM_OBJ\")");
-        Write("App/appsettings.json", """{"ConnectionStrings":{"Shop":"Server=%DB_SERVER%;Password=${DB_PASSWORD}"},"Address":"http://x/%C3%A9/a%20b","Log":"${date} ${message}"}""");
-        Write("App/appsettings.Staging.json", "{}");
-        Write("App/nlog.config", "<nlog dir=\"${environment:LOG_FOLDER}\" />");
-        Write("App/web.config", "<configuration><system.webServer><aspNetCore><environmentVariables><environmentVariable name=\"OWN\" value=\"1\" /><environmentVariable name=\"ASPNETCORE_PORT\" value=\"1\" /></environmentVariables></aspNetCore></system.webServer></configuration>");
+        Write("Out/appsettings.json", """{"ConnectionStrings":{"Shop":"Server=%DB_SERVER%;Password=${DB_PASSWORD}"},"Address":"http://x/%C3%A9/a%20b","Log":"${date} ${message}"}""");
+        Write("Out/appsettings.Staging.json", "{}");
+        Write("Out/nlog.config", "<nlog dir=\"${environment:LOG_FOLDER}\" />");
+        Write("Out/web.config", "<configuration><system.webServer><aspNetCore><environmentVariables><environmentVariable name=\"OWN\" value=\"1\" /><environmentVariable name=\"ASPNETCORE_PORT\" value=\"1\" /></environmentVariables></aspNetCore></system.webServer></configuration>");
         Write("App/Properties/launchSettings.json", """{"profiles":{"IIS Express":{"commandName":"IISExpress","environmentVariables":{"ASPNETCORE_ENVIRONMENT":"Other"}},"App":{"commandName":"Project","environmentVariables":{"ASPNETCORE_ENVIRONMENT":"Development","LAUNCH":"here"}}}}""");
 
-        AppVariables found = AppVariableScan.Read(DeployKind.AspNetCore, Path.Combine(_root, "App"), null);
-        Assert.Equal(["ASPNETCORE_ENVIRONMENT", "DB_PASSWORD", "DB_SERVER", "FROM_CODE", "IN_TEXT", "LAUNCH", "LOG_FOLDER", "OWN"], found.Needed.Select(n => n.Name));
+        AppVariables found = AppVariableScan.Read(DeployKind.AspNetCore, Path.Combine(_root, "App"), Path.Combine(_root, "Out"));
+        Assert.Equal(["ASPNETCORE_ENVIRONMENT", "DB_PASSWORD", "DB_SERVER", "LAUNCH", "LOG_FOLDER", "OWN"], found.Needed.Select(n => n.Name));
         Assert.Equal(("Development", "here", "1"), (found.Launch["ASPNETCORE_ENVIRONMENT"], found.Launch["LAUNCH"], found.Own["OWN"]));
         Assert.Equal(["Production", "Staging"], found.Environments);
+        AppVariables before = AppVariableScan.Read(DeployKind.AspNetCore, Path.Combine(_root, "App"), null);
+        Assert.Equal((AppVariables.NotPublished, true), (before.Note, before.IsUnsure));
+        Assert.DoesNotContain(before.Needed, n => n.Name == "FROM_CODE");
     }
 
     [Fact]
@@ -90,8 +108,8 @@ public sealed class VariableScanTests : IDisposable
     public void ABrokenProgram_IsNoError()
     {
         string broken = Write("a.dll", "MZ no program");
-        Assert.Empty(AppVariableScan.InProgram(broken));
-        Assert.Empty(AppVariableScan.InProgram(Write("b.dll", string.Empty)));
+        Assert.Empty(ProgramVariables.Read([broken]));
+        Assert.Empty(ProgramVariables.Read([Write("b.dll", string.Empty)]));
     }
 
     /// <summary>Real ones of every kind: most programs ask for no variable at all, some are not of .NET.</summary>
@@ -100,8 +118,8 @@ public sealed class VariableScanTests : IDisposable
     {
         string[] programs = [.. new[] { AppContext.BaseDirectory, Path.GetDirectoryName(typeof(object).Assembly.Location)! }.SelectMany(f => Directory.EnumerateFiles(f, "*.dll"))];
         Assert.True(programs.Length > 100);
-        Assert.Contains(programs.Select(p => AppVariableScan.InProgram(p)), n => n.Count > 0);
-        Assert.Empty(AppVariableScan.InProgram(typeof(Xunit.Abstractions.ITestOutputHelper).Assembly.Location));
+        Assert.Contains(programs.Select(p => ProgramVariables.Read([p])), n => n.Count > 0);
+        Assert.Empty(ProgramVariables.Read([typeof(Xunit.Abstractions.ITestOutputHelper).Assembly.Location]));
     }
 
     [Fact]

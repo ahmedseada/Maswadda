@@ -410,6 +410,7 @@ internal sealed class PretendPublisher : IDeployPublisher
         }
 
         await File.WriteAllTextAsync(Path.Combine(request.Destination, "shop.dll"), "program", ct);
+        ReadsFile.Copy(request.Source, request.Destination);
     }
 }
 

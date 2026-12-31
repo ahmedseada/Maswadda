@@ -47,7 +47,7 @@ public sealed class DeployVariableFiles : IDisposable
                     HashSet<Guid> there = [.. core.Data.Projects.Select(p => p.Id)];
                     HashSet<string> lists = [.. core.Lists.Select(l => DeployVariables.KeyOf(l.Id))];
                     DeployVariables all = await _store.ReadAsync(card).ConfigureAwait(false);
-                    if (all.Projects.Keys.Concat(all.Asked.Keys).Concat(all.Suggested.Select(s => s.Project)).Any(p => !there.Contains(p)) || all.SameAs.Count > 0 || all.Card.Keys.Any(k => !lists.Contains(k)))
+                    if (all.Projects.Keys.Concat(all.Suggested.Select(s => s.Project)).Any(p => !there.Contains(p)) || all.SameAs.Count > 0 || all.Card.Keys.Any(k => !lists.Contains(k)))
                     {
                         await _store.ChangeAsync(card, v => v.OnlyFor(there).OnlyLists(lists)).ConfigureAwait(false);
                     }

@@ -5,20 +5,16 @@ using Maswadda.Application.Deploy;
 namespace Maswadda.App.Elements;
 
 /// <summary>
-/// The environment variables of a Deploy card or of one of its projects. Before a deploy the same window asks for what is missing;
-/// then nothing is written until the deploy begins.
+/// The environment variables of a Deploy card or of one of its projects.
 /// </summary>
 public sealed class DeployVariablesViewModel : ObservableObject
 {
     private readonly IVariableCard _card;
     private readonly VariableSetter _setter;
     private readonly Guid? _project;
-    private readonly IReadOnlyCollection<Guid>? _deploying;
     private readonly CancellationTokenSource _closed = new();
     private readonly HashSet<string> _added = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<(string Name, Guid Project)> _own = [];
-    private readonly List<VariableWish> _waiting = [];
-    private readonly Dictionary<(string Name, Guid? Project, VariableTarget Target), VariableWrite> _taken = [];
 
     /// <summary>Also those that are not shown, see <see cref="ShowRows"/>.</summary>
     private readonly List<VariableRowViewModel> _all = [];
@@ -34,16 +30,13 @@ public sealed class DeployVariablesViewModel : ObservableObject
     private bool _isBusy;
 
     /// <param name="project">Only this one; null for the card.</param>
-    /// <param name="deploying">The window stands before a deploy of these; null when the user opened it.</param>
-    public DeployVariablesViewModel(IVariableCard card, VariableSetter setter, Guid? project = null, IReadOnlyCollection<Guid>? deploying = null)
+    public DeployVariablesViewModel(IVariableCard card, VariableSetter setter, Guid? project = null)
     {
         _card = card ?? throw new ArgumentNullException(nameof(card));
         _setter = setter ?? throw new ArgumentNullException(nameof(setter));
-        _deploying = deploying;
-        _project = project ?? (deploying is { Count: 1 } ? deploying.First() : null);
-        Projects = [.. card.Projects.Where(p => (_project is null || p.Id == _project) && deploying?.Contains(p.Id) != false)];
-        SetAllCommand = new AsyncRelayCommand(SetAllAsync, () => !IsLoading && !IsBusy && (IsBeforeDeploy || Rows.Any(r => r.IsForAll)), Fail);
-        WithoutCommand = new AsyncRelayCommand(FinishAsync, () => !IsLoading && !IsBusy, Fail);
+        _project = project;
+        Projects = [.. card.Projects.Where(p => _project is null || p.Id == _project)];
+        SetAllCommand = new AsyncRelayCommand(() => SetAsync([.. Rows.Where(r => r.IsForAll)]), () => !IsLoading && !IsBusy && Rows.Any(r => r.IsForAll), Fail);
         CancelCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
         AddCommand = new RelayCommand(Add, () => !IsLoading && NewName.Trim().Length > 0);
         RestartCommand = new AsyncRelayCommand(RestartAsync, () => !IsBusy, Fail);
@@ -55,20 +48,9 @@ public sealed class DeployVariablesViewModel : ObservableObject
 
     public ObservableCollection<VariableRowViewModel> Rows { get; } = [];
 
-    public bool IsBeforeDeploy => _deploying is not null;
-
     public string Title => _project is not null && Projects.Count == 1 ? $"Environment variables of {Projects[0].Name}" : "Environment variables";
 
-    /// <summary>The user goes on with the deploy.</summary>
-    public bool IsAccepted { get; private set; }
-
-    public string SetAllLabel => IsBeforeDeploy ? "Set All and Deploy" : "Set All";
-
-    public string CloseLabel => IsBeforeDeploy ? "Cancel" : "Close";
-
     public AsyncRelayCommand SetAllCommand { get; }
-
-    public AsyncRelayCommand WithoutCommand { get; }
 
     public RelayCommand CancelCommand { get; }
 
@@ -102,7 +84,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
         get
         {
             List<string> all = [];
-            foreach (VariableTarget target in Rows.Where(r => r.IsForAll).Select(r => r.Target).Concat(_taken.Keys.Select(k => k.Target)).Append(_target).Distinct().Order())
+            foreach (VariableTarget target in Rows.Where(r => r.IsForAll).Select(r => r.Target).Append(_target).Distinct().Order())
             {
                 all.Add(target switch
                 {
@@ -122,7 +104,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
 
     public string RestartText => _card.Websites is { Count: > 0 } sites ? $"IIS gives changed system variables to its apps only after a restart. Then these stop for a moment: {string.Join(", ", sites)}." : "IIS gives changed system variables to its apps only after a restart.";
 
-    public bool NeedsRestart => _setter.NeedsRestart && _card.IsConnected && !IsBeforeDeploy;
+    public bool NeedsRestart => _setter.NeedsRestart && _card.IsConnected;
 
     public bool IsEmpty => !IsLoading && Rows.Count == 0 && Problem is null;
 
@@ -234,7 +216,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
 
     /// <summary>What the note says while the computer or the user is chosen; null when there is nothing special about it.</summary>
     internal string? WhoWins(VariableRowViewModel row) =>
-        _sheet?.Winners(row.Name, _project) is { Count: > 0 } names ? $"{string.Join(", ", names)} {(names.Count == 1 ? "has its" : "have their")} own value, which wins" : null;
+        !row.Row.OnlyWindows && _sheet?.Winners(row.Name, _project) is { Count: > 0 } names ? $"{string.Join(", ", names)} {(names.Count == 1 ? "has its" : "have their")} own value, which wins" : null;
 
     internal string Computer => _setter.Windows.Computer;
 
@@ -242,9 +224,6 @@ public sealed class DeployVariablesViewModel : ObservableObject
 
     /// <summary>Only after a click on the eye.</summary>
     internal Task<string?> ReadSecretAsync(SheetRow row) => _setter.RevealAsync(_card, row, _closed.Token);
-
-    /// <summary>What was taken for the deploy at the place that the row shows.</summary>
-    internal VariableWrite? TakenOf(VariableRowViewModel row) => _taken.GetValueOrDefault(KeyOf(row));
 
     internal void OnRowChanged()
     {
@@ -267,25 +246,6 @@ public sealed class DeployVariablesViewModel : ObservableObject
         VariableWrite[] writes = [.. rows.Where(r => r.CanSet).Select(r => r.ToWrite())];
         if (writes.Length == 0)
         {
-            return;
-        }
-
-        if (IsBeforeDeploy)
-        {
-            foreach (VariableWrite write in writes)
-            {
-                VariableRowViewModel row = write.Row;
-                _taken[KeyOf(row)] = write;
-                if (write.Target == VariableTarget.Apps)
-                {
-                    _waiting.RemoveAll(w => VariableRules.Same(w.Name, row.Name) && w.Project == row.Row.Project);
-                    row.Waiting = null;
-                }
-
-                (row.Said, row.Problem) = (VariableRowViewModel.TakenText, null);
-                row.Refresh();
-            }
-
             return;
         }
 
@@ -314,7 +274,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
         });
     }
 
-    /// <summary>A choice of the right-click menu: it is written at once, or waits for the deploy.</summary>
+    /// <summary>A choice of the right-click menu: it is written at once.</summary>
     internal async Task ApplyAsync(VariableRowViewModel row, VariableState state) => await ApplyAsync(row, row.Wish(state));
 
     internal async Task LeaveOutAsync(VariableRowViewModel row, Guid project) =>
@@ -328,20 +288,6 @@ public sealed class DeployVariablesViewModel : ObservableObject
 
     private async Task ApplyAsync(VariableRowViewModel row, VariableWish wish)
     {
-        if (IsBeforeDeploy)
-        {
-            _waiting.RemoveAll(w => VariableRules.Same(w.Name, wish.Name) && w.Project == wish.Project);
-            _waiting.Add(wish);
-            if (wish.Project == row.Row.Project)
-            {
-                _taken.Remove((row.Name.ToUpperInvariant(), row.Row.Project, VariableTarget.Apps));
-                row.Waiting = wish.State;
-            }
-
-            row.Said = wish.State == VariableState.LeftOut ? "Left out with the deploy" : "Back with the deploy";
-            return;
-        }
-
         await RunAsync(async () =>
         {
             IReadOnlyList<WishResult> results = await _setter.SetAsync(_card, [wish]);
@@ -415,48 +361,8 @@ public sealed class DeployVariablesViewModel : ObservableObject
         return $"{names} did not take it and has its old values: {g.Key}";
     }).ToArray() is { Length: > 0 } all ? string.Join('\n', all) : null;
 
-    private async Task SetAllAsync()
-    {
-        if (!IsBeforeDeploy)
-        {
-            await SetAsync([.. Rows.Where(r => r.IsForAll)]);
-            return;
-        }
-
-        await SetAsync([.. Rows.Where(r => r.IsForAll && r.Waiting is null)]);
-        await FinishAsync();
-    }
-
     /// <summary>An error that nobody thought of. Its text could hold a value, so only its kind is told.</summary>
     internal void Fail(Exception ex) => Problem = $"It did not work ({ex.GetType().Name}).";
-
-    private async Task FinishAsync()
-    {
-        await RunAsync(KeepForDeployAsync);
-        if (Problem is null)
-        {
-            IsAccepted = true;
-            CloseRequested?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    /// <summary>What was taken goes to the card, and with it to the deploy that comes now.</summary>
-    private async Task KeepForDeployAsync()
-    {
-        List<VariableWish> wishes = [];
-        foreach (VariableWrite write in _taken.Values.Where(w => w.Target == VariableTarget.Apps))
-        {
-            wishes.Add(WishOf(await WithValueAsync(write)));
-        }
-
-        foreach (IGrouping<VariableTarget, VariableWrite> of in _taken.Values.Where(w => w.Target != VariableTarget.Apps).GroupBy(w => w.Target))
-        {
-            await WriteAsync(of.Key, [.. of]);
-        }
-
-        await _setter.KeepAsync(_card, [.. wishes, .. _waiting]);
-        await _setter.AskedAsync(_card.Id, new VariableSheet(_variables, _card.List, _read, _setter.Windows).Asks());
-    }
 
     private async Task RestartAsync() => await RunAsync(async () =>
     {
@@ -588,8 +494,6 @@ public sealed class DeployVariablesViewModel : ObservableObject
     private VariableRowViewModel NewOwn(string name, VariableProject project, bool isSecret) =>
         new(this, new SheetRow(name, project.Id, null, isSecret, VariableOrigin.None, false, false, false, false, false, false, $"only {project.Name}", string.Empty), null, null, isOneOfMany: true);
 
-    private static (string Name, Guid? Project, VariableTarget Target) KeyOf(VariableRowViewModel row) => (row.Name.ToUpperInvariant(), row.Row.Project, row.Target);
-
     /// <summary>
     /// Windows has one variable of a name, whichever projects have a value of their own. So while the computer or the user is chosen a name
     /// has one row, the card's if there is one. The others wait with what was typed in them.
@@ -637,12 +541,12 @@ public sealed class DeployVariablesViewModel : ObservableObject
         string[] running = [.. Projects.Where(p => p is { Kind: DeployKind.AspNetCore, IsDeployed: true }).Select(p => p.Name)];
         string[] mates = [.. Projects.Where(p => p is { Kind: DeployKind.AspNetCore, IsDeployed: true }).SelectMany(p => p.PoolMates).Distinct(StringComparer.OrdinalIgnoreCase).Except(running, StringComparer.OrdinalIgnoreCase)];
         string also = mates.Length > 0 ? $" {string.Join(", ", mates.Take(6))}{(mates.Length > 6 ? $" and {mates.Length - 6} more" : null)} can restart too: {(mates.Length == 1 ? "it shares" : "they share")} the application pool." : string.Empty;
-        return IsBeforeDeploy ? "Nothing is written before you deploy." : running.Length > 0 ? $"Set restarts {string.Join(", ", running)}.{also}" : "Nothing is deployed here yet. Values are kept for the deploy.";
+        return running.Length > 0 ? $"Set restarts {string.Join(", ", running)}.{also}" : "Nothing is deployed here yet. Values are kept for the deploy.";
     }
 
     private string OfComputerText()
     {
-        VariableRowViewModel[] rows = [.. Rows.Where(r => r.Target == VariableTarget.Computer && (r.IsForAll || r.IsTaken))];
+        VariableRowViewModel[] rows = [.. Rows.Where(r => r.Target == VariableTarget.Computer && r.IsForAll)];
         string text = "Every program of this computer sees system variables, and every user can read them, secrets too.";
         string[] there = [.. rows.Where(r => r.OfComputer is not null && r.OfComputer != r.Value).Select(r => r.Name)];
         if (there.Length > 0)
@@ -650,7 +554,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
             text += $" There already and changed: {string.Join(", ", there)}.";
         }
 
-        return IsBeforeDeploy ? text + " Apps get them only when IIS restarts: this window offers that after the deploy." : text;
+        return text;
     }
 
     private string OfUserText()
@@ -671,7 +575,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
         OnPropertyChanged(nameof(IsForComputer));
         OnPropertyChanged(nameof(IsForUser));
         OnPropertyChanged(nameof(TargetText));
-        NotifyCommands(SetAllCommand, WithoutCommand, AddCommand, RestartCommand);
+        NotifyCommands(SetAllCommand, AddCommand, RestartCommand);
         foreach (VariableRowViewModel row in Rows)
         {
             row.NotifySet();

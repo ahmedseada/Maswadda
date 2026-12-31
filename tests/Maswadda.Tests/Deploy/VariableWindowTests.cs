@@ -91,10 +91,6 @@ public sealed class VariableWindowTests
             Save(window, "variables-computer", theme);
             window.Close();
 
-            window = await ShowAsync(new DeployVariablesViewModel(bench, bench.Setter, deploying: [shop]));
-            Save(window, "variables-before-deploy", theme);
-            window.Close();
-            Assert.False(((DeployVariablesViewModel)window.DataContext).IsAccepted);
             await ClicksAsync(theme);
             await SecretAndOneRowAsync(theme);
         }
@@ -214,17 +210,6 @@ public sealed class VariableWindowTests
         await IdleAsync();
         Assert.Equal(("1", "1"), (bench.Iis.Installed[api]["VARS_ADDED"].Value, bench.Iis.Installed[report]["VARS_ADDED"].Value));
         window.Close();
-
-        int before = bench.Iis.Calls.Count;
-        window = await ShowAsync(new DeployVariablesViewModel(bench, bench.Setter, deploying: [api]));
-        model = (DeployVariablesViewModel)window.DataContext;
-        bool isClosed = false;
-        window.Closed += (_, _) => isClosed = true;
-        await ClickAsync(SmallCard.In<Button>(window).Single(b => Equals(b.Content, "Deploy Without")));
-        await Eventually.TrueAsync(() => isClosed);
-        Assert.True(model.IsAccepted);
-        Assert.Equal(before, bench.Iis.Calls.Count);
-        Assert.Contains("VARS_API_KEY", (await bench.Store.ReadAsync(bench.Id)).Asked[api]); // not asked for again
 
         IEnumerable<T> Of<T>(string name)
             where T : FrameworkElement => SmallCard.In<T>(window).Where(b => b.DataContext is VariableRowViewModel row && row.Name == name);

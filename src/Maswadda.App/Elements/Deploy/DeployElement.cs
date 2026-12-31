@@ -494,8 +494,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     /// <summary>What depends on how the projects are.</summary>
     private void NotifyRows()
     {
-        Notify(nameof(CountText), nameof(HasInstalled), nameof(HasUp));
-        RaiseCanExecute(DeployAllCommand, AskAllCommand, StartAllCommand, StopAllCommand, VariablesCommand);
+        Notify(nameof(CountText), nameof(HasInstalled), nameof(HasUp), nameof(HasSources), nameof(ScanTip));
+        RaiseCanExecute(DeployAllCommand, PublishAllCommand, AskAllCommand, StartAllCommand, StopAllCommand, VariablesCommand);
     }
 
     private void SetBusy(bool isBusy)
@@ -506,8 +506,31 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
 
     // ---------------------------------------------------------------- publishing
 
+    /// <summary>All at once would make projects of one solution build the same libraries together, so each waits for the one before it.</summary>
+    internal Task PublishAllAsync(IReadOnlyList<DeployRow> rows) =>
+        Task.WhenAll([.. rows.Where(r => r.WhyNotPublish is null).Select(r => r.Project).ToList().Select(InTurnAsync)]);
+
+    private async Task InTurnAsync(DeployProject project)
+    {
+        if (Runs is not { } runs)
+        {
+            return;
+        }
+
+        (Task before, Action leave) = runs.StandInLine();
+        try
+        {
+            await PublishAsync(project, before);
+        }
+        finally
+        {
+            leave();
+        }
+    }
+
     /// <summary>Makes a new version from the project's source.</summary>
-    internal async Task<bool> PublishAsync(DeployProject project)
+    /// <param name="before">What it waits for; null to start at once.</param>
+    internal async Task<bool> PublishAsync(DeployProject project, Task? before = null)
     {
         if (Runs is not { Files: { } files, Publisher: { } publisher } runs)
         {
@@ -518,6 +541,12 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         Notice = null;
         return await runs.RunAsync(project.Id, DeployState.Publishing, async (run, ct) =>
         {
+            if (before is not null)
+            {
+                await runs.WaitAsync(project.Id, run, before, ct).ConfigureAwait(false);
+                project = ElementCore.Find(project.Id) ?? project; // it can have been changed meanwhile
+            }
+
             IReadOnlyList<VariableChange> variables = await BuildVariablesAsync(project, runs, ct).ConfigureAwait(false);
             DeployVersion version = await files.AddAsync(Id, project.Id, project.Environment,
                 (folder, stop) => publisher.PublishAsync(new PublishRequest(project.Source, project.Environment, folder, variables), runs.ReportTo(project.Id, run), stop), ct).ConfigureAwait(false);
@@ -568,7 +597,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             {
                 Notice = $"{row.Name}: {why}";
             }
-            else if (await AskVariablesAsync(row.Project))
+            else
             {
                 await KeepLiveAsync([row.Project]);
             }
@@ -576,7 +605,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return;
         }
 
-        if (await AskPlaceAsync(row, askPlace) is not { } place || !await AskVariablesAsync(row.Project))
+        if (await AskPlaceAsync(row, askPlace) is not { } place)
         {
             return;
         }
@@ -598,7 +627,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     /// <summary>One version of the versions view, on the place where the project is.</summary>
     internal async Task DeployVersionAsync(DeployRow row, DeployVersion version)
     {
-        if (await ConnectAsync() && IsReady(row.Project) && await AskPlaceAsync(row, false) is { } place && await AskVariablesAsync(row.Project))
+        if (await ConnectAsync() && IsReady(row.Project) && await AskPlaceAsync(row, false) is { } place)
         {
             await PutAsync(row.Project, version, place);
         }
@@ -646,8 +675,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             direct.Add($"{row.Name}: {place.Target.Site}{(place.Target.Path == "/" ? string.Empty : place.Target.Path)}");
         }
 
-        if ((all.Count > 0 && !await ConfirmAsync($"{DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy, builds: true)} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", string.Join('\n', direct), "Deploy", DialogTone.Info))
-            || !await AskVariablesAsync([.. all.Select(a => a.Project), .. live.Select(r => r.Project)]))
+        if (all.Count > 0 && !await ConfirmAsync($"{DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy)} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", string.Join('\n', direct), "Deploy", DialogTone.Info))
         {
             return;
         }
@@ -969,8 +997,13 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         actions.Add(new ActionDescriptor("deploy.add", "Add a Project") { Group = ActionGroups.Element, Placement = Menu, IconKey = "IconPlus", LazyChildren = () => AddChoices });
         if (Rows.Count > 0)
         {
+            if (HasSources)
+            {
+                actions.Add("deploy.publishAll", "Publish All", PublishAllCommand, ActionGroups.Element, 0, Menu, toolTip: PublishAllText, iconKey: "IconEnvironmentPublish");
+            }
+
             actions.Add("deploy.ask", "Publish or Deploy…", AskAllCommand, ActionGroups.Element, 1, Menu, toolTip: AskAllText, iconKey: "IconDeployUp");
-            actions.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Element, 8, Menu, toolTip: WhyNotVariables ?? "What the projects of this list read from the environment. A value here is for all of them.", iconKey: "IconSettings");
+            actions.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Element, 8, Menu, toolTip: WhyNotScan ?? "What the projects of this list read from the environment. A value here is for all of them.", iconKey: "IconSettings");
             actions.Add("deploy.all", "Deploy All New Versions…", DeployAllCommand, ActionGroups.Element, 2, Menu, toolTip: "Every project with a version that IIS does not run yet");
         }
 

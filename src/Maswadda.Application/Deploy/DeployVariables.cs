@@ -77,9 +77,6 @@ public sealed record DeployVariables
 
     public IReadOnlyDictionary<Guid, IReadOnlyList<StoredVariable>> Projects { get; init; } = new Dictionary<Guid, IReadOnlyList<StoredVariable>>();
 
-    /// <summary>What was asked before a deploy, also when the user deployed without it: it is not asked again.</summary>
-    public IReadOnlyDictionary<Guid, IReadOnlyList<string>> Asked { get; init; } = new Dictionary<Guid, IReadOnlyList<string>>();
-
     /// <summary>Only in a card that came with an export.</summary>
     public IReadOnlyList<SuggestedVariable> Suggested { get; init; } = [];
 
@@ -127,11 +124,6 @@ public sealed record DeployVariables
         Suggested = [.. Suggested.Select(s => VariableRules.Same(s.Name, name) && s is { IsSecret: true, Value: not null } ? s with { Value = null, HadSecret = true } : s)]
     };
 
-    public DeployVariables WithAsked(Guid project, IEnumerable<string> names) => this with
-    {
-        Asked = new Dictionary<Guid, IReadOnlyList<string>>(Asked) { [IdOf(project)] = [.. (Asked.GetValueOrDefault(IdOf(project)) ?? []).Concat(names).Distinct(StringComparer.OrdinalIgnoreCase)] }
-    };
-
     /// <summary>What counts for a project: its own word first, then the card's.</summary>
     public IReadOnlyList<ProjectVariable> For(Guid project, string list)
     {
@@ -170,9 +162,9 @@ public sealed record DeployVariables
     public DeployVariables OnlyLists(IReadOnlySet<string> lists) => this with { Card = Card.Where(c => lists.Contains(c.Key)).ToDictionary() };
 
     /// <summary>For a copied card, whose projects are new ones.</summary>
-    public DeployVariables ForCopy(IReadOnlyDictionary<Guid, Guid> oldProjectOf) => For(oldProjectOf) with { Asked = new Dictionary<Guid, IReadOnlyList<string>>() };
+    public DeployVariables ForCopy(IReadOnlyDictionary<Guid, Guid> oldProjectOf) => For(oldProjectOf);
 
-    /// <summary>New projects of this card get the values of those they were made from. A copy was never deployed, so it is asked for its own.</summary>
+    /// <summary>New projects of this card get the values of those they were made from.</summary>
     public DeployVariables WithCopies(IReadOnlyDictionary<Guid, Guid> oldProjectOf)
     {
         DeployVariables copies = ForCopy(oldProjectOf);
@@ -185,7 +177,7 @@ public sealed record DeployVariables
 
     /// <summary>See <see cref="SameAs"/>. A project without values here takes none along.</summary>
     public DeployVariables WithSame(Guid project, Guid now) =>
-        IdOf(project) is var id && id != now && (Projects.ContainsKey(id) || Asked.ContainsKey(id) || Suggested.Any(s => s.Project == id))
+        IdOf(project) is var id && id != now && (Projects.ContainsKey(id) || Suggested.Any(s => s.Project == id))
             ? this with { SameAs = new Dictionary<Guid, Guid>(SameAs) { [now] = id } } : this;
 
     private Guid IdOf(Guid project) => SameAs.GetValueOrDefault(project, project);
@@ -197,7 +189,6 @@ public sealed record DeployVariables
         return this with
         {
             Projects = all.Where(p => Projects.ContainsKey(p.Old)).ToDictionary(p => p.New, p => Projects[p.Old]),
-            Asked = all.Where(p => Asked.ContainsKey(p.Old)).ToDictionary(p => p.New, p => Asked[p.Old]),
             Suggested = [.. all.SelectMany(p => Suggested.Where(s => s.Project == p.Old).Select(s => s with { Project = p.New }))],
             SameAs = new Dictionary<Guid, Guid>()
         };

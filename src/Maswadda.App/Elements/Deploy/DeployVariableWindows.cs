@@ -12,32 +12,6 @@ public sealed class DeployVariableWindows(VariableSetter setter, Func<DeployVari
 
     public Task OpenAsync(IVariableCard card, Guid? project = null) => _show(new DeployVariablesViewModel(card, setter, project));
 
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<VariableChange>>?> BeforeDeployAsync(IVariableCard card, IReadOnlyCollection<Guid> projects, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(card);
-        ArgumentNullException.ThrowIfNull(projects);
-        Guid[] apps = [.. card.Projects.Where(p => p.Kind == DeployKind.AspNetCore && projects.Contains(p.Id)).Select(p => p.Id)];
-        if (apps.Length == 0)
-        {
-            return new Dictionary<Guid, IReadOnlyList<VariableChange>>();
-        }
-
-        (DeployVariables variables, IReadOnlyList<SheetProject> read) = await setter.ReadAsync(card, apps, ct: ct);
-        if ((await Task.Run(() => new VariableSheet(variables, card.List, read, setter.Windows).Asks(), ct)).Count > 0)
-        {
-            var asked = new DeployVariablesViewModel(card, setter, deploying: apps);
-            await _show(asked);
-            if (!asked.IsAccepted)
-            {
-                return null;
-            }
-
-            (variables, read) = await setter.ReadAsync(card, apps, read, ct);
-        }
-
-        return await Task.Run(() => apps.ToDictionary(id => id, id => setter.ChangesOf(variables, card.List, id, read.First(p => p.Project.Id == id).Found)), ct);
-    }
-
     public Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default) => setter.ForDeployAsync(card, project, ct);
 
     public Task<IReadOnlyList<WishResult>> BringAsync(IVariableCard card, Guid project, CancellationToken ct = default) => setter.BringAsync(card, project, ct);

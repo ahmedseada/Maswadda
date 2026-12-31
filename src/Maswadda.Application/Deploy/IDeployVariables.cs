@@ -41,15 +41,8 @@ public interface IVariableCard
 /// <summary>The environment variables of Deploy cards: everything a card calls.</summary>
 public interface IDeployVariables
 {
-    /// <summary>Opens the window for all projects of the card, or for one. It scans by itself.</summary>
+    /// <summary>Scans all projects of the card, or one, and shows the window. Only a click of the user does it.</summary>
     Task OpenAsync(IVariableCard card, Guid? project = null);
-
-    /// <summary>
-    /// Before a deploy, before its publish too, and before IIS is changed: once for all projects. It shows the window only when a version needs a variable that has no value yet and
-    /// was not asked for.
-    /// </summary>
-    /// <returns>What each project would get now; null when the user cancels the deploy.</returns>
-    Task<IReadOnlyDictionary<Guid, IReadOnlyList<VariableChange>>?> BeforeDeployAsync(IVariableCard card, IReadOnlyCollection<Guid> projects, CancellationToken ct = default);
 
     /// <summary>What goes into <see cref="DeployRequest.Variables"/>, right before the deploy. It never asks.</summary>
     Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default);

@@ -131,79 +131,20 @@ public sealed class VariableCardTests : IDisposable
     }
 
     [Fact]
-    public async Task AFirstDeployAsks_TheSecondDoesNot_AndANewNameAsksForThatOne()
+    public async Task ANameThatOnlyWindowsHas_IsOfferedForThisComputer_AndMissesItsSystemVariable()
     {
-        Guid shop = _b.App("Shop", false, "A");
-        List<string[]> asked = [];
-        var windows = new DeployVariableWindows(_b.Setter, async model =>
-        {
-            await model.LoadAsync();
-            asked.Add([.. model.Rows.Where(r => r.NeedsLook).Select(r => r.Name)]);
-            foreach (VariableRowViewModel row in model.Rows.Where(r => r.NeedsLook))
-            {
-                row.Value = "typed";
-                await row.SetCommand.ExecuteAsync();
-            }
-
-            Assert.Empty(_b.Iis.Calls); // nothing is written before the deploy
-            await model.SetAllCommand.ExecuteAsync();
-            Assert.True(model.IsAccepted);
-        });
-        IReadOnlyDictionary<Guid, IReadOnlyList<VariableChange>> first = (await windows.BeforeDeployAsync(_b, [shop]))!;
-        Assert.Equal([("A", "typed"), ("ASPNETCORE_ENVIRONMENT", "Production")], first[shop].Select(v => (v.Name, v.Value!)).OrderBy(v => v.Name));
-        Assert.Empty(_b.Iis.Calls);
-
-        IReadOnlyDictionary<Guid, IReadOnlyList<VariableChange>> second = (await windows.BeforeDeployAsync(_b, [shop]))!;
-        Assert.Equal(2, second[shop].Count);
-        Assert.Single(asked);
-
-        File.AppendAllText(Path.Combine(_b.Projects[0].Source, "Program.cs"), "\n_ = Environment.GetEnvironmentVariable(\"NEW_ONE\");");
-        Assert.Equal(3, (await windows.BeforeDeployAsync(_b, [shop]))![shop].Count);
-        Assert.Equal([["A"], ["NEW_ONE"]], asked);
-    }
-
-    [Fact]
-    public async Task DeployWithout_IsNotAskedAgain_AndCancelKeepsNothing()
-    {
-        Guid shop = _b.App("Shop", false, "A"), admin = _b.App("Admin", false, "A");
-        bool goesOn = false;
-        int shown = 0;
-        var windows = new DeployVariableWindows(_b.Setter, async model =>
-        {
-            shown++;
-            await model.LoadAsync();
-            VariableRowViewModel row = model.Rows.Single(r => r.Name == "A");
-            row.Value = "typed";
-            await row.SetCommand.ExecuteAsync();
-            if (goesOn)
-            {
-                await model.WithoutCommand.ExecuteAsync();
-            }
-            else
-            {
-                model.CancelCommand.Execute(null);
-            }
-        });
-        Assert.Null(await windows.BeforeDeployAsync(_b, [shop, admin]));
-        Assert.Equal(DeployVariables.Nothing.Card.Count, (await _b.Store.ReadAsync(_b.Id)).Card.Count);
-
-        goesOn = true;
-        IReadOnlyDictionary<Guid, IReadOnlyList<VariableChange>> with = (await windows.BeforeDeployAsync(_b, [shop, admin]))!;
-        Assert.Equal(["typed", "typed"], with.Values.Select(v => Assert.Single(v).Value)); // one window for both
-        await _b.Store.ChangeAsync(_b.Id, v => v.Without(string.Empty, null, "A"));
-        Assert.NotNull(await windows.BeforeDeployAsync(_b, [shop, admin]));
-        Assert.Equal(2, shown);
-    }
-
-    [Fact]
-    public async Task OnlyTheEnvironmentThatWouldBeProduction_IsNoReasonForAWindow()
-    {
-        Guid shop = _b.App("Shop", false);
-        var windows = new DeployVariableWindows(_b.Setter, _ => throw new InvalidOperationException("No window is needed."));
-        Assert.Empty((await windows.BeforeDeployAsync(_b, [shop]))![shop]);
-        _b.App("Other", false, "NEEDED");
-        _b.Windows.OfComputer["NEEDED"] = "of the server"; // then nothing is missing
-        Assert.NotNull(await windows.BeforeDeployAsync(_b, [.. _b.Projects.Select(p => p.Id)]));
+        Guid shop = _b.App("Shop", true);
+        _b.App("Other", true, "PLAIN");
+        ReadsFile.WriteProgram(_b.Projects[0].Folder!, ["VAULT_ADDR"], EnvironmentVariableTarget.Machine);
+        await _b.Setter.SetAsync(_b, [Wish("VAULT_ADDR", "for the app"), Wish("PLAIN", "1")]);
+        DeployVariablesViewModel window = await OpenAsync();
+        VariableRowViewModel vault = window.Rows.Single(r => r.Name == "VAULT_ADDR");
+        Assert.Equal((VariableTarget.Computer, true), (vault.Target, vault.NeedsLook)); // a value of the app does not reach it
+        Assert.NotEqual(VariableTarget.Computer, window.Rows.Single(r => r.Name == "PLAIN").Target);
+        vault.Value = "https://vault.example.com";
+        await vault.SetCommand.ExecuteAsync();
+        Assert.Equal("https://vault.example.com", _b.Windows.OfComputer["VAULT_ADDR"]);
+        Assert.False((await OpenAsync(shop)).Rows.Single(r => r.Name == "VAULT_ADDR").NeedsLook);
     }
 
     [Fact]
@@ -588,7 +529,6 @@ public sealed class VariableCardTests : IDisposable
     [InlineData("set")]
     [InlineData("all")]
     [InlineData("refused")]
-    [InlineData("deploy")]
     [InlineData("choice")]
     [InlineData("back")]
     public async Task AStoredSecret_IsNeverInAnyText_WhenNobodyClickedTheEye(string how)
@@ -596,7 +536,7 @@ public sealed class VariableCardTests : IDisposable
         Guid shop = _b.App("Shop", true, "SHOP_KEY", "COLOR");
         await _b.Setter.KeepAsync(_b, [Wish("SHOP_KEY", Secret, isSecret: true)]); // the app is behind, so Set needs it
         _b.Windows.OfComputer["SHOP_KEY"] = "of the computer";
-        DeployVariablesViewModel window = how == "deploy" ? new DeployVariablesViewModel(_b, _b.Setter, deploying: [shop]) : new DeployVariablesViewModel(_b, _b.Setter);
+        DeployVariablesViewModel window = new DeployVariablesViewModel(_b, _b.Setter);
         List<string> seen = Watch(window, Secret);
         await window.LoadAsync();
         Assert.True(Key().SaysSet);
@@ -607,7 +547,6 @@ public sealed class VariableCardTests : IDisposable
                 Assert.Equal((Secret, "Set"), (_b.Iis.Installed[shop]["SHOP_KEY"].Value, Key().Said));
                 break;
             case "all":
-            case "deploy":
                 window.Rows.Single(r => r.Name == "COLOR").Value = "blue";
                 await window.SetAllCommand.ExecuteAsync();
                 Assert.Equal((Secret, "blue"), ((await ForAsync(shop))["SHOP_KEY"], (await ForAsync(shop))["COLOR"]));
@@ -755,29 +694,6 @@ public sealed class VariableCardTests : IDisposable
         Assert.Equal((string.Empty, "no user variable yet  ·  Shop, Admin, Jobs have their own value, which wins"), (Assert.Single(Colors()).Value, Colors()[0].Note));
 
         VariableRowViewModel[] Colors() => [.. window.Rows.Where(r => r.Name == "COLOR")];
-    }
-
-    [Fact]
-    public async Task WhatWasTakenForTheDeploy_GoesWhereItWasTakenFor()
-    {
-        Guid shop = _b.App("Shop", true, "COLOR"), admin = _b.App("Admin", true, "COLOR");
-        await _b.Setter.SetAsync(_b, [Wish("COLOR", "a", shop), Wish("COLOR", "b", admin)]);
-        var window = new DeployVariablesViewModel(_b, _b.Setter, deploying: [shop, admin]);
-        await window.LoadAsync();
-        foreach (VariableRowViewModel row in window.Rows.Where(r => r.Name == "COLOR"))
-        {
-            row.Value = "new " + row.Note[^4..];
-            await row.SetCommand.ExecuteAsync();
-            Assert.Equal(("Taken, set with the deploy", "It is set with the deploy", false), (row.Said, row.SetTip, row.SetCommand.CanExecute(null)));
-        }
-
-        window.IsForComputer = true;
-        Assert.Null(window.Rows.Single(r => r.Name == "COLOR").Said);
-        await window.WithoutCommand.ExecuteAsync();
-        Assert.True(window.IsAccepted);
-        Assert.False(_b.Windows.OfComputer.ContainsKey("COLOR"));
-        Assert.StartsWith("new ", (await ForAsync(shop))["COLOR"], StringComparison.Ordinal);
-        Assert.StartsWith("new ", (await ForAsync(admin))["COLOR"], StringComparison.Ordinal);
     }
 
     [Fact]

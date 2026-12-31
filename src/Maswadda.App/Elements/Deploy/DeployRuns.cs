@@ -32,6 +32,9 @@ public sealed class DeployRun
     /// <summary>What it does now.</summary>
     public string Text { get; private set; } = string.Empty;
 
+    /// <summary>Others are published before it.</summary>
+    public bool IsWaiting { get; internal set; }
+
     public bool IsOver { get; internal set; }
 
     /// <summary>Why it failed, for the user; null while it goes on and when all went well.</summary>
@@ -133,6 +136,8 @@ public sealed class DeployRuns : IDisposable
     private readonly ConcurrentDictionary<(Guid Card, Guid Project, string Version), bool> _there = new();
     private readonly ConcurrentDictionary<Guid, long> _asked = new();
     private readonly Lock _looking = new();
+    private readonly Lock _lineGate = new();
+    private Task _line = Task.CompletedTask;
     private readonly Dictionary<Guid, long> _lookOf = [];
     private readonly List<DeployReach> _changing = [];
     private long _looks;
@@ -481,6 +486,33 @@ public sealed class DeployRuns : IDisposable
         DeployStates.Set(project, _statuses.TryGetValue(project, out DeployStatus? status) ? status.State : null);
         Changed?.Invoke(project);
         return isDone;
+    }
+
+    /// <summary>A place behind every publish that stands in line already, on any card.</summary>
+    /// <returns>What ends when its turn comes, and what lets the next one go; call that in any case.</returns>
+    internal (Task Before, Action Leave) StandInLine()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_lineGate)
+        {
+            Task before = _line;
+            _line = Task.WhenAll(before, done.Task); // one that leaves early lets nobody overtake those before it
+            return (before, () => done.TrySetResult());
+        }
+    }
+
+    internal async Task WaitAsync(Guid project, DeployRun run, Task before, CancellationToken ct)
+    {
+        if (before.IsCompleted)
+        {
+            return;
+        }
+
+        run.IsWaiting = true;
+        Changed?.Invoke(project);
+        await before.WaitAsync(ct).ConfigureAwait(false);
+        run.IsWaiting = false;
+        Changed?.Invoke(project);
     }
 
     public Progress ReportTo(Guid project, DeployRun run) => new(text =>

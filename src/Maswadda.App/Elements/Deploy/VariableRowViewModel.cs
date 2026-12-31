@@ -32,6 +32,7 @@ public sealed class VariableRowViewModel : ObservableObject
     {
         (_window, Row, OfComputer, OfUser) = (window, row, ofComputer, ofUser);
         _isOneOfMany = isOneOfMany;
+        _target = row.OnlyWindows ? VariableTarget.Computer : null; // nothing else reaches the app
         (_value, _isSecret, _isUnread) = (row.Value ?? string.Empty, row.IsSecret, row.IsUnread);
         (_ofApps, _shown) = (_value, Target);
         if (Target != VariableTarget.Apps)
@@ -70,7 +71,8 @@ public sealed class VariableRowViewModel : ObservableObject
 
     public string? Tip => Row.Tip.Length == 0 ? null : Row.Tip;
 
-    public bool NeedsLook => (Row.Check || Row is { IsMissing: true, Value: null }) && (Target == VariableTarget.Apps || ValueFor(Target).Length == 0 || Row.Check);
+    /// <summary>What the apps are given does not help a name that is asked only from Windows.</summary>
+    public bool NeedsLook => Row.OnlyWindows ? OfComputer is null && (Row.Check || OfferForWindows.Length == 0) : (Row.Check || Row is { IsMissing: true, Value: null }) && (Target == VariableTarget.Apps || ValueFor(Target).Length == 0 || Row.Check);
 
     /// <summary>What the box has. No control binds to it: they have <see cref="ShownText"/> and <see cref="HiddenText"/>.</summary>
     public string Value
@@ -153,7 +155,7 @@ public sealed class VariableRowViewModel : ObservableObject
     /// <summary>Where this one is set; the choice above the list unless the user chose another for it.</summary>
     public VariableTarget Target => _target ?? _window.Target;
 
-    /// <summary>"Set", or that it waits for the deploy.</summary>
+    /// <summary>"Set", or that it is kept for the deploy.</summary>
     public string? Said
     {
         get => _said;
@@ -190,7 +192,6 @@ public sealed class VariableRowViewModel : ObservableObject
     public string SetTip => CanSet ? Target == VariableTarget.Apps ? "Sets only this variable" : $"Sets only this variable, for {Choice(Target)}"
         : _window.IsBusy ? "Another change is running"
         : VariableRules.ProblemOfValue(_value) is { } problem ? problem
-        : IsTaken ? "It is set with the deploy"
         : SaysSet ? "It is set already. Type a new value to change it"
         : _value.Length == 0 && !(Row.IsSet && Target == VariableTarget.Apps) ? "Type a value first"
         : "It has this value already";
@@ -199,15 +200,7 @@ public sealed class VariableRowViewModel : ObservableObject
 
     private bool IsTyped => _value != _original;
 
-    internal const string TakenText = "Taken, set with the deploy";
-
-    /// <summary>In the window before a deploy: what stands here was taken for it.</summary>
-    internal bool IsTaken => _window.TakenOf(this) is { } taken && (taken.IsUnread ? SaysSet : taken.Wish.Value == _value && taken.Wish.IsSecret == IsSecret);
-
-    /// <summary>In the window before a deploy: what a menu chose, until the deploy begins.</summary>
-    internal VariableState? Waiting { get; set; }
-
-    internal bool CanSet => !_window.IsBusy && !IsTaken && VariableRules.ProblemOfValue(_value) is null && Target switch
+    internal bool CanSet => !_window.IsBusy && VariableRules.ProblemOfValue(_value) is null && Target switch
     {
         VariableTarget.Computer => _value.Length > 0 && _value != OfComputer,
         VariableTarget.User => _value.Length > 0 && _value != OfUser,
@@ -270,7 +263,7 @@ public sealed class VariableRowViewModel : ObservableObject
             _shown = Target;
             _original = ValueFor(_shown);
             Value = (_typed.TryGetValue(_shown, out string? before) ? before : IsSecret ? null : typed) ?? _original;
-            Said = IsTaken ? TakenText : null;
+            Said = null;
         }
 
         Refresh();

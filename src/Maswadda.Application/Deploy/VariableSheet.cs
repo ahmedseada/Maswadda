@@ -25,6 +25,9 @@ public sealed record SheetProject(VariableProject Project, AppVariables Found, I
 public sealed record SheetRow(
     string Name, Guid? Project, string? Value, bool IsSecret, VariableOrigin Origin, bool IsSet, bool IsUnread, bool IsMissing, bool IsBehind, bool Check, bool IsLeftOut, string Note, string Tip, Guid? From = null)
 {
+    /// <summary>Only a variable of Windows reaches the apps that read it, see <see cref="NeededVariable.OnlyWindows"/>.</summary>
+    public bool OnlyWindows { get; init; }
+
     /// <summary>A value waits to be set, so Set All takes it.</summary>
     public bool IsOffer => !IsSet && IsMissing && Value is not null;
 
@@ -58,21 +61,10 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
 
         return
         [
-            .. rows.OrderBy(r => r is { IsMissing: true, Value: null, IsUnread: false } ? 0 : r.Check ? 1 : r.IsOffer || r.IsBehind ? 2 : 3)
+            .. rows.OrderBy(r => r is { IsMissing: true, Value: null, IsUnread: false } || (r is { OnlyWindows: true, IsSet: true } && windows.Find(r.Name, VariableTarget.Computer) is null) ? 0 : r.Check ? 1 : r.IsOffer || r.IsBehind ? 2 : 3)
                 .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Project is not null)
         ];
     }
-
-    /// <summary>
-    /// The names a deploy has to ask for: an app reads them, nothing gives them a value, and nobody was asked before. The environment
-    /// alone is no reason when it would be Production, which it is without a value, too.
-    /// </summary>
-    public IReadOnlyDictionary<Guid, IReadOnlyList<string>> Asks() => projects.Where(p => p.IsApp)
-        .Select(p => (p.Project.Id, Names: (IReadOnlyList<string>)
-        [
-            .. Rows(p.Project.Id).Where(r => r.IsMissing && !(VariableRules.Same(r.Name, VariableRules.Environment) && r.Value == "Production")).Select(r => r.Name)
-                .Except(variables.Asked.GetValueOrDefault(p.Project.Id) ?? [], StringComparer.OrdinalIgnoreCase)
-        ])).Where(p => p.Names.Count > 0).ToDictionary(p => p.Id, p => p.Names);
 
     /// <summary>Every project that has to do with it has its own value, and the card has none: a second row, for all, would only look like something is missing.</summary>
     private bool IsOnlyOfProjects(IReadOnlyList<SheetProject> shown, string name) =>
@@ -198,13 +190,13 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
     /// <summary>Nothing is set: the app's own web.config, the exporting computer, this one, launchSettings.json.</summary>
     private SheetRow Unset(Row row, IReadOnlyList<SheetProject> readers, string name)
     {
-        if (readers.FirstOrDefault(p => p.IsApp && OwnOf(p, name) is not null) is { } with && readers.All(p => !p.IsApp || OwnOf(p, name) is not null))
+        if (!row.OnlyWindows && readers.FirstOrDefault(p => p.IsApp && OwnOf(p, name) is not null) is { } with && readers.All(p => !p.IsApp || OwnOf(p, name) is not null))
         {
             return row.With(OwnOf(with, name), VariableOrigin.WebConfig, "in its web.config", isMissing: false);
         }
 
         string? system = windows.Find(name, VariableTarget.Computer);
-        bool isMissing = system is null && readers.Any(p => p.IsApp && IsWithout(p, name));
+        bool isMissing = system is null && (row.OnlyWindows || readers.Any(p => p.IsApp && IsWithout(p, name)));
         if (VariableRules.Same(name, VariableRules.Environment) && system is null && readers.FirstOrDefault(p => p.IsApp) is { } app)
         {
             string value = VariableRules.EnvironmentFor(app.Project.Environment, app.Found.Environments);
@@ -271,6 +263,8 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
 
         public bool HasReaders { get; init; }
 
+        public bool OnlyWindows { get; } = readers.Select(r => r.Needs(name)).OfType<NeededVariable>().ToArray() is { Length: > 0 } needs && needs.All(n => n.OnlyWindows);
+
         public SheetRow Stored(StoredVariable stored, string note, IReadOnlyList<SheetProject> behind, VariableOrigin? origin = null, IReadOnlyList<SheetProject>? still = null) =>
             Make(stored.Value, stored.IsSecret, origin ?? (project is null ? VariableOrigin.Card : VariableOrigin.Project), (behind.Count > 0 ? $"{note}, not yet in {Names(behind)}" : note) + (still is { Count: > 0 } ? $"  ·  still in {Names(still)}, which {(still.Count == 1 ? "does" : "do")} not read it: Set takes it away" : null), isSet: true, isUnread: stored is { IsSecret: true, Value: null }, isBehind: behind.Count > 0 || still is { Count: > 0 });
 
@@ -291,12 +285,16 @@ public sealed class VariableSheet(DeployVariables variables, string list, IReadO
                 tip.Add($"{windows.Computer} has a system variable of this name: {(isSecret || VariableRules.LooksSecret(name, system) ? "••••••" : system)}");
             }
 
-            if (origin == VariableOrigin.UserVariable)
+            if (OnlyWindows)
+            {
+                tip.Add("The code asks only for Windows' own variable, so a value for these apps does not reach it. Set it for this computer.");
+            }
+            else if (origin == VariableOrigin.UserVariable)
             {
                 tip.Add("An app in IIS does not see a user's variables by itself. Set gives it this value.");
             }
 
-            return new SheetRow(name, project, value, isSecret, origin, isSet, isUnread, isMissing, isBehind, check, isLeftOut, text, string.Join('\n', tip), from);
+            return new SheetRow(name, project, value, isSecret, origin, isSet, isUnread, isMissing, isBehind, check, isLeftOut, text, string.Join('\n', tip), from) { OnlyWindows = OnlyWindows };
         }
     }
 }
