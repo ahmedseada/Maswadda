@@ -530,6 +530,12 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
 - The publish folder is on the list or the project (`DeployElementCore.FolderFor`). `IPublishFolder` copies after the version is in the card,
   so its failure is a warning and never loses a version. Its path is left out of exports, shares, copies for agents and search
   (`WithoutFolders`), as `Source` is.
+- "Clear published" (`DeployElement.Clearing.cs`) looks first, asks once, and runs as work of the project (`RunAsync` with `isClearing`), so it
+  never meets a publish. `IPublishFolder.RemoveAsync` deletes only what `PublishMark` knows. `ISourceOutputs` finds build output by `PublishPlan`
+  and looks again before `IRecycleBin` takes it; what git keeps is source. `DeployRow.WhyNotDeleted` and `DeleteVersionsAsync` are the one way
+  to delete versions, here and in the Versions view. Tests use `PretendBin`: nothing of a test goes into the user's Recycle Bin.
+- "Republish" and "Publish" in a row's menu are `PublishAllAsync` of one row, so they wait in the same line.
+- A row that is busy hides its buttons, so it has its own Log button beside "Cancel". `DeployLogView` shows the lines of a run without waiting for IIS.
 - `DeployNames` makes the names. A rename also renames the folder in the publish folder, never anything in IIS.
 - A disabled action has its reason in a `WhyNot…` of `DeployRow`, and buttons and menu both show it. Give a new action one too.
 - The lines of the Deploy and Environment cards are `CardLinePanel`s. Delete is for the line with the keyboard and never for the card; the

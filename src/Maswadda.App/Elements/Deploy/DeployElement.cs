@@ -213,6 +213,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             Runs?.Cancel(project.Id);
         }
 
+        _clearing?.Cancel();
         Ask = null;
         ShowPart(null);
         base.StopWork();
@@ -495,6 +496,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     private void NotifyRows()
     {
         Notify(nameof(CountText), nameof(HasInstalled), nameof(HasUp), nameof(HasSources), nameof(ScanTip));
+        NotifyClearing();
         RaiseCanExecute(DeployAllCommand, PublishAllCommand, AskAllCommand, StartAllCommand, StopAllCommand, VariablesCommand);
     }
 
@@ -1017,6 +1019,11 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         if (Rows.Count > 0 || ShowsIis)
         {
             actions.Add("deploy.refresh", "Refresh", RefreshCommand, ActionGroups.Element, 6, Menu, toolTip: "Asks IIS and the projects how they are now");
+        }
+
+        if (Rows.Count > 0)
+        {
+            actions.Add(new ActionDescriptor("deploy.clear", "Clear Published") { Group = ActionGroups.Element, Order = 9, Placement = Menu, IconKey = "IconTrash", IsEnabled = CanClearPublished, ToolTip = ClearTip, LazyChildren = () => ClearChoices });
         }
 
         actions.Add("deploy.iis", ShowsIis ? "Show Projects" : "Show IIS", ShowsIis ? ShowProjectsCommand : ShowIisCommand, ActionGroups.Element, 5, Menu, toolTip: "Websites and application pools of this computer");

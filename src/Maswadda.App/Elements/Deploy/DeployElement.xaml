@@ -38,6 +38,10 @@
         </Style.Triggers>
     </Style>
 
+    <DataTemplate x:Key="DeployClearGlyphTemplate">
+        <Path Data="{StaticResource IconTrash}" Style="{StaticResource DeployGlyphStyle}" Height="13"/>
+    </DataTemplate>
+
     <!-- Which list, and how many of its projects run. -->
     <DataTemplate x:Key="DeployChooserTemplate">
         <DockPanel>
@@ -153,11 +157,18 @@
                 <elements:RowGrip Style="{StaticResource ListRowGripStyle}" Width="11" Margin="0"/>
                 <Ellipse DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" Margin="2,1,8,0"/>
                 <Button DockPanel.Dock="Right" x:Name="Cancel" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="Collapsed"/>
-                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="175">
+                <!-- What a publish says is looked for while it runs, so it needs no mouse over the row. -->
+                <Button DockPanel.Dock="Right" x:Name="BusyLog" Command="{Binding LogCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Log: what it does now" AutomationProperties.Name="Log" Visibility="Collapsed">
+                    <Path Data="{StaticResource IconDeployLog}" Style="{StaticResource DeployGlyphStyle}"/>
+                </Button>
+                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="200">
                     <TextBlock x:Name="Detail" Text="{Binding Detail}" ToolTip="{Binding DetailTip}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,2,0" TextTrimming="CharacterEllipsis"/>
                     <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0">
                         <Button x:Name="Ask" Command="{Binding AskCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding AskText}" AutomationProperties.Name="Publish or deploy">
                             <Path Data="{StaticResource IconDeployUp}" Style="{StaticResource DeployGlyphStyle}"/>
+                        </Button>
+                        <Button x:Name="Republish" Command="{Binding RepublishCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding RepublishTip}" AutomationProperties.Name="{Binding RepublishText}">
+                            <Path Data="{StaticResource IconEnvironmentPublish}" Style="{StaticResource DeployGlyphStyle}"/>
                         </Button>
                         <Button Command="{Binding ToggleCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding ToggleTip}" AutomationProperties.Name="{Binding ToggleText}">
                             <Path x:Name="Toggle" Data="{StaticResource IconPlay}" Style="{StaticResource DeployGlyphStyle}" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
@@ -204,7 +215,15 @@
             <DataTrigger Binding="{Binding IsUp}" Value="True">
                 <Setter TargetName="Toggle" Property="Data" Value="{StaticResource IconDeployStop}"/>
             </DataTrigger>
+            <!-- What was added published has nothing to build. -->
+            <DataTrigger Binding="{Binding HasSource}" Value="False">
+                <Setter TargetName="Republish" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
             <!-- What does not fit the width of the card is in the menu. -->
+            <DataTrigger Binding="{Binding IsRoomy, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
+                <Setter TargetName="Republish" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="End" Property="MinWidth" Value="175"/>
+            </DataTrigger>
             <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
                 <Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="Restart" Property="Visibility" Value="Collapsed"/>
@@ -243,7 +262,17 @@
                 <Setter TargetName="Buttons" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="Detail" Property="Opacity" Value="1"/>
                 <Setter TargetName="Cancel" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="BusyLog" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="End" Property="MinWidth" Value="150"/>
+                <Setter TargetName="Detail" Property="MaxWidth" Value="142"/>
             </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsBusy}" Value="True"/>
+                    <Condition Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False"/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="End" Property="MinWidth" Value="0"/>
+            </MultiDataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 
@@ -529,6 +558,19 @@
                     <DockPanel Margin="0,5,0,0">
                         <Button DockPanel.Dock="Left" Content="+ Add project" elements:ElementBehaviors.ActionsMenuOnClick="{Binding AddChoices}" IsEnabled="{Binding CanUse}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" ToolTip="Or drop it here, or paste it. Adding publishes nothing."/>
                         <Button DockPanel.Dock="Left" Content="Scan variables" Command="{Binding VariablesCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" Margin="4,0,0,0" ToolTip="{Binding ScanTip}" ToolTipService.ShowOnDisabled="True"/>
+                        <Button DockPanel.Dock="Left" elements:ElementBehaviors.ActionsMenuOnClick="{Binding ClearChoices}" IsEnabled="{Binding CanClearPublished}" Padding="4,3" FontSize="12" Margin="4,0,0,0" ToolTip="{Binding ClearTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Clear published"
+                                Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVisibility}}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
+                                    <Setter Property="Content" Value="Clear published"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
+                                            <Setter Property="ContentTemplate" Value="{StaticResource DeployClearGlyphTemplate}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                         <Button elements:ElementBehaviors.ActionsMenuOnClick="{Binding PublishFolderChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" HorizontalAlignment="Right" ToolTip="{x:Static elements:DeployElementViewModel.PublishFolderTip}" AutomationProperties.Name="Publish folder"
                                 Visibility="{Binding HasPublishFolder, Converter={StaticResource BoolToVisibility}}">
                             <DockPanel>

@@ -34,7 +34,8 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         _card = card;
         Project = project;
         AskCommand = Command(() => HasSource ? card.AskAsync([this]) : card.DeployAsync(this), () => WhyNotDeploy is null, "Publish or Deploy");
-        PublishCommand = Command(() => IsFirst ? card.AskAsync([this], DeployAct.Publish) : card.PublishAsync(Project), () => WhyNotPublish is null, "Publish");
+        PublishCommand = Command(() => IsFirst ? card.AskAsync([this], DeployAct.Publish) : card.PublishAllAsync([this]), () => WhyNotPublish is null, "Publish");
+        RepublishCommand = Command(() => card.PublishAllAsync([this]), () => WhyNotPublish is null, "Publish");
         DeployCommand = Command(() => card.DeployAsync(this), () => WhyNotNewest is null, "Deploy");
         PublishAndDeployCommand = Command(() => IsFirst ? card.AskAsync([this], DeployAct.PublishAndDeploy) : card.DeployAsync(this, publishes: true), () => WhyNotPublish is null, "Publish and Deploy");
         ToggleCommand = Command(() => card.ToggleAsync(this, IsUp), () => WhyNotInIis is null, "Start or Stop");
@@ -73,6 +74,13 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     /// <summary>The button of the row: asks whether to publish, deploy or both; what was added published is deployed at once.</summary>
     public ICommand AskCommand { get; }
+
+    /// <summary>Builds a new version at once, with the environment and the folder that the row has. It asks nothing and deploys nothing.</summary>
+    public ICommand RepublishCommand { get; }
+
+    public string RepublishText => IsFirst ? "Publish" : "Republish";
+
+    public string RepublishTip => WhyNotPublish ?? RepublishText;
 
     /// <summary>Puts the newest version on IIS and builds nothing.</summary>
     public ICommand DeployCommand { get; }
@@ -164,7 +172,8 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     private bool HasFailed => _run is { IsOver: true, Error: not null };
 
     public string StateText => IsBusy && _run!.IsWaiting ? "Waiting"
-        : HasFailed ? _run!.State == DeployState.Publishing ? "Publish failed" : "Deploy failed"
+        : IsBusy && _run!.IsClearing ? "Clearing"
+        : HasFailed ? _run!.IsClearing ? "Clearing failed" : _run.State == DeployState.Publishing ? "Publish failed" : "Deploy failed"
         : State is DeployState.NotDeployed && Project.Versions.Count == 0 ? "Not published"
         : State is { } state ? DeployStates.WordFor(state)
         : Project.Versions.Count == 0 ? "Not published"
@@ -237,10 +246,17 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     /// <summary>A disabled action says one of these.</summary>
     private string? WhyNotNow => !_card.CanUse ? "The card can't be changed now"
-        : IsBusy ? _run!.State == DeployState.Publishing ? "It is being published" : "It is being deployed"
+        : IsBusy ? _run!.IsClearing ? "Its published files are being cleared" : _run.State == DeployState.Publishing ? "It is being published" : "It is being deployed"
         : null;
 
     public string? WhyNotRemoved => WhyNotNow;
+
+    internal string? WhyNotCleared => WhyNotChanged;
+
+    /// <summary>Why the files of a version stay; null when they can go.</summary>
+    internal string? WhyNotDeleted(DeployVersion version) => version.Id == Live ? "The live version stays"
+        : !_card.IsConnected && Project.Target is not null ? "Connect first, so that the live version is known"
+        : null;
 
     /// <summary>The names stand in the published files; those of pages are fixed at the build, so they are needed before it.</summary>
     private string? WhyNotVariables => _card.WhyNotVariables ?? (Project.Kind == DeployKind.AspNetCore && Newest is null ? "It has no version yet. Publish it first: its published files are scanned." : null);
@@ -458,6 +474,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
             }
         }
 
+        menu.Add(new ActionDescriptor("deploy.clear", "Clear Published") { Group = ActionGroups.Danger, Order = -1, IsDestructive = true, IsEnabled = _card.WhyNotClear([this]) is null, ToolTip = _card.WhyNotClear([this]) ?? "Its published files, from one of three places", LazyChildren = () => _card.ChoicesToClear([this]) });
         if (_installed is not null)
         {
             menu.Add(new ActionDescriptor("deploy.undeploy", "Remove from IIS…", RemoveFromIisCommand) { Group = ActionGroups.Danger, Order = 0, IsDestructive = true, ToolTip = WhyNotInIis ?? "The card keeps the project" });
@@ -480,7 +497,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         OnPropertyChanged(string.Empty);
         foreach (ICommand command in new[]
         {
-            AskCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, LogCommand, VersionsCommand, ReasonCommand, PlaceCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
+            AskCommand, RepublishCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, LogCommand, VersionsCommand, ReasonCommand, PlaceCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
         })
         {
             (command as RelayCommand)?.NotifyCanExecuteChanged();

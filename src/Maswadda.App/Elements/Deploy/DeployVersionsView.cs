@@ -78,10 +78,7 @@ public sealed class DeployVersionsView : ObservableObject
         DeployVersionRow[] rows =
         [
             .. all.Select((v, i) => new DeployVersionRow(this, v, Row.DateOf(v), v.Id == Row.Live, installed.Any(o => o.Id == v.Id), live is null || v.PublishedAt > live,
-                v.Id == Row.Live ? "The live version stays"
-                : i == 0 ? "The newest version stays"
-                : !_card.IsConnected && Row.Project.Target is not null ? "Connect first, so that the live version is known"
-                : null, _card.CanUse && !Row.IsBusy && !Row.IsChanging))
+                i == 0 && v.Id != Row.Live ? "The newest version stays" : Row.WhyNotDeleted(v), _card.CanUse && !Row.IsBusy && !Row.IsChanging))
         ];
         if (rows.Select(Key).SequenceEqual(Versions.Select(Key)))
         {
@@ -121,26 +118,14 @@ public sealed class DeployVersionsView : ObservableObject
 
     internal async Task DeleteAsync(DeployVersionRow row)
     {
-        if (_card.Runs is not { } runs || !await _card.ConfirmAsync($"Delete the version of {row.Date}?", $"Its published files are deleted, on the card{(row.IsInstalled ? " and in IIS" : string.Empty)}. This can't be undone.", "Delete", DialogTone.Danger))
+        if (_card.Runs is null || !await _card.ConfirmAsync($"Delete the version of {row.Date}?", $"Its published files are deleted, on the card{(row.IsInstalled ? " and in IIS" : string.Empty)}. This can't be undone.", "Delete", DialogTone.Danger))
         {
             return;
         }
 
         try
         {
-            await Task.Run(async () =>
-            {
-                if (row.IsInstalled && runs.Iis is { } iis)
-                {
-                    await iis.DeleteVersionAsync(Row.Project.Id, row.Version.Id).ConfigureAwait(false);
-                }
-
-                if (runs.Files is { } files)
-                {
-                    await files.DeleteAsync(_card.Id, Row.Project.Id, row.Version.Id).ConfigureAwait(false);
-                }
-            });
-            await runs.ChangeAsync(_card.Id, $"Delete a version of {Row.Name}", core => core.RemoveVersion(Row.Project.Id, row.Version.Id));
+            await Task.Run(() => _card.DeleteVersionsAsync(Row.Project, [row.Version.Id], row.IsInstalled));
         }
         catch (Exception ex) when (ex is DeployException or IOException or UnauthorizedAccessException)
         {

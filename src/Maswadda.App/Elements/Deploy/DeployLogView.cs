@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
 using Maswadda.App.ViewModels;
@@ -17,13 +18,16 @@ public sealed class DeployLogText(DeployLogLine line) : EnvironmentOutputLine(
 
 /// <summary>
 /// The log of one project: what its publish and deploy said, what the project itself wrote, and what Windows wrote about it. It is read
-/// in the background, and only while it is open.
+/// in the background, and only while it is open. A publish can be followed line by line, also while IIS takes long to answer.
 /// </summary>
 public sealed class DeployLogView : ObservableObject, IDisposable
 {
     private const int Limit = 500;
 
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
+
+    /// <summary>For the lines of a publish or deploy that goes on: they are in memory.</summary>
+    private static readonly TimeSpan Soon = TimeSpan.FromMilliseconds(400);
 
     private readonly DeployElementViewModel _card;
     private readonly CancellationTokenSource _closing = new();
@@ -105,30 +109,46 @@ public sealed class DeployLogView : ObservableObject, IDisposable
     {
         try
         {
+            Task<IReadOnlyList<DeployLogLine>>? asked = null;
+            IReadOnlyList<DeployLogLine> written = []; // what IIS last answered
+            string? problem = null;
+            long? askedAt = null;
             while (!_closing.IsCancellationRequested)
             {
                 DeployRuns? runs = _card.Runs;
-                IReadOnlyList<DeployLogText> before = _all;
-                string? problem = null;
-                (IReadOnlyList<DeployLogText> lines, int kept) = await Task.Run(async () =>
+                if (runs is not { IsConnected: true, Iis: { } iis })
                 {
-                    List<DeployLogLine> all = [.. runs?.Find(Row.Project.Id)?.Lines() ?? []];
-                    try
-                    {
-                        if (runs is { IsConnected: true, Iis: { } iis })
-                        {
-                            all.AddRange(await iis.ReadLogAsync(Row.Project.Id, Limit, _closing.Token).ConfigureAwait(false));
-                        }
-                    }
-                    catch (DeployException ex)
-                    {
-                        problem = ex.Message;
-                    }
+                    (asked, askedAt, written, problem) = (null, null, [], null);
+                }
+                else if (asked is null && (askedAt is not { } at || Stopwatch.GetElapsedTime(at) >= Every))
+                {
+                    askedAt = Stopwatch.GetTimestamp();
+                    asked = Task.Run(() => iis.ReadLogAsync(Row.Project.Id, Limit, _closing.Token), _closing.Token);
+                }
 
-                    return Merge(before, [.. all.OrderBy(l => l.At)]);
-                }, _closing.Token);
-                await _card.OnUiAsync(() => Show(before, lines, kept, problem));
-                await Task.Delay(Every, _closing.Token);
+                if (asked is not null)
+                {
+                    await Task.WhenAny(asked, Task.Delay(Soon, _closing.Token));
+                    if (asked.IsCompleted)
+                    {
+                        try
+                        {
+                            (written, problem) = (await asked, null);
+                        }
+                        catch (DeployException ex)
+                        {
+                            (written, problem) = ([], ex.Message);
+                        }
+
+                        asked = null;
+                    }
+                }
+
+                IReadOnlyList<DeployLogText> before = _all;
+                IReadOnlyList<DeployLogLine> there = written;
+                (IReadOnlyList<DeployLogText> lines, int kept) = await Task.Run(() => Merge(before, [.. (runs?.Find(Row.Project.Id)?.Lines() ?? []).Concat(there).OrderBy(l => l.At)]), _closing.Token);
+                await _card.OnUiAsync(() => Show(before, lines, kept, problem, isWaiting: asked is not null));
+                await Task.Delay(Row.IsBusy || asked is not null ? Soon : Every, _closing.Token);
             }
         }
         catch (OperationCanceledException)
@@ -155,7 +175,7 @@ public sealed class DeployLogView : ObservableObject, IDisposable
         return ([.. now.Select(l => known.TryGetValue(l, out Queue<DeployLogText>? same) && same.TryDequeue(out DeployLogText? text) ? text : new DeployLogText(l))], -1);
     }
 
-    private void Show(IReadOnlyList<DeployLogText> before, IReadOnlyList<DeployLogText> lines, int kept, string? problem)
+    private void Show(IReadOnlyList<DeployLogText> before, IReadOnlyList<DeployLogText> lines, int kept, string? problem, bool isWaiting)
     {
         if (_closing.IsCancellationRequested || !ReferenceEquals(before, _all))
         {
@@ -172,7 +192,7 @@ public sealed class DeployLogView : ObservableObject, IDisposable
             Lines.Append([.. lines.Skip(kept).Where(Fits)]);
         }
 
-        IsLoading = false;
+        IsLoading = isWaiting && lines.Count == 0;
         OnPropertyChanged(nameof(EmptyText));
     }
 }

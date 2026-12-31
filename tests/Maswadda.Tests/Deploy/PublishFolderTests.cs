@@ -411,6 +411,99 @@ public sealed class PublishFolderTests : IDisposable
         OnlyTheListIsBeside("mine", "store", "taken");
     }
 
+    [Fact]
+    public async Task Clearing_DeletesWhatMaswaddaFilled_AndOnlyThat()
+    {
+        Assert.Null(Look());
+        Assert.False(await RemoveAsync());
+        await PutAsync(Version("one", ("a", "1"), ("bin/shop.dll", "22")));
+        await _folder.PutAsync(Version("api", ("a", "1")), _root, "api", Guid.NewGuid(), _source);
+        new FileInfo(Path.Combine(Shop, "a")).IsReadOnly = true;
+        Assert.Equal(new ClearableFolder(Shop, 2, 3), Look());
+
+        // Another project's, a file that was changed, one that was added, and a link.
+        await StaysAsync("another project", _root, "api");
+        string file = Path.Combine(Shop, "bin", "shop.dll");
+        DateTime written = File.GetLastWriteTimeUtc(file);
+        File.WriteAllText(file, "33");
+        await StaysAsync(@"“bin\shop.dll”", _root, "shop");
+        File.WriteAllText(file, "22");
+        File.SetLastWriteTimeUtc(file, written);
+        Write(Path.Combine(Shop, "mine.txt"), "mine");
+        await StaysAsync("“mine.txt”", _root, "shop");
+        File.Delete(Path.Combine(Shop, "mine.txt"));
+        Write(At("precious", "a"), "x");
+        Link(Path.Combine(Shop, "assets"), At("precious"));
+        await StaysAsync("“assets”", _root, "shop");
+        Directory.Delete(Path.Combine(Shop, "assets"));
+
+        Assert.True(await RemoveAsync());
+        Assert.Null(Look());
+        OnlyTheListIsBeside("api");
+        Assert.True(File.Exists(At("precious", "a")));
+        await PutAsync(Version("two", ("a", "2"))); // and it can be filled again
+        Assert.Equal(["a=2"], Files(Shop));
+    }
+
+    [Fact]
+    public async Task Clearing_NeverTakesAFolderOfTheUser_TheRoot_OrThroughALink()
+    {
+        Write(Path.Combine(_root, "mine", "a"), "x");
+        Directory.CreateDirectory(Path.Combine(_root, "empty"));
+        Write(At("precious", "a"), "x");
+        Link(Path.Combine(_root, "link"), At("precious"));
+        await PutAsync(Version("one", ("a", "1")));
+        await StaysAsync("did not put there", _root, "mine");
+        await StaysAsync("link", _root, "link");
+        Assert.Null(_folder.Look(_root, "empty", _project, _source));
+        await Assert.ThrowsAsync<DeployException>(() => _folder.RemoveAsync(_root, "empty", _project, _source));
+        foreach (string name in new[] { "", ".", "..", @"..\precious", @"shop\.", ".maswadda-publish.json" })
+        {
+            await StaysAsync("", _root, name);
+        }
+
+        await StaysAsync("", "shop", "shop");
+        File.Delete(Mark); // without the list nothing is known to be Maswadda's
+        await StaysAsync("did not put there", _root, "shop");
+        Assert.True(File.Exists(At("precious", "a")) && File.Exists(Path.Combine(_root, "mine", "a")) && Directory.Exists(Path.Combine(_root, "empty")) && File.Exists(Path.Combine(Shop, "a")));
+    }
+
+    [Fact]
+    public async Task Clearing_AFolderInUse_AFailure_ACancelOrARootThatIsAway_LeavesItWhole()
+    {
+        await PutAsync(Version("one", ("a", "1"), ("bin/shop.dll", "1")));
+        var folder = new PublishFolder(Options) { MoveTries = 2 };
+        using (File.Open(Path.Combine(Shop, "bin", "shop.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            DeployException failed = await Assert.ThrowsAsync<DeployException>(() => folder.RemoveAsync(_root, "shop", _project, _source));
+            Assert.Contains(@"Another program uses “bin\shop.dll”. Stop the app or website", failed.Message, StringComparison.Ordinal);
+        }
+
+        using var cancel = new CancellationTokenSource();
+        var slow = new PublishFolder(Options) { Move = (_, _) => { cancel.Cancel(); throw new IOException("busy"); } };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slow.RemoveAsync(_root, "shop", _project, _source, cancel.Token));
+        var away = new PublishFolder(Options) { IsThere = _ => false };
+        Assert.Contains("can't be reached", away.Look(_root, "shop", _project, _source)!.WhyStays, StringComparison.Ordinal);
+        Assert.Contains("can't be reached", (await Assert.ThrowsAsync<DeployException>(() => away.RemoveAsync(_root, "shop", _project, _source))).Message, StringComparison.Ordinal);
+
+        Assert.Equal(["a=1", "bin/shop.dll=1"], Files(Shop));
+        OnlyTheListIsBeside("shop");
+        Assert.True(await RemoveAsync()); // the list still knows it
+        OnlyTheListIsBeside();
+    }
+
+    private ClearableFolder? Look() => _folder.Look(_root, "shop", _project, _source);
+
+    private Task<bool> RemoveAsync() => _folder.RemoveAsync(_root, "shop", _project, _source);
+
+    private async Task StaysAsync(string why, string root, string name)
+    {
+        string? said = _folder.Look(root, name, _project, _source)?.WhyStays;
+        Assert.NotNull(said);
+        Assert.Contains(why, said, StringComparison.Ordinal);
+        Assert.Equal(said, (await Assert.ThrowsAsync<DeployException>(() => _folder.RemoveAsync(root, name, _project, _source))).Message);
+    }
+
     private string Mark => Path.Combine(_root, ".maswadda-publish.json");
 
     private string At(params string[] parts) => Path.Combine([_all, .. parts]);
