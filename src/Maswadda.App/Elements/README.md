@@ -510,6 +510,8 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   something changed there or a minute is over. Do not ask more often: it fills their logs and keeps idle pools awake.
 - Windows asks for an administrator only after "Connect" or an action. An exported app that runs as administrator connects by itself.
 - `DeployPlaceViewModel` holds the rules of the place window. What no Deploy card made needs a yes that names it (`DeployPlace.Replaces`).
+- The windows (place, account, variables, small IIS forms, export) take their look from `Themes/Forms.xaml`: a label on the left of each value, what is
+  wrong right under it, and the window's own title as the only one. Use those styles in a new window.
 - The files are at `Deploy/<card>/<project>/<version>`. A copied card gets new project ids and `copyOf`, and `DeployRuns` copies its files. Files of
   deleted cards go at the next start (`CleanUpAsync`), so undo always finds them.
 - In an exported card a version is one `files.zip` in that folder (`DeployVersion.Packed` has its hash and size). Never look for the folder's files
@@ -527,7 +529,7 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
 - Lists (`DeployList`) are parts of one card: a project has the id of its list, an empty id is the first one. Names are unique per list.
 - The environment variables of a card are not in its text but in `Deploy/<card>/variables.json` (`IVariableStore`), so no search, undo, share or
   agent sees them. `IDeployVariables` is all that the card calls; `DeployVariableCard` is one list of the card for it, and keeps to that list
-  when the card shows another one. The window opens, and scans, only when the user clicks "Scan variables"; a deploy never opens it. `PutAsync` reads the
+  when the card shows another one. The window opens, and scans, only when the user clicks "Environment Variables…"; a deploy never opens it. `PutAsync` reads the
   values (`ForDeployAsync`) when the version is there. `ProgramVariables` finds the names in the published programs. Every publish passes `ForBuildAsync`; `PublishRuns` gets it from `IDeployCards`.
 - `DeployVariables.ReachOf` is the one rule for who gets a secret of the card: those that read it. `VariableSheet` shows it, `VariableSetter` and
   the helper (`VariableChange.Reach`) do it. The restart notice compares what IIS started with, not whether something was changed.

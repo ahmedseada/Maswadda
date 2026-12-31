@@ -91,7 +91,7 @@ every card that stays or goes with less.
   text with `[left out]`. It works with patterns: a secret that looks like an ordinary word is not found, so look at the result.
 - Of the variables only those that the cards use go, and a secret one never: its name stays in the text.
 - Of the settings only the look goes (theme, text size, grid, code lines, toolbar) and whether AI is on.
-- The published files of a Deploy card go as one zip file for each project (`VersionZip`), so nobody copies thousands of small files.
+- The published files of a Deploy card go as one zip file for each app (`VersionZip`), so nobody copies thousands of small files.
   Nothing in them is changed. The dialog gives their size and the names of settings that look like passwords
   (`PublishedSite.SecretsIn`), never a value: at first those of the files at the top, and after the export those in folders, which are found
   while the files are packed.

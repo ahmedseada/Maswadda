@@ -169,7 +169,7 @@ public sealed class ProcessSandboxedCommandRunner : ISandboxedCommandRunner
                 }
             }
 
-            return new SandboxRunResult(exitCode, timedOut, cancelled, buffer.ToString(), buffer.Truncated, stopwatch.Elapsed);
+            return new SandboxRunResult(exitCode, timedOut, cancelled, buffer.ToString(), buffer.Truncated, stopwatch.Elapsed) { OutputIsPartial = !drained.Task.IsCompleted };
         }
         finally
         {

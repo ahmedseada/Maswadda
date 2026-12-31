@@ -125,7 +125,10 @@ public enum DeployPlaceKind
     OtherSite
 }
 
-/// <summary>Before the first deploy on a computer: where a project goes, in which pool, and as whom.</summary>
+/// <summary>A website that an app can go into, or a new one of its own.</summary>
+public sealed record DeployWhere(string Name, string Address, bool IsOwn = false);
+
+/// <summary>Before the first deploy on a computer: where an app goes, in which pool, and as whom.</summary>
 public sealed class DeployPlaceViewModel : ObservableObject
 {
     private IisPicture _picture;
@@ -153,6 +156,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         OtherSites = [.. picture.Sites.Where(s => !IisPlaces.Same(s.Name, IisPlaces.DefaultSite)).Select(s => s.Name)];
         HasDefaultSite = picture.Sites.Any(s => IisPlaces.Same(s.Name, IisPlaces.DefaultSite));
         string own = IisPlaces.NameFrom(project);
+        Places = PlacesOf(picture);
         Pools = [now?.Pool ?? own, .. picture.Pools.Select(p => p.Name).Where(n => !IisPlaces.Same(n, now?.Pool ?? own))];
         _pool = Pools[0];
         _siteName = own;
@@ -245,8 +249,41 @@ public sealed class DeployPlaceViewModel : ObservableObject
     internal void Take(IisPicture picture)
     {
         _picture = picture;
+        Places = PlacesOf(picture);
         OnPropertyChanged(string.Empty);
     }
+
+    /// <summary>One of its own first, then every website of the computer.</summary>
+    public IReadOnlyList<DeployWhere> Places { get; private set; }
+
+    public DeployWhere? Where
+    {
+        get => Places.FirstOrDefault(p => p.IsOwn ? IsOwnSite : !IsOwnSite && IisPlaces.Same(p.Name, SiteText));
+        set
+        {
+            if (value is null || value == Where)
+            {
+                return;
+            }
+
+            if (value.IsOwn || IisPlaces.Same(value.Name, IisPlaces.DefaultSite))
+            {
+                _kind = value.IsOwn ? DeployPlaceKind.OwnSite : DeployPlaceKind.DefaultSite;
+            }
+            else
+            {
+                (_kind, _otherSite) = (DeployPlaceKind.OtherSite, value.Name);
+            }
+
+            Changed();
+        }
+    }
+
+    /// <summary>What stands before the path in the address.</summary>
+    public string Before => SiteNow is { } site ? IisPlaces.AddressOf(site.Bindings, string.Empty) : string.Empty;
+
+    private static DeployWhere[] PlacesOf(IisPicture picture) =>
+        [new("A website of its own", "new", IsOwn: true), .. picture.Sites.Select(s => new DeployWhere(s.Name, IisPlaces.AddressOf(s.Bindings, string.Empty) is var address && address.StartsWith("http://", StringComparison.Ordinal) ? address[7..] : address))];
 
     public IReadOnlyList<string> OtherSites { get; }
 
@@ -421,9 +458,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         if (isChosen && _kind != kind)
         {
             _kind = kind;
-            Problem = null;
-            OnPropertyChanged(string.Empty);
-            _ = Folder?.LookAsync(MomentAfter);
+            Changed();
         }
     }
 
@@ -432,10 +467,15 @@ public sealed class DeployPlaceViewModel : ObservableObject
         if (field != value)
         {
             field = value ?? string.Empty;
-            Problem = null;
-            OnPropertyChanged(string.Empty);
-            _ = Folder?.LookAsync(MomentAfter);
+            Changed();
         }
+    }
+
+    private void Changed()
+    {
+        Problem = null;
+        OnPropertyChanged(string.Empty);
+        _ = Folder?.LookAsync(MomentAfter);
     }
 
     /// <summary>In milliseconds: another place has another usual folder.</summary>

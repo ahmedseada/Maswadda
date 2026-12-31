@@ -51,6 +51,9 @@ public sealed record SandboxRunResult(
     /// <summary>The command was refused (not allowlisted, program missing) and nothing ran.</summary>
     public bool WasRefused => Refusal is not null;
 
+    /// <summary>The program ended, but its output was not read to the end in time. An empty output then says nothing.</summary>
+    public bool OutputIsPartial { get; init; }
+
     public bool Succeeded => Refusal is null && !TimedOut && !Cancelled && ExitCode == 0;
 
     public static SandboxRunResult Refused(string reason) => new(null, false, false, string.Empty, false, TimeSpan.Zero, reason);

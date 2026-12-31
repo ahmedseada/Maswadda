@@ -676,12 +676,15 @@ internal sealed class PretendGit : ISandboxedCommandRunner
 {
     public string? Answer { get; set; } = string.Empty;
 
+    /// <summary>It ended before its answer was read to the end.</summary>
+    public bool IsCutOff { get; set; }
+
     public string? Folder { get; private set; }
 
     public Task<SandboxRunResult> RunAsync(SandboxCommand command, IProgress<string>? output = null, CancellationToken ct = default)
     {
         Folder = command.WorkingDirectory;
-        return Task.FromResult(Answer is null ? SandboxRunResult.Refused("no git") : new SandboxRunResult(0, false, false, Answer, false, TimeSpan.Zero));
+        return Task.FromResult(Answer is null ? SandboxRunResult.Refused("no git") : new SandboxRunResult(0, false, false, Answer, false, TimeSpan.Zero) { OutputIsPartial = IsCutOff });
     }
 }
 

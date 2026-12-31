@@ -103,13 +103,13 @@ public sealed class PublishFolderTests : IDisposable
     {
         await PutAsync(Version("one", ("a", "1")));
         DeployException refused = await Assert.ThrowsAsync<DeployException>(() => _folder.PutAsync(Version("two", ("a", "2")), _root, "Shop", Guid.NewGuid(), _source));
-        Assert.Contains("another project", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("another app", refused.Message, StringComparison.Ordinal);
         Assert.Equal(["a=1"], Files(Shop));
 
         Task[] both = [.. Enumerable.Range(0, 2).Select(i => _folder.PutAsync(Version($"v{i}", ("a", "1")), _root, "race", Guid.NewGuid(), _source))];
         await Task.WhenAll(both.Select(t => t.ContinueWith(_ => { }, TaskScheduler.Default)));
         _ = Assert.Single(both, t => t.IsCompletedSuccessfully);
-        Assert.Contains("another project", Assert.IsType<DeployException>(both.Single(t => t.IsFaulted).Exception!.InnerException).Message, StringComparison.Ordinal);
+        Assert.Contains("another app", Assert.IsType<DeployException>(both.Single(t => t.IsFaulted).Exception!.InnerException).Message, StringComparison.Ordinal);
         OnlyTheListIsBeside("race", "shop");
     }
 
@@ -422,7 +422,7 @@ public sealed class PublishFolderTests : IDisposable
         Assert.Equal(new ClearableFolder(Shop, 2, 3), Look());
 
         // Another project's, a file that was changed, one that was added, and a link.
-        await StaysAsync("another project", _root, "api");
+        await StaysAsync("another app", _root, "api");
         string file = Path.Combine(Shop, "bin", "shop.dll");
         DateTime written = File.GetLastWriteTimeUtc(file);
         File.WriteAllText(file, "33");

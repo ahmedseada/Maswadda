@@ -179,7 +179,7 @@ public sealed class SourceOutputs(IRecycleBin bin, ISandboxedCommandRunner? git 
             ExtraEnvironment = new Dictionary<string, string> { ["GIT_OPTIONAL_LOCKS"] = "0", ["GIT_NO_LAZY_FETCH"] = "1", ["LC_ALL"] = "C" }
         }, ct: ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        return kept is not { Succeeded: true } ? $"Git did not say whether {folder} is source."
+        return kept is not { Succeeded: true, OutputIsPartial: false } ? $"Git did not say whether {folder} is source."
             : kept.Output.Trim('\0', '\r', '\n', ' ').Length > 0 ? $"Git keeps files of {folder}, so it is part of the source."
             : null;
     }

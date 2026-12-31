@@ -13,7 +13,7 @@ internal static class PublishPlaces
 
     /// <summary>Why Windows does not take the text as the name of one folder; null when it does.</summary>
     public static string? ProblemOfName(string? name) =>
-        string.IsNullOrWhiteSpace(name) ? "The folder of the project needs a name."
+        string.IsNullOrWhiteSpace(name) ? "The folder of the app needs a name."
         : name.Length > LongestName ? $"The name of a folder can have {LongestName} characters at most."
         : name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? $"“{name}” can't be the name of a folder: \\ / : * ? \" < > | are not allowed."
         : name != name.Trim() || name.EndsWith('.') ? $"“{name}” can't be the name of a folder: it starts or ends with a space, or ends with a dot."

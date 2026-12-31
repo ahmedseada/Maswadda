@@ -4,9 +4,9 @@
         xmlns:elements="clr-namespace:Maswadda.App.Elements"
         Style="{StaticResource ThemedWindowStyle}"
         Title="{Binding Title, Mode=OneTime}"
-        Width="440"
+        Width="480"
         SizeToContent="Height"
-        MinWidth="360"
+        MinWidth="400"
         MaxHeight="720"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
@@ -17,24 +17,15 @@
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
     <Window.Resources>
-        <Style x:Key="Hint" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Style.Triggers>
-                <Trigger Property="Text" Value="">
-                    <Setter Property="Visibility" Value="Collapsed"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="Label" TargetType="TextBlock">
-            <Setter Property="Margin" Value="0,0,0,4"/>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Themes/Forms.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Window.Resources>
-    <Border Background="{DynamicResource WindowBackgroundBrush}" Padding="18,14,18,18">
+    <Border Background="{DynamicResource WindowBackgroundBrush}" Padding="18,16,18,18">
     <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding Title, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,12"/>
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,10" AutomationProperties.LiveSetting="Assertive"
                        Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -44,63 +35,94 @@
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel>
-                <!-- No GroupName: before the window is shown, WPF puts such a group together with that of a closed window -->
-                <RadioButton x:Name="Own" IsChecked="{Binding IsOwnSite}" Content="A website of its own" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <Grid Margin="22,8,0,4" Visibility="{Binding IsOwnSite, Converter={StaticResource BoolToVisibility}}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="3*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="80"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="Name" Style="{StaticResource Label}"/>
-                    <TextBlock Grid.Column="2" Text="Port" Style="{StaticResource Label}"/>
-                    <TextBox Grid.Row="1" Text="{Binding SiteName, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" AutomationProperties.Name="Name of the website"/>
-                    <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" MaxLength="5" FlowDirection="LeftToRight" AutomationProperties.Name="Port"/>
-                    <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Text="Host name, empty for any" Style="{StaticResource Label}" Margin="0,8,0,4"/>
-                    <TextBox Grid.Row="3" Grid.ColumnSpan="3" Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged}" MaxLength="253" FlowDirection="LeftToRight" AutomationProperties.Name="Host name"/>
-                </Grid>
-                <RadioButton IsChecked="{Binding IsDefaultSite}" IsEnabled="{Binding HasDefaultSite}" Content="Under Default Web Site" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,8,0,0"/>
-                <RadioButton IsChecked="{Binding IsOtherSite}" IsEnabled="{Binding HasOtherSites}" Content="Under another website" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,8,0,0"/>
-                <ComboBox ItemsSource="{Binding OtherSites}" SelectedItem="{Binding OtherSite}" Margin="22,8,0,0" AutomationProperties.Name="Website" Visibility="{Binding IsOtherSite, Converter={StaticResource BoolToVisibility}}"/>
-                <StackPanel Margin="22,8,0,0" Visibility="{Binding HasPath, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Path" Style="{StaticResource Label}"/>
-                    <TextBox Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" FlowDirection="LeftToRight" AutomationProperties.Name="Path"/>
-                    <TextBlock Text="/shop/api puts it into the group /shop" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
-                </StackPanel>
-                <TextBlock Text="Address" Style="{StaticResource Label}" Margin="0,14,0,2"/>
-                <TextBlock Text="{Binding Address}" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="Wrap" MinHeight="17" AutomationProperties.LiveSetting="Polite"/>
+                <DockPanel Style="{StaticResource FormRowStyle}">
+                    <TextBlock Text="Website" Style="{StaticResource FormLabelStyle}"/>
+                    <ListBox x:Name="Where" ItemsSource="{Binding Places}" SelectedItem="{Binding Where}" Style="{StaticResource FormChoiceListStyle}" MaxHeight="176" Margin="-9,0,0,0" AutomationProperties.Name="Website">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Address, Mode=OneTime}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="10,0,2,0"/>
+                                    <TextBlock Text="{Binding Name, Mode=OneTime}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
 
-                <StackPanel DataContext="{Binding Folder}" Visibility="{Binding Converter={StaticResource NullToVisibility}}" Margin="0,14,0,0">
-                    <TextBlock Text="Folder" Style="{StaticResource Label}"/>
+                <!-- The address is typed as it will be opened. -->
+                <StackPanel Visibility="{Binding IsOwnSite, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel Style="{StaticResource FormRowStyle}">
+                        <TextBlock Text="Its name" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Text="{Binding SiteName, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" AutomationProperties.Name="Name of the website"/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource FormRowStyle}">
+                        <TextBlock Text="Address" Style="{StaticResource FormLabelStyle}"/>
+                        <DockPanel FlowDirection="LeftToRight">
+                            <TextBlock DockPanel.Dock="Left" Text="http://" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox DockPanel.Dock="Right" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" MaxLength="5" Width="72" AutomationProperties.Name="Port"/>
+                            <TextBlock DockPanel.Dock="Right" Text=":" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="6,0"/>
+                            <Grid>
+                                <TextBox x:Name="HostBox" Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged}" MaxLength="253" ToolTip="Empty for every name of this computer. A name such as shop.example.com lets several websites share port 80." AutomationProperties.Name="Host name"/>
+                                <TextBlock Text="any name" IsHitTestVisible="False" Margin="11,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=HostBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DockPanel>
+                    </DockPanel>
+                </StackPanel>
+                <DockPanel Style="{StaticResource FormRowStyle}" Visibility="{Binding HasPath, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Address" Style="{StaticResource FormLabelStyle}"/>
+                    <DockPanel FlowDirection="LeftToRight">
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding Before}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="200" ToolTip="{Binding Address}" Margin="0,0,6,0"/>
+                        <TextBox Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" ToolTip="/shop/api puts it into the group /shop" AutomationProperties.Name="Path"/>
+                    </DockPanel>
+                </DockPanel>
+                <Border Style="{StaticResource FormWarningStyle}" Visibility="{Binding Replaces, Converter={StaticResource NullToVisibility}}">
+                    <TextBlock Text="{Binding ReplacesText}" TextWrapping="Wrap" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+                </Border>
+
+                <DockPanel Style="{StaticResource FormRowStyle}" DataContext="{Binding Folder}" Visibility="{Binding Converter={StaticResource NullToVisibility}}">
+                    <TextBlock Text="Folder" Style="{StaticResource FormLabelStyle}"/>
                     <StackPanel>
                         <elements:DeployFolderTextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" MaxLength="250" FlowDirection="LeftToRight" ToolTip="{Binding Text}" AutomationProperties.Name="Folder in IIS"/>
                         <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
                         <TextBlock Text="{Binding MoveText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" Visibility="{Binding MoveText, Converter={StaticResource NullToVisibility}}"/>
-                        <WrapPanel Margin="-6,2,0,0">
+                        <WrapPanel Margin="-6,2,0,-4">
                             <Button Content="Browse…" Command="{Binding BrowseCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Choose the folder" AutomationProperties.Name="Browse for the folder in IIS"/>
                             <Button Content="Usual folder" Command="{Binding UsualCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="In the folder of its website" Visibility="{Binding CanBeUsual, Converter={StaticResource BoolToVisibility}}"/>
                             <Button Content="Folder of this card" Command="{Binding OfCardCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="In the folder that the card has for all its apps" Visibility="{Binding CanBeOfCard, Converter={StaticResource BoolToVisibility}}"/>
                         </WrapPanel>
                     </StackPanel>
-                </StackPanel>
+                </DockPanel>
 
-                <TextBlock Text="Application pool" Style="{StaticResource Label}" Margin="0,14,0,4"/>
-                <ComboBox ItemsSource="{Binding Pools}" Text="{Binding Pool, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False" ToolTip="A new name makes a new pool; a pool of the list is shared" AutomationProperties.Name="Application pool"/>
-                <TextBlock Text="{Binding PoolText}" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
-                <WrapPanel Margin="-6,2,0,0">
-                    <Button Content="Account…" Command="{Binding AccountCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Whom the pool runs as" Visibility="{Binding CanChangeAccount, Converter={StaticResource BoolToVisibility}}"/>
-                    <Button Content="Variables…" Command="{Binding VariablesCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="What it reads from the environment, and the values it gets" Visibility="{Binding VariablesCommand, Converter={StaticResource NullToVisibility}}"/>
-                </WrapPanel>
-                <elements:DeployAccountBox x:Name="Account" DataContext="{Binding Account}" Margin="0,10,0,0" Visibility="{Binding DataContext.IsNewPool, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
-                <TextBlock Text="{Binding ReplacesText}" Style="{StaticResource Hint}" Foreground="{DynamicResource WarningBrush}" Margin="0,12,0,0" Visibility="{Binding Replaces, Converter={StaticResource NullToVisibility}}"/>
-                <TextBlock Text="{Binding LostText, Mode=OneTime}" Style="{StaticResource Hint}" Foreground="{DynamicResource WarningBrush}" Margin="0,12,0,0"/>
-                <TextBlock Text="{Binding MoveText, Mode=OneTime}" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
+                <DockPanel Style="{StaticResource FormRowStyle}">
+                    <TextBlock Text="Pool" Style="{StaticResource FormLabelStyle}"/>
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Account…" Command="{Binding AccountCommand}" Margin="8,0,0,0" ToolTip="Whom the pool runs as" Visibility="{Binding CanChangeAccount, Converter={StaticResource BoolToVisibility}}"/>
+                            <ComboBox ItemsSource="{Binding Pools}" Text="{Binding Pool, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False" ToolTip="A new name makes a new pool; a pool of the list is shared" AutomationProperties.Name="Application pool"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding PoolText}" Style="{StaticResource FormHintStyle}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+                <elements:DeployAccountBox x:Name="Account" DataContext="{Binding Account}" Visibility="{Binding DataContext.IsNewPool, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
+                <DockPanel Style="{StaticResource FormRowStyle}" Visibility="{Binding VariablesCommand, Converter={StaticResource NullToVisibility}}">
+                    <TextBlock Text="Variables" Style="{StaticResource FormLabelStyle}"/>
+                    <Button Content="Look at them…" Command="{Binding VariablesCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Margin="-6,3,0,0" ToolTip="What it reads from the environment, and the values it gets" AutomationProperties.Name="Variables"/>
+                </DockPanel>
+                <Border Style="{StaticResource FormWarningStyle}" Visibility="{Binding LostText, Mode=OneTime, Converter={StaticResource NullToVisibility}}">
+                    <TextBlock Text="{Binding LostText, Mode=OneTime}" TextWrapping="Wrap" FontSize="12"/>
+                </Border>
+                <TextBlock Text="{Binding MoveText, Mode=OneTime}" Style="{StaticResource FormHintStyle}" Margin="0,0,0,6"/>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

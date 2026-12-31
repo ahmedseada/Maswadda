@@ -10,7 +10,7 @@ card has no sources, so its lines begin at Published.
 |---|---|
 | A way with a strong colour | Something waits: files changed since the last publish, or a published version that is not live yet |
 | A quiet way | Nothing waits. You can still click it to publish or deploy again |
-| Something moving on a way | It goes on now, with its step. **×** stops it |
+| Something moving on a way | It goes on now, with its step and its time. **Cancel** stops it |
 | Red, with a reason | It stopped there. What can help stands beside the reason, and the log is one click away |
 | One line with a green dot | It runs and nothing waits. Click beside its name to open it |
 
@@ -21,7 +21,7 @@ Click a stop to see and change what belongs to it:
 
 | Stop | What is there |
 |---|---|
-| Source | The environment to build with, and the folder of the project |
+| Source | The environment to build with, and the folder that it is built from |
 | Published | The version and its size, the publish folder, and **Clear Published** |
 | Live | The website and path, the application pool, the account, the variables, the backup, and the folder that IIS runs |
 
@@ -57,20 +57,20 @@ and the version is still in the card. The path stays on this PC: an export or a 
 
 ### What is published at the same time
 
-| Projects | How |
+| Apps | How |
 |---|---|
-| .NET projects that share libraries, with the same configuration | The libraries are built once for all of them, then the projects at the same time |
-| Projects that share nothing: other solutions, npm and Angular beside .NET | At the same time |
-| The same project twice, two projects of one npm workspace, or one .NET solution in two configurations | One after the other, because they write the same files |
-| .NET projects with something special: a target or program of your own in the project files, native AOT, Blazor WebAssembly, an own output folder | Alone, as `dotnet publish` does it. Those that share its libraries wait |
+| .NET apps that share libraries, with the same configuration | The libraries are built once for all of them, then the apps at the same time |
+| Apps that share nothing: other solutions, npm and Angular beside .NET | At the same time |
+| The same app twice, two apps of one npm workspace, or one .NET solution in two configurations | One after the other, because they write the same files |
+| .NET apps with something special: a target or program of your own in the project files, native AOT, Blazor WebAssembly, an own output folder | Alone, as `dotnet publish` does it. Those that share its libraries wait |
 
 How many are built at once depends on the processors and the free memory of the PC, and builds run with a lower priority, so the PC stays usable.
 With little free memory it is one at a time. A build that fails or is cancelled stops no other one. When a shared library does not build, only the
-projects that need it fail, each with the compiler's error. The published files are the same as from a publish alone. All of this
+apps that need it fail, each with the compiler's error. The published files are the same as from a publish alone. All of this
 is true for **Publish** in an Environment card too.
 
 **Update** and **Deploy All…** put each app on IIS as soon as it is ready, and one that fails does not stop the others. The files
-are copied and IIS is changed for one project after another: each change can be taken back only while nobody else changes IIS. The first
+are copied and IIS is changed for one app after another: each change can be taken back only while nobody else changes IIS. The first
 answers of the apps, which take longest, are waited for together, but not for apps that share a pool or are inside each other. Something else that you do in IIS on
 the card meanwhile waits until these deploys are done.
 
@@ -82,10 +82,10 @@ alone. With several apps chosen it is for those. It names every folder and its s
 | From | What goes | What stays |
 |---|---|---|
 | The publish folder | The app's folder there, for good | A folder with a file that you added or changed, or that Maswadda did not make |
-| The source folders | `bin\…\publish` of a .NET project, and the output folder of an npm project, such as `dist`. Into the Recycle Bin | The source. Also a folder that git keeps, that looks like source, or that has a link in it, and one on a drive without a Recycle Bin |
+| The source folders | `bin\…\publish` of a .NET app, and the output folder of an npm app, such as `dist`. Into the Recycle Bin | The source. Also a folder that git keeps, that looks like source, or that has a link in it, and one on a drive without a Recycle Bin |
 | This card | The published files that the card keeps, for good. The app says "Not published" | The files of the version that IIS runs. Connect first when the app has a place in IIS. The backup in IIS is not touched |
 
-An app that is being published or deployed is left out. **×** on its way stops that one; the button above the apps stops all of them.
+An app that is being published or deployed is left out. **Cancel** under its line stops that one; the button above the apps stops all of them.
 
 ### Lists
 
@@ -93,22 +93,22 @@ The menu at the top of the card holds lists, such as "Test server" and "Customer
 
 ## On the server
 
-The server needs IIS. ASP.NET Core projects also need Microsoft's
+The server needs IIS. ASP.NET Core apps also need Microsoft's
 [Hosting Bundle](https://learn.microsoft.com/aspnet/core/host-and-deploy/iis/hosting-bundle). The card says when one is missing, with a
 link to Microsoft's page. It installs nothing.
 
 1. Copy the whole exported folder to the server. Leave the zip files in it as they are: **Deploy** unpacks them into IIS. Export a *complete* app when the server has no .NET 10 Desktop Runtime.
 2. Start the program. Windows asks for an administrator, because IIS does. If you say no, the card opens and shows **Connect**.
-3. Choose **Deploy** on an app, or **Update** for all of them. The first time it asks where:
+3. Choose **Deploy** on an app, or **Update** for all of them. The first time it asks where. The window lists every website, and the address
+   is typed as you will open it:
 
-   | Choice | Example |
+   | Website | Address |
    |---|---|
-   | A website of its own | `http://server:8081`, or a host name |
-   | Under Default Web Site | `/shop`, or `/company/shop` to group apps |
-   | Under another website | the same, in a website that you pick |
+   | A website of its own | A port that is free, such as `http://server:8081`, or a host name |
+   | One that is there, such as Default Web Site | A path in it: `/shop`, or `/company/shop` to group apps |
 
-   It also asks for the application pool: a new one, or one that is there and shared. A new pool runs as its own account or as a service
-   account. The password goes to IIS and is not kept.
+   It also asks for the application pool: a new one, or one that is there. A new pool runs as its own account or as a service account. One that
+   is there says whom it runs as and who shares it. The password goes to IIS and is not kept.
 
 Something that no Deploy card made is replaced only after you say yes to its name. A copy of it is kept as the backup first, and its own folder
 is not touched. "Remove from IIS" puts it back.
@@ -199,9 +199,9 @@ Choose **Environment Variables…** in the **…** menu of the card. It works on
 app, click **Live** and then its variables, or right-click it. The window lists the environment variables that the published
 apps read. Each has a name, a box with its value and **Set**. What needs a value stands on top.
 
-- It looks in the published files: in the app's program, in those of its own shared projects, and for names such as `%NAME%` in settings files.
+- It looks in the published files: in the app's program, in the libraries of its own solution, and for names such as `%NAME%` in settings files.
   So it works on a server too. After a new publish, scan again. Settings themselves, such as connection strings in `appsettings.json`, are not
-  listed, and packages from others are not looked into. Angular and npm projects have their variables only while they are built, so theirs are
+  listed, and packages from others are not looked into. Angular and npm apps have their variables only while they are built, so theirs are
   read from the project. A name that an app puts together while it runs can't be found: add it below the list. You can paste `NAME=value`
   lines or a whole `.env` file.
 - Some code asks only for Windows' own variables. A value for "These apps" does not reach it, so such a name is offered for **This computer**.
@@ -234,7 +234,7 @@ the system variables that it had when it started, so a new value needs a restart
 start them with `net start w3svc`, or to restart the server. The window offers **Restart IIS Now** and names every website that stops for a
 moment. It never does this by itself, and the offer goes when IIS and Windows have the same values again.
 
-An npm project has its variables in its result from the build on, and everybody who opens the page can read them. They are used when you
+An npm app has its variables in its result from the build on, and everybody who opens the page can read them. They are used when you
 publish it, not in IIS. Angular's own values are in its environment files; choose one with **Environment**.
 
 A **password or key** set for the card goes only to the apps that read its name, and the row names them. An app that has it without

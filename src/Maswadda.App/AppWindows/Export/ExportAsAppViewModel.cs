@@ -135,7 +135,7 @@ public sealed class ExportAsAppViewModel : ObservableObject
 
     /// <summary>What goes along of a Deploy card, and that nobody took the passwords out of it.</summary>
     public string? DeployedText => _plan is not { Deployed: { Versions.Count: > 0 } deployed } ? null
-        : $"The published files go along as one zip file for each project: {Many(deployed.Files, "file", "files")}, {AiGuidance.FormatBytes(deployed.Bytes)} before packing. Deploy unpacks them. " + (deployed.Secrets.Count == 0
+        : $"The published files go along as one zip file for each deployed app: {Many(deployed.Files, "file", "files")}, {AiGuidance.FormatBytes(deployed.Bytes)} before packing. Deploy unpacks them. " + (deployed.Secrets.Count == 0
             ? "Settings files in them can hold passwords: give the app only to people who may see them."
             : $"Settings in them look like passwords or keys: {Named(deployed.Secrets)}. Give the app only to people who may see them.");
 

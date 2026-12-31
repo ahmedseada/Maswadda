@@ -19,43 +19,13 @@
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
     <Window.Resources>
-        <Style x:Key="Hint" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Style.Triggers>
-                <Trigger Property="Text" Value="">
-                    <Setter Property="Visibility" Value="Collapsed"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="Small" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Themes/Forms.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
+        <Style x:Key="Small" TargetType="TextBlock" BasedOn="{StaticResource FormHintStyle}">
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
-        </Style>
-        <!-- Dots in the same box as a text -->
-        <Style TargetType="PasswordBox">
-            <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="3,0,29,0"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="PasswordBox">
-                        <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
         <DataTemplate DataType="{x:Type elements:VariableRowViewModel}">
             <Grid Margin="0,0,0,10" Background="Transparent" ContextMenuOpening="OnMenuOpening">
@@ -97,7 +67,7 @@
                                 </Style>
                             </TextBox.Style>
                         </TextBox>
-                        <PasswordBox elements:ApiSecretBox.Text="{Binding HiddenText}" FlowDirection="LeftToRight" MinHeight="31" KeyDown="OnValueKeyDown" AutomationProperties.Name="{Binding ValueLabel, Mode=OneTime}"
+                        <PasswordBox Style="{StaticResource FormPasswordStyle}" Padding="3,0,29,0" elements:ApiSecretBox.Text="{Binding HiddenText}" FlowDirection="LeftToRight" MinHeight="31" KeyDown="OnValueKeyDown" AutomationProperties.Name="{Binding ValueLabel, Mode=OneTime}"
                                      Visibility="{Binding IsHidden, Converter={StaticResource BoolToVisibility}}"/>
                         <TextBlock Text="Set" IsHitTestVisible="False" Margin="10,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{DynamicResource TextSecondaryBrush}"
                                    Visibility="{Binding SaysSet, Converter={StaticResource BoolToVisibility}}"/>
@@ -116,19 +86,19 @@
                 <Button Grid.Column="2" Content="Set" Command="{Binding SetCommand}" ToolTip="{Binding SetTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.HelpText="{Binding SetTip}" MinWidth="52" MinHeight="31" Margin="8,0,0,0" VerticalAlignment="Top" AutomationProperties.Name="{Binding SetLabel, Mode=OneTime, Converter={x:Static conv:AccessKeyConverter.Instance}}"/>
             </Grid>
         </DataTemplate>
+        </ResourceDictionary>
     </Window.Resources>
-    <Border Background="{DynamicResource WindowBackgroundBrush}" Padding="18,14,18,18">
+    <Border Background="{DynamicResource WindowBackgroundBrush}" Padding="18,16,18,18">
     <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding Title, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10"/>
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
             <!-- No GroupName: before the window is shown, WPF puts such a group together with that of a closed window -->
             <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsEditable}">
                 <TextBlock Text="Set for" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                <RadioButton IsChecked="{Binding IsForApps}" Content="These apps" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,14,0"/>
-                <RadioButton IsChecked="{Binding IsForComputer}" Content="This computer" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,14,0"/>
-                <RadioButton IsChecked="{Binding IsForUser}" Content="My user" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <RadioButton IsChecked="{Binding IsForApps}" Content="These apps" Style="{StaticResource FormChoiceStyle}" Margin="0,0,14,0"/>
+                <RadioButton IsChecked="{Binding IsForComputer}" Content="This computer" Style="{StaticResource FormChoiceStyle}" Margin="0,0,14,0"/>
+                <RadioButton IsChecked="{Binding IsForUser}" Content="My user" Style="{StaticResource FormChoiceStyle}"/>
             </StackPanel>
-            <TextBlock Text="{Binding TargetText}" Style="{StaticResource Hint}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Text="{Binding TargetText}" Style="{StaticResource FormHintStyle}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
@@ -152,11 +122,11 @@
             </DockPanel>
             <DockPanel Margin="0,0,0,12" Visibility="{Binding NeedsRestart, Converter={StaticResource BoolToVisibility}}">
                 <Button DockPanel.Dock="Right" Content="Restart IIS Now" Command="{Binding RestartCommand}" Margin="8,0,0,0" VerticalAlignment="Top"/>
-                <TextBlock Text="{Binding RestartText}" Style="{StaticResource Hint}" Foreground="{DynamicResource WarningBrush}"/>
+                <TextBlock Text="{Binding RestartText}" Style="{StaticResource FormHintStyle}" Foreground="{DynamicResource WarningBrush}"/>
             </DockPanel>
-            <TextBlock Text="{Binding Problem}" Style="{StaticResource Hint}" Foreground="{DynamicResource WarningBrush}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Assertive"
+            <TextBlock Text="{Binding Problem}" Style="{StaticResource FormHintStyle}" Foreground="{DynamicResource WarningBrush}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Assertive"
                        Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
-            <TextBlock Text="{Binding Said}" Style="{StaticResource Hint}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite" Visibility="{Binding Said, Converter={StaticResource NullToVisibility}}"/>
+            <TextBlock Text="{Binding Said}" Style="{StaticResource FormHintStyle}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite" Visibility="{Binding Said, Converter={StaticResource NullToVisibility}}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Close" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="76"/>
                 <Button Content="Set All" Command="{Binding SetAllCommand}" MinWidth="84" Margin="8,0,0,0"/>
@@ -179,7 +149,7 @@
                         </Style>
                     </ItemsControl.Style>
                 </ItemsControl>
-                <TextBlock Text="{Binding Hint}" Style="{StaticResource Hint}" Visibility="{Binding IsLoading, Converter={StaticResource InverseBoolToVisibility}}"/>
+                <TextBlock Text="{Binding Hint}" Style="{StaticResource FormHintStyle}" Visibility="{Binding IsLoading, Converter={StaticResource InverseBoolToVisibility}}"/>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

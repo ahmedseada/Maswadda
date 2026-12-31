@@ -3,17 +3,25 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:elements="clr-namespace:Maswadda.App.Elements"
              Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Themes/Forms.xaml"/>
+    </UserControl.Resources>
     <StackPanel>
-        <TextBlock Text="Runs as" Margin="0,0,0,4"/>
-        <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" AutomationProperties.Name="Runs as"/>
+        <DockPanel Style="{StaticResource FormRowStyle}">
+            <TextBlock Text="Runs as" Style="{StaticResource FormLabelStyle}"/>
+            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" AutomationProperties.Name="Runs as"/>
+        </DockPanel>
         <StackPanel Visibility="{Binding NeedsName, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="Account" Margin="0,10,0,4"/>
-            <TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" MaxLength="256" FlowDirection="LeftToRight" ToolTip="DOMAIN\name, or DOMAIN\name$ for a managed one without a password" AutomationProperties.Name="Name of the account"/>
+            <DockPanel Style="{StaticResource FormRowStyle}">
+                <TextBlock Text="Account" Style="{StaticResource FormLabelStyle}"/>
+                <TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" MaxLength="256" FlowDirection="LeftToRight" ToolTip="DOMAIN\name, or DOMAIN\name$ for a managed one without a password" AutomationProperties.Name="Name of the account"/>
+            </DockPanel>
             <StackPanel Visibility="{Binding AsksPassword, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="Password" Margin="0,10,0,4"/>
-                <PasswordBox x:Name="Secret" MaxLength="256" Padding="6,4" Background="{DynamicResource SurfaceSubtleBrush}" Foreground="{DynamicResource TextPrimaryBrush}" CaretBrush="{DynamicResource TextPrimaryBrush}"
-                             BorderBrush="{DynamicResource BorderSubtleBrush}" ToolTip="It goes to IIS and is never kept in the card" AutomationProperties.Name="Password" PasswordChanged="OnPasswordChanged"/>
-                <DockPanel Margin="0,8,0,0" Visibility="{Binding CanCheck, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel Style="{StaticResource FormRowStyle}">
+                    <TextBlock Text="Password" Style="{StaticResource FormLabelStyle}"/>
+                    <PasswordBox x:Name="Secret" MaxLength="256" Style="{StaticResource FormPasswordStyle}" ToolTip="It goes to IIS and is never kept in the card" AutomationProperties.Name="Password" PasswordChanged="OnPasswordChanged"/>
+                </DockPanel>
+                <DockPanel Margin="96,0,0,10" Visibility="{Binding CanCheck, Converter={StaticResource BoolToVisibility}}">
                     <Button DockPanel.Dock="Left" Content="{Binding CheckText}" Click="OnCheck" IsEnabled="{Binding IsCheckEnabled}" ToolTip="{x:Static elements:DeployAccountViewModel.CheckTip}" ToolTipService.ShowOnDisabled="True" VerticalAlignment="Top"/>
                     <TextBlock Text="{Binding LoginText}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.LiveSetting="Assertive">
                         <TextBlock.Style>

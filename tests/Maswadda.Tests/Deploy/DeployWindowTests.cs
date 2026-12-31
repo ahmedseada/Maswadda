@@ -92,11 +92,39 @@ public sealed class DeployWindowTests
             Ok(window);
             Assert.Equal((string.Empty, false, Password), (box.Password, window.IsVisible, question.Answer!.Account!.Password));
 
+            await ChooseAWebsiteAsync(theme);
             Task<DeployPlace?> asked = new DeployWindows().AskPlaceAsync(New());
             await HiddenDesktop.SettleAsync();
             System.Windows.Application.Current.Windows.OfType<DeployPlaceWindow>().Single().Close();
             Assert.Null(await asked);
         }
+    }
+
+    /// <summary>One list has every website. Its line keeps the keyboard, although the rest of the window follows the choice.</summary>
+    private static async Task ChooseAWebsiteAsync(string theme)
+    {
+        DeployPlaceViewModel question = New();
+        var window = new DeployPlaceWindow(question);
+        window.Show();
+        await HiddenDesktop.SettleAsync();
+        ListBox list = SmallCard.In<ListBox>(window).Single(l => l.IsVisible);
+        Assert.Equal([("A website of its own", "new"), ("Default Web Site", "localhost"), ("Portal", "portal.example.com:8080")], list.Items.OfType<DeployWhere>().Select(w => (w.Name, w.Address)));
+        Assert.Equal("A website of its own", Chosen());
+        var line = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(2);
+        list.SelectedIndex = 2;
+        line.Focus();
+        await HiddenDesktop.SettleAsync();
+        Assert.Equal((true, "Portal", "http://portal.example.com:8080", "http://portal.example.com:8080/shop-api"), (question.IsOtherSite, question.OtherSite, question.Before, question.Address));
+        Assert.Equal(("Portal", true), (Chosen(), ReferenceEquals(line, list.ItemContainerGenerator.ContainerFromIndex(2))));
+        question.IsDefaultSite = true;
+        await HiddenDesktop.SettleAsync();
+        Assert.Equal("Default Web Site", Chosen());
+        Save(window, "place-chosen", theme);
+        window.Close();
+
+        // The mark is what a reader of the screen and somebody without colors go by.
+        string? Chosen() => Enumerable.Range(0, list.Items.Count).Where(i => SmallCard.In<System.Windows.Shapes.Ellipse>(list.ItemContainerGenerator.ContainerFromIndex(i)).Any(e => e is { Name: "Dot", Visibility: Visibility.Visible }))
+            .Select(i => ((DeployWhere)list.Items[i]).Name).Single();
     }
 
     private static DeployPlaceViewModel New() => new("Shop API", Picture, null, null, isThere: false) { Folder = Folder(@"C:\inetpub\Shop API") };

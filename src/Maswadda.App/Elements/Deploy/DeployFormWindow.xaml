@@ -4,7 +4,7 @@
         xmlns:elements="clr-namespace:Maswadda.App.Elements"
         Style="{StaticResource ThemedWindowStyle}"
         Title="{Binding Title, Mode=OneTime}"
-        Width="400"
+        Width="440"
         SizeToContent="Height"
         MinWidth="360"
         MaxHeight="720"
@@ -17,24 +17,15 @@
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
     <Window.Resources>
-        <Style x:Key="Hint" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Style.Triggers>
-                <Trigger Property="Text" Value="">
-                    <Setter Property="Visibility" Value="Collapsed"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="Label" TargetType="TextBlock">
-            <Setter Property="Margin" Value="0,0,0,4"/>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Themes/Forms.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Window.Resources>
-    <Border Background="{DynamicResource WindowBackgroundBrush}" Padding="18,14,18,18">
+    <Border Background="{DynamicResource WindowBackgroundBrush}" Padding="18,16,18,18">
     <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding Title, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,12"/>
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,10" AutomationProperties.LiveSetting="Assertive"
                        Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -44,23 +35,47 @@
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel>
-                <StackPanel Visibility="{Binding HasName, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Name" Style="{StaticResource Label}"/>
+                <DockPanel Style="{StaticResource FormRowStyle}" Visibility="{Binding HasName, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Name" Style="{StaticResource FormLabelStyle}"/>
                     <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" AutomationProperties.Name="Name"/>
-                </StackPanel>
+                </DockPanel>
                 <StackPanel Visibility="{Binding HasAddress, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Port" Style="{StaticResource Label}" Margin="0,10,0,4"/>
-                    <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" MaxLength="5" Width="80" HorizontalAlignment="Left" FlowDirection="LeftToRight" AutomationProperties.Name="Port"/>
-                    <TextBlock Text="Host name, empty for any" Style="{StaticResource Label}" Margin="0,10,0,4"/>
-                    <TextBox Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged}" MaxLength="253" FlowDirection="LeftToRight" AutomationProperties.Name="Host name"/>
-                    <TextBlock Text="Application pool, empty for a new one" Style="{StaticResource Label}" Margin="0,10,0,4"/>
-                    <ComboBox ItemsSource="{Binding Pools}" Text="{Binding Pool, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False" AutomationProperties.Name="Application pool"/>
+                    <DockPanel Style="{StaticResource FormRowStyle}">
+                        <TextBlock Text="Address" Style="{StaticResource FormLabelStyle}"/>
+                        <DockPanel FlowDirection="LeftToRight">
+                            <TextBlock DockPanel.Dock="Left" Text="http://" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox DockPanel.Dock="Right" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" MaxLength="5" Width="72" AutomationProperties.Name="Port"/>
+                            <TextBlock DockPanel.Dock="Right" Text=":" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="6,0"/>
+                            <Grid>
+                                <TextBox x:Name="HostBox" Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged}" MaxLength="253" ToolTip="Empty for every name of this computer" AutomationProperties.Name="Host name"/>
+                                <TextBlock Text="any name" IsHitTestVisible="False" Margin="11,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=HostBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DockPanel>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource FormRowStyle}">
+                        <TextBlock Text="Pool" Style="{StaticResource FormLabelStyle}"/>
+                        <StackPanel>
+                            <ComboBox ItemsSource="{Binding Pools}" Text="{Binding Pool, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False" AutomationProperties.Name="Application pool"/>
+                            <TextBlock Text="Empty for a new one with the website's name" Style="{StaticResource FormHintStyle}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
                 </StackPanel>
-                <StackPanel Visibility="{Binding HasBindings, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Visibility="{Binding HasBindings, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,10">
                     <TextBox Text="{Binding Bindings, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinLines="3" MaxLines="8" VerticalScrollBarVisibility="Auto" FlowDirection="LeftToRight" AutomationProperties.Name="Addresses"/>
-                    <TextBlock Text="{Binding BindingsHint, Mode=OneTime}" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                    <TextBlock Text="{Binding BindingsHint, Mode=OneTime}" Style="{StaticResource FormHintStyle}" Margin="0,6,0,0"/>
                 </StackPanel>
-                <elements:DeployAccountBox x:Name="Account" DataContext="{Binding Account}" Margin="0,10,0,0" Visibility="{Binding DataContext.HasAccount, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
+                <elements:DeployAccountBox x:Name="Account" DataContext="{Binding Account}" Visibility="{Binding DataContext.HasAccount, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
