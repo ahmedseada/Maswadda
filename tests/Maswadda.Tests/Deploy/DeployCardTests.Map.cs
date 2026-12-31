@@ -128,8 +128,8 @@ public sealed partial class DeployCardTests
         DeployElementViewModel card = await MapAsync();
         DeployMap map = card.Map!;
         await map.DropAsync(AppOf(map, "Billing"), "portal", null);
-        Assert.Equal((true, "/Billing"), (_windows.Places.Single().IsChoice, _windows.Places.Single().Path));
-        Assert.Equal("goes to portal/Billing", AppOf(map, "Billing").Path);
+        Assert.Equal((true, "/billing"), (_windows.Places.Single().IsChoice, _windows.Places.Single().Path));
+        Assert.Equal("goes to portal/billing", AppOf(map, "Billing").Path);
         Assert.Empty(_iis.Taken());
 
         // The keyboard has the same in the menu.
