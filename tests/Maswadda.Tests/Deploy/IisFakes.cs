@@ -292,6 +292,9 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
     /// <summary>The app never answers.</summary>
     public bool Hangs { get; set; }
 
+    /// <summary>The app at this path answers only then.</summary>
+    public (string Path, Task Until)? Slow { get; set; }
+
     /// <summary>With such a web.config the app ends when it starts.</summary>
     public Func<string, bool> EndsWith { get; set; } = _ => false;
 
@@ -332,6 +335,11 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
         if (_ends)
         {
             return new ProbeAnswer(500, "500.30");
+        }
+
+        if (Slow is { } slow && address.AbsolutePath.TrimEnd('/') == slow.Path)
+        {
+            await slow.Until.WaitAsync(ct);
         }
 
         if (Hangs)

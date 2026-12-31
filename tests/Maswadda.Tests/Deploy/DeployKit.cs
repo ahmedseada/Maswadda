@@ -115,8 +115,12 @@ internal sealed partial class PretendIis : IIisManager
         steps?.Report("Copying the files…");
         await Task.Delay(Slow, ct);
         Note($"deploy {request.Name} {request.Target.Site}{request.Target.Path}");
-        Deployed.Add(request);
-        if (DeployFails is not null)
+        lock (_gate)
+        {
+            Deployed.Add(request);
+        }
+
+        if (DeployFails is not null && !request.Name.StartsWith("good", StringComparison.Ordinal))
         {
             throw DeployFails;
         }
@@ -439,6 +443,11 @@ internal sealed class PretendPublisher : IDeployPublisher
 
     public Exception? Fails { get; set; }
 
+    /// <summary>What a publish says that it waits for, until <see cref="Turn"/>.</summary>
+    public Func<PublishRequest, string?> Waits { get; set; } = _ => null;
+
+    public TaskCompletionSource Turn { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     /// <summary>When set, a publish waits for it.</summary>
     public TaskCompletionSource? Gate { get; set; }
 
@@ -455,8 +464,19 @@ internal sealed class PretendPublisher : IDeployPublisher
 
     public async Task PublishAsync(PublishRequest request, IProgress<string> output, CancellationToken ct = default)
     {
-        Requests.Add(request);
+        lock (Requests)
+        {
+            Requests.Add(request); // several come at the same time
+        }
+
         Output = output;
+        if (Waits(request) is { } what)
+        {
+            request.Waits!.Report(what);
+            await Turn.Task.WaitAsync(ct);
+            request.Waits.Report(null);
+        }
+
         output.Report("Building…");
         if (Gate is not null)
         {

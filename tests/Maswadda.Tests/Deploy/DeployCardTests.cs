@@ -386,7 +386,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         await RunAsync(card.DeployAllCommand);
         Assert.Equal([(false, true), (true, false), (true, false)], card.Ask!.Items.Select(i => (i.IsChecked, i.IsAgain)));
         await RunAsync(card.Ask.AcceptCommand);
-        Assert.Equal(["deploy api api/", "deploy web web/"], _iis.Taken().Where(c => c.StartsWith("deploy", StringComparison.Ordinal)));
+        Assert.Equal(["deploy api api/", "deploy web web/"], _iis.Taken().Where(c => c.StartsWith("deploy", StringComparison.Ordinal)).Order());
         Assert.Contains("api: api\nweb: web", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
         Assert.True(card.DeployAllCommand.CanExecute(null));
     }
@@ -404,7 +404,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         await RunAsync(card.DeployAllCommand);
         Assert.All(card.Rows, r => Assert.Null(r.Reason));
         string[] deploys = ["deploy api Default Web Site/group/api", "deploy web Default Web Site/group/web"];
-        Assert.Equal(identity == IisIdentity.ServiceAccount ? ["create pool both ServiceAccount CORP\\svc", .. deploys] : deploys, _iis.Taken());
+        Assert.Equal(identity == IisIdentity.ServiceAccount ? ["create pool both ServiceAccount CORP\\svc", .. deploys] : deploys, _iis.Taken().Order());
         Assert.Equal(identity == IisIdentity.ServiceAccount ? 1 : 0, asked);
 
         DeployProject Shared(string name) => Project(name) with { Target = new("Default Web Site", "/group/" + name, 80, "", "both") };

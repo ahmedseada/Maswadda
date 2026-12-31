@@ -519,7 +519,7 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
 - Guests get the names and states through `DeployStates`, which is only in memory.
 - `IDeployCards` is the way in for whoever publishes (`DeployCards`).
 - **Nothing publishes or deploys by itself.** Adding only puts projects on the card and asks nothing. "Publish all" asks nothing either and builds the
-  projects in line (`DeployRuns.StandInLine`), never IIS. "Deploy…" and a project's first publish open `DeployAsk` in the card. Only its button acts, and a deploy follows a publish only when the button says so (`DeployAct`). Do not call a publish from a drop, a paste or a load.
+  projects, never IIS. "Deploy…" and a project's first publish open `DeployAsk` in the card. Only its button acts, and a deploy follows a publish only when the button says so (`DeployAct`). Do not call a publish from a drop, a paste or a load.
 - Lists (`DeployList`) are parts of one card: a project has the id of its list, an empty id is the first one. Names are unique per list.
 - The environment variables of a card are not in its text but in `Deploy/<card>/variables.json` (`IVariableStore`), so no search, undo, share or
   agent sees them. `IDeployVariables` is all that the card calls; `DeployVariableCard` is one list of the card for it, and keeps to that list
@@ -538,7 +538,15 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   never meets a publish. `IPublishFolder.RemoveAsync` deletes only what `PublishMark` knows. `ISourceOutputs` finds build output by `PublishPlan`
   and looks again before `IRecycleBin` takes it; what git keeps is source. `DeployRow.WhyNotDeleted` and `DeleteVersionsAsync` are the one way
   to delete published files of the card. Tests use `PretendBin`: nothing of a test goes into the user's Recycle Bin.
-- "Republish" and "Publish" in a row's menu are `PublishAllAsync` of one row, so they wait in the same line.
+- "Republish" and "Publish" in a row's menu are `PublishAllAsync` of one row.
+- **Who publishes when** is decided in `PublishLine` (Infrastructure/Deploy) alone: give the publisher everything at once and never queue before it.
+  `PublishTouch` and `DotNetTouch` find the folders that a publish reads and writes, from the project files; what they can't be sure of counts as
+  the whole repository. .NET projects that meet only in libraries are a `PublishGroup`: `DeployPublisher.Shared.cs` restores and builds the
+  libraries once (`ResolveProjectReferences` of each app), then each app gets its own whole `dotnet publish --no-restore
+  -p:BuildProjectReferences=false`. Do not publish several apps in one MSBuild run: `PublishDir` reaches the libraries, and they are built
+  several times at once (CS2012). `PublishRoom` counts processors and free memory. `PublishRequest.Waits` says what a publish waits for.
+- In the helper `Turns` lets one command change IIS at a time. Only a deploy that waits for its app's first answer lets other deploys go on, and
+  it changes nothing until it has its turn again. A new command that changes something waits for all, unless you give it a `DeployTouch`.
 - A row that is busy hides its buttons, so it has its own Log button beside "Cancel". `DeployLogView` shows the lines of a run without waiting for IIS.
 - The card and its files hold the newest version only. What there is to go back to is in IIS: `IisWork.Backup.cs` in the helper keeps the last
   working version at each deploy, a folder of ours as it is and anything else as a copy with the same rights. Files that were there before

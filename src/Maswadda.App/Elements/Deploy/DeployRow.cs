@@ -189,7 +189,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         : "Not checked";
 
     /// <summary>The whole of it: what it does now, or what could not be known.</summary>
-    public string StateHint => IsBusy && _run!.IsWaiting ? "Waits until the publishes before it are done"
+    public string StateHint => IsBusy && _run!.IsWaiting ? _run.WaitsFor!
         : IsBusy && _run!.Text.Length > 0 ? _run.Text
         : HasFailed ? Reason!
         : State is null && !_isConnected && Project.Versions.Count > 0 ? "Connect to IIS to see its state"

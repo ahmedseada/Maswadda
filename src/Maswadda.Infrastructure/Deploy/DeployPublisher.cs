@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -6,17 +5,18 @@ using Maswadda.Application.Deploy;
 using Maswadda.Application.Launcher;
 using Maswadda.Application.TestServers;
 using Maswadda.Infrastructure.Launcher;
+using Maswadda.LauncherHost;
 
 namespace Maswadda.Infrastructure.Deploy;
 
 /// <summary>
-/// Runs the project's own build and takes only its result. It installs nothing. Two projects publish at once, but only one of
-/// .NET: two that share a library would write the same files.
+/// Runs the project's own build and takes only its result. It installs nothing. Projects publish at the same time, as many
+/// as this PC has room for, unless they work in the same folders; <see cref="PublishLine"/> has the order.
 /// </summary>
-/// <param name="searchPath">Where dotnet, node and the package managers are; null for PATH.</param>
-public sealed partial class DeployPublisher(string? searchPath = null) : IDeployPublisher, IDisposable
+public sealed partial class DeployPublisher : IDeployPublisher, IDisposable
 {
     private const int MaxReason = 300;
+    private const long Megabyte = 1L << 20;
 
     /// <summary>Build servers would go on after the build. The questions of Angular would wait for an answer for ever.</summary>
     private static readonly Dictionary<string, string> Settings = new(StringComparer.OrdinalIgnoreCase)
@@ -27,9 +27,15 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
     private static readonly (string Lock, string Manager)[] Locks =
         [("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lock", "bun"), ("bun.lockb", "bun"), ("package-lock.json", "npm"), ("npm-shrinkwrap.json", "npm")];
 
-    private readonly SemaphoreSlim _places = new(2, 2);
-    private readonly SemaphoreSlim _dotNet = new(1, 1);
-    private readonly ConcurrentDictionary<string, bool> _busy = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string? _searchPath;
+    private readonly PublishLine _line;
+
+    /// <param name="searchPath">Where dotnet, node and the package managers are; null for PATH.</param>
+    public DeployPublisher(string? searchPath = null) : this(searchPath, PublishRoom.OfThisComputer())
+    {
+    }
+
+    internal DeployPublisher(string? searchPath, PublishRoom room) => (_searchPath, _line) = (searchPath, new PublishLine(room, BuildSharedAsync));
 
     public Task<PublishChoices> LookAsync(string source, CancellationToken ct = default) => Task.Run(() =>
     {
@@ -47,73 +53,61 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(output);
-        return Task.Run(() => PublishInTurnAsync(request, output, ct), ct);
+        _line.Come();
+        return Task.Run(() => PublishInTurnAsync(request, output, ct), CancellationToken.None);
     }
 
-    public void Dispose()
-    {
-        _places.Dispose();
-        _dotNet.Dispose();
-    }
+    public void Dispose() => _line.Dispose();
 
     private async Task PublishInTurnAsync(PublishRequest request, IProgress<string> output, CancellationToken ct)
     {
-        PublishPlan plan = PublishPlan.For(request.Source, ct);
-        PublishWay way = request.Environment.Length == 0 ? plan.Ways[0]
-            : plan.Ways.FirstOrDefault(w => w.Environment.Equals(request.Environment, StringComparison.OrdinalIgnoreCase))
-                ?? throw new DeployException($"{plan.Name} has no environment “{request.Environment}” any more. Choose another one.");
-        if (!_busy.TryAdd(plan.Key, true))
-        {
-            throw new DeployException($"{plan.Name} is being published already.");
-        }
-
+        PublishPlan plan;
+        PublishWay way;
+        PublishTouch touch;
         try
         {
-            if (plan.Tool == PublishTool.DotNet)
-            {
-                await TakePlaceAsync(_dotNet, output, ct).ConfigureAwait(false);
-            }
+            plan = PublishPlan.For(request.Source, ct);
+            way = request.Environment.Length == 0 ? plan.Ways[0]
+                : plan.Ways.FirstOrDefault(w => w.Environment.Equals(request.Environment, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new DeployException($"{plan.Name} has no environment “{request.Environment}” any more. Choose another one.");
+            touch = PublishTouch.Of(plan, way, ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DeployException($"The project could not be read: {ex.Message}", ex);
+        }
+        finally
+        {
+            _line.Came();
+        }
 
-            try
+        using PublishPlace place = await _line.EnterAsync(touch, NeedOf(plan.Tool), output, why =>
+        {
+            request.Waits?.Report(why);
+            if (why is not null)
             {
-                await TakePlaceAsync(_places, output, ct).ConfigureAwait(false);
-                try
-                {
-                    await PublishAsync(plan, way, Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.Destination)), request.Variables ?? [], output, ct).ConfigureAwait(false);
-                }
-                finally
-                {
-                    _places.Release();
-                }
+                output.Report(why + "…");
             }
-            finally
-            {
-                if (plan.Tool == PublishTool.DotNet)
-                {
-                    _dotNet.Release();
-                }
-            }
+        }, ct).ConfigureAwait(false);
+        try
+        {
+            await PublishAsync(plan, way, Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.Destination)), request.Variables ?? [], place, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new DeployException($"The published files could not be copied: {ex.Message}", ex);
         }
-        finally
-        {
-            _busy.TryRemove(plan.Key, out _);
-        }
     }
 
-    private static async Task TakePlaceAsync(SemaphoreSlim places, IProgress<string> output, CancellationToken ct)
+    private static PublishNeed NeedOf(PublishTool tool) => tool switch
     {
-        if (!places.Wait(0, ct))
-        {
-            output.Report("Waiting until another project is published…");
-            await places.WaitAsync(ct).ConfigureAwait(false);
-        }
-    }
+        PublishTool.DotNet => new PublishNeed(2, 600 * Megabyte),
+        PublishTool.Angular => new PublishNeed(2, 1500 * Megabyte),
+        PublishTool.Script => new PublishNeed(2, 800 * Megabyte),
+        _ => new PublishNeed(1, 50 * Megabyte)
+    };
 
-    private async Task PublishAsync(PublishPlan plan, PublishWay way, string destination, IReadOnlyList<VariableChange> variables, IProgress<string> output, CancellationToken ct)
+    private async Task PublishAsync(PublishPlan plan, PublishWay way, string destination, IReadOnlyList<VariableChange> variables, PublishPlace place, CancellationToken ct)
     {
         Directory.CreateDirectory(destination);
         if (Directory.EnumerateFileSystemEntries(destination).Any())
@@ -124,22 +118,23 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
         switch (plan.Tool)
         {
             case PublishTool.DotNet:
-                await PublishDotNetAsync(plan, way, destination, output, ct).ConfigureAwait(false);
+                await PublishDotNetAsync(plan, way, destination, place, ct).ConfigureAwait(false);
                 break;
             case PublishTool.None:
                 Copy(Read(plan.Folder, ct), destination, ct);
                 break;
             default:
-                await PublishNodeAsync(plan, way, destination, variables, output, ct).ConfigureAwait(false);
+                await PublishNodeAsync(plan, way, destination, variables, place.Output, ct).ConfigureAwait(false);
                 break;
         }
     }
 
-    private async Task PublishDotNetAsync(PublishPlan plan, PublishWay way, string destination, IProgress<string> output, CancellationToken ct)
+    private async Task PublishDotNetAsync(PublishPlan plan, PublishWay way, string destination, PublishPlace place, CancellationToken ct)
     {
-        string dotnet = Tool("dotnet", "Install the .NET SDK, then publish again.");
-        await RunAsync(plan, new LauncherCommand($"\"{dotnet}\" publish \"{plan.Project}\" -c {way.Environment} -o \"{destination}\" --nologo", plan.Folder),
-            $"dotnet publish {Path.GetFileName(plan.Project)} -c {way.Environment}", output, ct).ConfigureAwait(false);
+        // It is the whole publish of the app in both ways. After a shared build it only takes the libraries as they are.
+        string how = place.IsPrepared ? "--no-restore -p:BuildProjectReferences=false -m:1" : $"-m:{place.Cores}";
+        await RunAsync(plan.Folder, new LauncherCommand($"\"{DotNet()}\" publish \"{plan.Project}\" -c {way.Environment} -o \"{destination}\" --nologo {how}", plan.Folder),
+            $"dotnet publish {Path.GetFileName(plan.Project)} -c {way.Environment}", place.Output, ct).ConfigureAwait(false);
         if (plan.Kind == DeployKind.AspNetCore)
         {
             // Not PublishedSite: an app in one file, or one with a second program, is fine here.
@@ -193,7 +188,7 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
         }
 
         DateTime started = DateTime.UtcNow.AddSeconds(-2); // some disks keep times only so exactly
-        await RunAsync(plan, LauncherCommand.Create(new LauncherApp { Path = plan.Folder, StartCommand = command }, type: null), shown, output, ct, variables).ConfigureAwait(false);
+        await RunAsync(plan.Folder, LauncherCommand.Create(new LauncherApp { Path = plan.Folder, StartCommand = command }, type: null), shown, output, ct, variables).ConfigureAwait(false);
         string result = FindResult(plan.Folder, way.Outputs ?? [], started);
         output.Report($"Copying {Path.GetRelativePath(plan.Folder, result)}");
         Copy(Read(result, ct), destination, ct);
@@ -260,14 +255,31 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
         }
     }
 
-    /// <summary>Runs the command with everything it starts in one job, which ends with it or with a cancel.</summary>
-    private async Task RunAsync(PublishPlan plan, LauncherCommand command, string shown, IProgress<string> output, CancellationToken ct, IReadOnlyList<VariableChange>? variables = null)
+    /// <summary>Runs a build of this folder. When it fails, the first error that it named is the reason.</summary>
+    private async Task RunAsync(string folder, LauncherCommand command, string shown, IProgress<string> output, CancellationToken ct, IReadOnlyList<VariableChange>? variables = null)
     {
         ct.ThrowIfCancellationRequested();
         output.Report($"> {shown}");
         string? reason = null;
+        int code = await RunAsync(command, variables ?? [], line =>
+        {
+            reason ??= ReasonIn(line, folder);
+            output.Report(line);
+        }, ct).ConfigureAwait(false);
+        if (code != 0)
+        {
+            throw new DeployException(reason is null ? $"{shown} failed with exit code {code}. Its output says more." : $"The build failed: {reason}");
+        }
+    }
+
+    /// <summary>
+    /// Runs the command with everything it starts in one job, which ends with it or with a cancel. The job is below the usual
+    /// priority: however many build, the PC stays usable.
+    /// </summary>
+    private async Task<int> RunAsync(LauncherCommand command, IReadOnlyList<VariableChange> variables, Action<string> onLine, CancellationToken ct)
+    {
         var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (VariableChange variable in (variables ?? []).Where(v => v.Value is not null && VariableRules.ProblemOfNameInWindows(v.Name) is null))
+        foreach (VariableChange variable in variables.Where(v => v.Value is not null && VariableRules.ProblemOfNameInWindows(v.Name) is null))
         {
             environment[variable.Name] = variable.Value!;
         }
@@ -277,19 +289,15 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
             environment[name] = value;
         }
 
-        if (searchPath is not null)
+        if (_searchPath is not null)
         {
-            environment["PATH"] = searchPath;
+            environment["PATH"] = _searchPath;
         }
 
         CommandRun run;
         try
         {
-            run = new CommandRun(command, job: null, secrets: [.. (variables ?? []).Where(v => v.IsSecret).Select(v => v.Value).OfType<string>()], environment, line =>
-            {
-                reason ??= ReasonIn(line, plan.Folder);
-                output.Report(line);
-            });
+            run = new CommandRun(command, ProcessJob.TryCreate(new ProcessJobOptions { AllowBreakaway = false, BelowNormalPriority = true }), [.. variables.Where(v => v.IsSecret).Select(v => v.Value).OfType<string>()], environment, onLine);
         }
         catch (Exception ex) when (ex is Win32Exception or IOException)
         {
@@ -304,10 +312,7 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
             }
 
             ct.ThrowIfCancellationRequested();
-            if (run.Look().ExitCode is not 0 and var code)
-            {
-                throw new DeployException(reason is null ? $"{shown} failed with exit code {code}. Its output says more." : $"The build failed: {reason}");
-            }
+            return run.Look().ExitCode ?? -1;
         }
     }
 
@@ -354,24 +359,15 @@ public sealed partial class DeployPublisher(string? searchPath = null) : IDeploy
         }
     }
 
-    /// <summary>The folder and those above it, up to the one of the repository.</summary>
-    private static IEnumerable<string> Up(string folder)
-    {
-        for (string? at = folder; at is not null; at = Path.GetDirectoryName(at))
-        {
-            yield return at;
-            if (Path.Exists(Path.Combine(at, ".git")))
-            {
-                yield break;
-            }
-        }
-    }
+    private static IEnumerable<string> Up(string folder) => PublishTouch.Up(folder);
+
+    private string DotNet() => Tool("dotnet", "Install the .NET SDK, then publish again.");
 
     /// <summary>The full path: a file with that name in the project folder must never run instead.</summary>
     private string Tool(string name, string advice)
     {
         string[] endings = [".exe", ".cmd", ".bat"];
-        return (searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        return (_searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(f => f.Trim('"')).Where(Path.IsPathFullyQualified).SelectMany(f => endings.Select(e => Path.Combine(f, name + e))).FirstOrDefault(File.Exists)
             ?? throw new DeployException($"{name} was not found on this PC. {advice}");
     }

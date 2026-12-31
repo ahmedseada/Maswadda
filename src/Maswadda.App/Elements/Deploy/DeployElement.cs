@@ -514,31 +514,12 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
 
     // ---------------------------------------------------------------- publishing
 
-    /// <summary>All at once would make projects of one solution build the same libraries together, so each waits for the one before it.</summary>
+    /// <summary>All at once: the publisher knows which have to wait for each other, and for what.</summary>
     internal Task PublishAllAsync(IReadOnlyList<DeployRow> rows) =>
-        Task.WhenAll([.. rows.Where(r => r.WhyNotPublish is null).Select(r => r.Project).ToList().Select(InTurnAsync)]);
-
-    private async Task InTurnAsync(DeployProject project)
-    {
-        if (Runs is not { } runs)
-        {
-            return;
-        }
-
-        (Task before, Action leave) = runs.StandInLine();
-        try
-        {
-            await PublishAsync(project, before);
-        }
-        finally
-        {
-            leave();
-        }
-    }
+        Task.WhenAll([.. rows.Where(r => r.WhyNotPublish is null).Select(r => r.Project).ToList().Select(PublishAsync)]);
 
     /// <summary>Makes a new version from the project's source.</summary>
-    /// <param name="before">What it waits for; null to start at once.</param>
-    internal async Task<bool> PublishAsync(DeployProject project, Task? before = null)
+    internal async Task<bool> PublishAsync(DeployProject project)
     {
         if (Runs is not { Files: { } files, Publisher: { } publisher } runs)
         {
@@ -549,15 +530,9 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         Notice = null;
         return await runs.RunAsync(project.Id, DeployState.Publishing, async (run, ct) =>
         {
-            if (before is not null)
-            {
-                await runs.WaitAsync(project.Id, run, before, ct).ConfigureAwait(false);
-                project = ElementCore.Find(project.Id) ?? project; // it can have been changed meanwhile
-            }
-
             IReadOnlyList<VariableChange> variables = await BuildVariablesAsync(project, runs, ct).ConfigureAwait(false);
             DeployVersion version = await files.AddAsync(Id, project.Id, project.Environment,
-                (folder, stop) => publisher.PublishAsync(new PublishRequest(project.Source, project.Environment, folder, variables), runs.ReportTo(project.Id, run), stop), ct).ConfigureAwait(false);
+                (folder, stop) => publisher.PublishAsync(new PublishRequest(project.Source, project.Environment, folder, variables, runs.WaitsOf(project.Id, run)), runs.ReportTo(project.Id, run), stop), ct).ConfigureAwait(false);
             await runs.ChangeAsync(Id, $"Publish {project.Name}", core => core.AddVersion(core.Find(project.Id) ?? project, version), CancellationToken.None).ConfigureAwait(false);
             if (await runs.PutInFolderAsync(Id, project.Id, version.Id, runs.ReportTo(project.Id, run), ct).ConfigureAwait(false) is { } problem)
             {
@@ -643,6 +618,9 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
     }
 
+    /// <summary>The helper takes a limited number of questions at the same time.</summary>
+    private const int MostDeploys = 8;
+
     /// <param name="publishes">Each one with a source gets a new version first.</param>
     private async Task DeployAllAsync(IReadOnlyList<DeployRow> rows, bool publishes)
     {
@@ -698,11 +676,48 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return;
         }
 
+        // Each goes to IIS as soon as it is ready, whatever becomes of the others: the row of one that failed says why.
+        using var places = new SemaphoreSlim(MostDeploys);
+        List<string> left = [];
+        List<(DeployProject Project, DeployPlace Place, Task<bool> Done)> begun = [];
         foreach ((DeployProject project, DeployPlace place) in all)
         {
-            if ((publishes && project.Source.Length > 0 && !await PublishAsync(project)) || IsDisposed || ElementCore.Find(project.Id) is not { } now || NewestOf(now) is not { } version || !await PutAsync(now, version, place) || IsDisposed)
+            // One before it makes the pool or the website that this one is going to use too.
+            var before = begun.Where(b => (b.Place.Account is not null && IisPlaces.Same(b.Place.Target.Pool, place.Target.Pool))
+                || (IisPlaces.Same(b.Place.Target.Site, place.Target.Site) && picture.Sites.All(s => !IisPlaces.Same(s.Name, place.Target.Site)))).Select(b => (b.Project.Name, b.Done)).ToList();
+            begun.Add((project, place, PublishAndPutAsync(project, place, before)));
+        }
+
+        await Task.WhenAll(begun.Select(b => b.Done));
+        if (left.Count > 0)
+        {
+            Notice = string.Join(' ', left); // at the end: the others clear it when they begin
+        }
+
+        async Task<bool> PublishAndPutAsync(DeployProject project, DeployPlace place, List<(string Name, Task<bool> Done)> before)
+        {
+            if (publishes && project.Source.Length > 0 && !await PublishAsync(project))
             {
-                return; // its row says why
+                return false;
+            }
+
+            foreach ((string name, Task<bool> done) in before)
+            {
+                if (!await done)
+                {
+                    left.Add($"{project.Name} was not deployed: {name} did not get into IIS, and both use {place.Target.Site} in the pool {place.Target.Pool}.");
+                    return false;
+                }
+            }
+
+            await places.WaitAsync();
+            try
+            {
+                return !IsDisposed && ElementCore.Find(project.Id) is { } now && NewestOf(now) is { } version && await PutAsync(now, version, place);
+            }
+            finally
+            {
+                places.Release();
             }
         }
 
@@ -868,60 +883,86 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     /// </summary>
     internal async Task ToggleAsync(DeployRow row, bool stops)
     {
+        Notice = null;
+        if (await AskToggleAsync(row, stops) is { } toggle)
+        {
+            await ToggleAsync([toggle], stops);
+        }
+    }
+
+    /// <param name="Reach">Whose state is another one afterwards.</param>
+    private sealed record DeployToggle(DeployReach Reach, IReadOnlyList<string> Pools, IReadOnlyList<string> Sites);
+
+    /// <summary>One look at the projects is enough for all of them: the first answer after a start can take long.</summary>
+    private Task ToggleAsync(IReadOnlyList<DeployToggle> all, bool stops)
+    {
+        string[] pools = [.. all.SelectMany(t => t.Pools).Distinct(StringComparer.OrdinalIgnoreCase)], sites = [.. all.SelectMany(t => t.Sites).Distinct(StringComparer.OrdinalIgnoreCase)];
+        return ActAsync(new DeployReach([.. all.SelectMany(t => t.Reach.Sites)], [.. all.SelectMany(t => t.Reach.Pools)], [.. all.SelectMany(t => t.Reach.Projects)]), async () =>
+        {
+            IIisManager iis = Runs!.Iis!;
+            List<string> failed = [];
+            foreach (string pool in pools) // a website begins after its pool
+            {
+                await DoAsync(() => stops ? iis.StopPoolAsync(pool) : iis.StartPoolAsync(pool)).ConfigureAwait(false);
+            }
+
+            foreach (string site in sites)
+            {
+                await DoAsync(() => stops ? iis.StopSiteAsync(site) : iis.StartSiteAsync(site)).ConfigureAwait(false);
+            }
+
+            if (failed.Count > 0)
+            {
+                throw new DeployException(string.Join(' ', failed.Distinct()));
+            }
+
+            async Task DoAsync(Func<Task> step)
+            {
+                try
+                {
+                    await step().ConfigureAwait(false);
+                }
+                catch (DeployException ex)
+                {
+                    failed.Add(ex.Message); // the others are still started or stopped
+                }
+            }
+        });
+    }
+
+    /// <summary>What has to be started or stopped for a project, after the user was asked about what it touches; null for nothing.</summary>
+    private async Task<DeployToggle?> AskToggleAsync(DeployRow row, bool stops)
+    {
         if (Runs?.Iis is not { } iis || row.Installed is not { } installed)
         {
-            return;
+            return null;
         }
 
-        Notice = null;
         IisPicture picture = await Task.Run(() => iis.ReadAsync());
         IisSite? site = picture.Sites.FirstOrDefault(s => IisPlaces.Same(s.Name, installed.Target.Site));
         IisPool? pool = picture.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, installed.LivePool));
         bool hasOwnSite = installed.Target.Path == "/" && site is { Ours: true } && site.Applications.All(a => a.Path == "/") == true;
-        DeployReach reach = hasOwnSite ? new DeployReach([installed.Target.Site], [installed.LivePool], [row.Project.Id]) : DeployReach.OfProject(row.Project.Id, installed.LivePool);
+        var both = new DeployReach([installed.Target.Site], [installed.LivePool], [row.Project.Id]);
+        DeployReach reach = hasOwnSite ? both : DeployReach.OfProject(row.Project.Id, installed.LivePool);
         bool isUp = site?.State is IisRunState.Started or IisRunState.Starting && pool?.State is IisRunState.Started or IisRunState.Starting;
         if (stops != isUp && row.State != DeployState.FailedToStart)
         {
-            await LookAfterAsync(reach); // it changed since the card looked, so what the user clicked is done already
-            return;
+            return new DeployToggle(reach, [], []); // it changed since the card looked, so what the user clicked is done already
         }
 
         if (stops)
         {
-            if (hasOwnSite)
-            {
-                await ActAsync(reach, () => iis.StopSiteAsync(installed.Target.Site));
-            }
-            else if (await MayTouchPoolAsync(installed.LivePool, pool, "Stop"))
-            {
-                await ActAsync(reach, () => iis.StopPoolAsync(installed.LivePool));
-            }
-
-            return;
+            return hasOwnSite ? new DeployToggle(reach, [], [installed.Target.Site])
+                : await MayTouchPoolAsync(installed.LivePool, pool, "Stop") ? new DeployToggle(reach, [installed.LivePool], []) : null;
         }
 
         if (site is { Ours: false, State: not IisRunState.Started } && !await ConfirmAsync($"Start the website “{site.Name}”?", $"{row.Name} is in it, and it is stopped. No Deploy card made this website.", "Start"))
         {
-            return;
+            return null;
         }
 
-        if (pool is { Ours: false, State: not IisRunState.Started } && !await MayTouchPoolAsync(pool.Name, pool, "Start"))
-        {
-            return;
-        }
-
-        await ActAsync(new DeployReach([installed.Target.Site], [installed.LivePool], [row.Project.Id]), async () =>
-        {
-            if (pool?.State != IisRunState.Started)
-            {
-                await iis.StartPoolAsync(installed.LivePool).ConfigureAwait(false);
-            }
-
-            if (site?.State != IisRunState.Started)
-            {
-                await iis.StartSiteAsync(installed.Target.Site).ConfigureAwait(false);
-            }
-        });
+        return pool is { Ours: false, State: not IisRunState.Started } && !await MayTouchPoolAsync(pool.Name, pool, "Start") ? null
+            : new DeployToggle(both, pool?.State != IisRunState.Started ? [installed.LivePool] : [], site?.State != IisRunState.Started ? [installed.Target.Site] : []);
     }
 
     internal async Task RestartAsync(DeployRow row)
