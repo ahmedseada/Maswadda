@@ -131,6 +131,8 @@ public sealed class SourceOutputsTests : IDisposable
         Assert.Equal(dist, _git.Folder);
         _git.Answer = null;
         Assert.Contains("Git did not say", Assert.Single(await _outputs.FindAsync(shop)).WhyStays, StringComparison.Ordinal);
+        (_git.Answer, _git.IsCutOff) = (string.Empty, true); // nothing read is not "nothing kept"
+        Assert.Contains("Git did not say", Assert.Single(await _outputs.FindAsync(shop)).WhyStays, StringComparison.Ordinal);
         Assert.Contains("Git did not say", Assert.Single(await new SourceOutputs(_bin).FindAsync(shop)).WhyStays, StringComparison.Ordinal);
     }
 
