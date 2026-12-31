@@ -538,13 +538,13 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   never meets a publish. `IPublishFolder.RemoveAsync` deletes only what `PublishMark` knows. `ISourceOutputs` finds build output by `PublishPlan`
   and looks again before `IRecycleBin` takes it; what git keeps is source. `DeployRow.WhyNotDeleted` and `DeleteVersionsAsync` are the one way
   to delete published files of the card. Tests use `PretendBin`: nothing of a test goes into the user's Recycle Bin.
-- "Republish" and "Publish" in a row's menu are `PublishAllAsync` of one row, so they wait in the same line.
+- "Publish" of a row, the first time and later, is `PublishAllAsync` of one row, so they wait in the same line.
 - A row that is busy hides its buttons, so it has its own Log button beside "Cancel". `DeployLogView` shows the lines of a run without waiting for IIS.
 - The card and its files hold the newest version only. What there is to go back to is in IIS: `IisWork.Backup.cs` in the helper keeps the last
   working version at each deploy, a folder of ours as it is and anything else as a copy with the same rights. Files that were there before
   (`InstalledProject.WasThere`) are never written to and run in `TheirPool`, so ask `LivePool` for the pool that runs a project now;
   `Target.Pool` is that of the next deploy. `DeployBackupView` shows it.
-- No action is blocked because IIS has the version already (`DeployRow.IsNewestLive`): it is called "Redeploy" and always asks. The helper makes a
+- No action is blocked because IIS has the version already (`DeployRow.IsNewestLive`): it is called "Deploy again" and always asks. The helper makes a
   clean folder, keeps the backup from before, and puts back what ran when the new files do not start (`IisWork.PutBackAsync`). `IisWork.Changed`
   finds what somebody changed in the live folder; a helper that writes a web.config notes it with `WithConfigTimes`.
 - `DeployElementViewModel.ChangePoolAsync` is the one way to another application pool, for the row, a move that changes only the pool, and the IIS view.

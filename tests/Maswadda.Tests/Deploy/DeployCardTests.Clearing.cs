@@ -13,36 +13,36 @@ using Xunit;
 
 namespace Maswadda.Tests.Deploy;
 
-/// <summary>"Clear published" and "Republish". The Recycle Bin is a pretend.</summary>
+/// <summary>"Clear published" and "Publish". The Recycle Bin is a pretend.</summary>
 public sealed partial class DeployCardTests
 {
     private PretendBin Bin => field ??= new PretendBin(Path.Combine(_folder, "bin"));
 
     [Fact]
-    public async Task Republish_BuildsAtOnce_InTheLine_WithWhatTheRowHas()
+    public async Task Publish_BuildsAtOnce_InTheLine_WithWhatTheRowHas()
     {
         _publisher.Choices = _publisher.Choices with { Environments = ["production", "staging"] };
         DeployElementViewModel card = await AddAsync(Project("shop", versions: 0, source: Source("shop")) with { Environment = "staging", Folder = Path.Combine(Out, "shop") }, Project("api", source: Source("api")), Project("site"));
         (DeployRow shop, DeployRow api) = (card.Rows[0], card.Rows[1]);
-        Assert.Equal(("Publish", "Publish", "Republish"), (shop.RepublishText, shop.RepublishTip, api.RepublishTip));
-        Assert.Equal((false, "It was added published, so there is nothing to build"), (card.Rows[2].RepublishCommand.CanExecute(null), card.Rows[2].RepublishTip));
+        Assert.Equal(shop.PublishTip, api.PublishTip); // one button for the first publish and every later one
+        Assert.Equal((false, "It was added published, so there is nothing to build"), (card.Rows[2].PublishCommand.CanExecute(null), card.Rows[2].PublishTip));
 
         _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task first = RunAsync(shop.RepublishCommand), second = RunAsync(api.RepublishCommand);
+        Task first = RunAsync(shop.PublishCommand), second = RunAsync(api.PublishCommand);
         await Eventually.TrueAsync(() => _publisher.Requests.Count == 1 && api.StateText == "Waiting");
-        Assert.Equal((false, "It is being published"), (shop.RepublishCommand.CanExecute(null), shop.RepublishTip));
+        Assert.Equal((false, "It is being published"), (shop.PublishCommand.CanExecute(null), shop.PublishTip));
         _publisher.Gate.SetResult();
         await Task.WhenAll(first, second);
-        Assert.Equal((false, 0, "staging", 1, 2, "Republish"), (card.HasAsk, _dialogs.Asked.Count, _publisher.Requests[0].Environment, shop.Project.Versions.Count, _publisher.Requests.Count, shop.RepublishTip));
+        Assert.Equal((false, 0, "staging", 1, 2), (card.HasAsk, _dialogs.Asked.Count, _publisher.Requests[0].Environment, shop.Project.Versions.Count, _publisher.Requests.Count));
         Assert.True(File.Exists(Path.Combine(Out, "shop", "shop.dll")));
         Assert.Empty(_iis.Taken());
 
         // After a failure it can be clicked again.
         _publisher.Fails = new DeployException("The build failed.");
-        await RunAsync(shop.RepublishCommand);
-        Assert.Equal(("Publish failed", true), (shop.StateText, shop.RepublishCommand.CanExecute(null)));
+        await RunAsync(shop.PublishCommand);
+        Assert.Equal(("Publish failed", true), (shop.StateText, shop.PublishCommand.CanExecute(null)));
         _publisher.Fails = null;
-        await RunAsync(shop.RepublishCommand);
+        await RunAsync(shop.PublishCommand);
         Assert.Equal((4, null), (_publisher.Requests.Count, shop.Reason));
     }
 
@@ -56,8 +56,8 @@ public sealed partial class DeployCardTests
         Directory.CreateDirectory(Out);
         _creation.Folder = Out;
         await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
-        await RunAsync(card.Rows[0].RepublishCommand);
-        await RunAsync(card.Rows[1].RepublishCommand);
+        await RunAsync(card.Rows[0].PublishCommand);
+        await RunAsync(card.Rows[1].PublishCommand);
         Directory.CreateDirectory(Path.Combine(Out, "web"));
         await File.WriteAllTextAsync(Path.Combine(Out, "web", "index.html"), "mine");
         await File.WriteAllTextAsync(Path.Combine(Out, "api", "mine.txt"), "mine");
@@ -143,14 +143,14 @@ public sealed partial class DeployCardTests
 
         // One is being published: it is left out and named.
         _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task publish = RunAsync(card.Rows[0].RepublishCommand);
+        Task publish = RunAsync(card.Rows[0].PublishCommand);
         await Eventually.TrueAsync(() => card.Rows[0].IsBusy);
         Assert.False(card.Rows[0].BuildMenu().Single(a => a.Id == "deploy.clear").IsEnabled);
         _published.RemoveGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task clear = RunAsync(Choice(card.ClearChoices, "deploy.clear.folder"));
         await Eventually.TrueAsync(() => card.Rows[1].IsBusy);
         Assert.Contains("shop: It is being published", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
-        Assert.Equal(("Clearing", "Its published files are being cleared", (DeployState?)null), (card.Rows[1].StateText, card.Rows[1].RepublishTip, DeployStates.Of(card.Rows[1].Project.Id)));
+        Assert.Equal(("Clearing", "Its published files are being cleared", (DeployState?)null), (card.Rows[1].StateText, card.Rows[1].PublishTip, DeployStates.Of(card.Rows[1].Project.Id)));
         Assert.True(card.CanClearPublished);
         await RunAsync(Assert.Single(card.ClearChoices).Command!);
         await clear;
@@ -214,15 +214,15 @@ public sealed partial class DeployCardTests
     });
 
     [Fact]
-    public Task Clicks_ToRepublishAndToClear() => InOwnProcessAsync(nameof(Clicks_ToRepublishAndToClear), async () =>
+    public Task Clicks_ToPublishAndToClear() => InOwnProcessAsync(nameof(Clicks_ToPublishAndToClear), async () =>
     {
         DeployElementViewModel card = await ShowPadAsync(Project("shop", versions: 0, source: Source("shop")), Project("site", versions: 2));
         DeployRow shop = card.Rows[0];
-        Assert.Equal("Publish", (await ButtonsAsync(0))[1].Tip);
-        Assert.DoesNotContain(await ButtonsAsync(1), b => b.Name is "Publish" or "Republish");
+        Assert.Equal(("Publish", shop.PublishTip), ((await ButtonsAsync(0))[1].Name, (await ButtonsAsync(0))[1].Tip));
+        Assert.DoesNotContain(await ButtonsAsync(1), b => b.Name is "Publish");
         await ClickAsync(0, "Publish");
         await Eventually.TrueAsync(() => shop.Project.Versions.Count == 1 && !shop.IsBusy);
-        await ClickAsync(0, "Republish");
+        await ClickAsync(0, "Publish");
         await Eventually.TrueAsync(() => _publisher.Requests.Count == 2 && !shop.IsBusy);
         Assert.Equal((false, 0), (card.HasAsk, _dialogs.Asked.Count));
 

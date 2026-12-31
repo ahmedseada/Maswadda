@@ -198,7 +198,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
     /// <summary>The card has no files of the live version, so its newest one goes to the new place.</summary>
     public bool IsNewer { get; init; }
 
-    public string Title => $"{(IsChoice ? "Place of" : IsAgain ? DeployAsk.Again : _isThere ? "Move" : "Deploy")} {Project}";
+    public string Title => $"{(IsChoice ? "Place of" : IsAgain || !_isThere ? "Deploy" : "Move")} {Project}{(IsAgain ? " again" : string.Empty)}";
 
     public string OkText => IsChoice ? "Save" : IsAgain ? DeployAsk.Again : _isThere ? "Move" : "Deploy";
 
@@ -208,7 +208,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         : _isThere ? $"It leaves its old place in IIS once it is at the new one, and the backup there goes.{(IsNewer ? " The card has no files of the live version, so its newest publish goes there." : string.Empty)} Only another pool copies no files."
         : string.Empty;
 
-    /// <summary>What a redeploy cleans away; empty when nothing is lost.</summary>
+    /// <summary>What deploying it again cleans away; empty when nothing is lost.</summary>
     public string LostText { get; private set; } = string.Empty;
 
     /// <summary>Null when it reads none.</summary>

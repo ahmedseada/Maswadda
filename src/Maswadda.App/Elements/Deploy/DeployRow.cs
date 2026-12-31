@@ -34,10 +34,9 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         _card = card;
         Project = project;
         AskCommand = Command(() => HasSource ? card.AskAsync([this]) : card.DeployAsync(this), () => WhyNotDeploy is null, "Publish or Deploy");
-        PublishCommand = Command(() => IsFirst ? card.AskAsync([this], DeployAct.Publish) : card.PublishAllAsync([this]), () => WhyNotPublish is null, "Publish");
-        RepublishCommand = Command(() => card.PublishAllAsync([this]), () => WhyNotPublish is null, "Publish");
+        PublishCommand = Command(() => card.PublishAllAsync([this]), () => WhyNotPublish is null, "Publish");
         DeployCommand = Command(() => card.DeployAsync(this), () => WhyNotNewest is null, "Deploy");
-        PublishAndDeployCommand = Command(() => IsFirst ? card.AskAsync([this], DeployAct.PublishAndDeploy) : card.DeployAsync(this, publishes: true), () => WhyNotPublish is null, "Publish and Deploy");
+        PublishAndDeployCommand = Command(() => card.DeployAsync(this, publishes: true), () => WhyNotPublish is null, "Publish and Deploy");
         ToggleCommand = Command(() => card.ToggleAsync(this, IsUp), () => WhyNotInIis is null, "Start or Stop");
         RestartCommand = Command(() => card.RestartAsync(this), () => WhyNotInIis is null, "Restart");
         UpdateCommand = Command(() => card.UpdateFromFolderAsync(Project), () => WhyNotNow is null, "New Version from a Folder");
@@ -77,12 +76,10 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     /// <summary>The button of the row: asks whether to publish, deploy or both; what was added published is deployed at once.</summary>
     public ICommand AskCommand { get; }
 
-    /// <summary>Builds a new version at once, with the environment and the folder that the row has. It asks nothing and deploys nothing.</summary>
-    public ICommand RepublishCommand { get; }
+    /// <summary>Builds a version at once, the first one and every later one, with the environment and the folder that the row has. It asks nothing and deploys nothing.</summary>
+    public ICommand PublishCommand { get; }
 
-    public string RepublishText => IsFirst ? "Publish" : "Republish";
-
-    public string RepublishTip => WhyNotPublish ?? RepublishText;
+    public string PublishTip => WhyNotPublish ?? DeployAsk.TipOf(DeployAct.Publish);
 
     /// <summary>Puts the newest version on IIS and builds nothing. One that IIS has already is deployed again.</summary>
     public ICommand DeployCommand { get; }
@@ -140,8 +137,6 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     public ICommand ToggleCommand { get; }
 
     public ICommand RestartCommand { get; }
-
-    public ICommand PublishCommand { get; }
 
     public ICommand UpdateCommand { get; }
 
@@ -247,14 +242,14 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     /// <summary>What a click on the row's button does, or why it does nothing.</summary>
     public string AskText => WhyNotDeploy ?? (IsNewestLive ? $"{AskName}… {IsThere}." : HasSource ? "Publish or deploy…" : $"Deploy the version of {DateOf(Newest!)}");
 
-    public string AskName => !IsNewestLive ? "Publish or deploy" : HasSource ? "Publish or redeploy" : DeployAsk.Again;
+    public string AskName => !IsNewestLive ? "Publish or deploy" : HasSource ? "Publish or deploy again" : DeployAsk.Again;
 
     private const string IsThere = "IIS has this version already";
 
     internal const string AgainHint = IsThere + ". Asks where, and then puts its files into a clean folder.";
 
     /// <summary>In the menu.</summary>
-    private string DeployText => IsNewestLive ? DeployAsk.Again + "…" : "Deploy";
+    private string DeployText => IsNewestLive ? "Deploy Again…" : "Deploy";
 
     private string DeployTip => WhyNotNewest ?? (IsNewestLive ? AgainHint : $"The version of {DateOf(Newest!)}");
 
@@ -304,9 +299,6 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     private string? WhyNotPlace => WhyNotChanged ?? (_installed is not null && Newest is null ? "The card has no published files of it on this PC that could go there. Publish it first. Its pool can be changed." : null);
 
     private string? WhyNotCopied => WhyNotNow ?? (FolderPath.Length == 0 ? "It has no publish folder" : Newest is null ? "It has no version yet. Publish it first." : null);
-
-    /// <summary>The user is still to be asked with which environment and where to.</summary>
-    private bool IsFirst => Project.Versions.Count == 0;
 
     /// <summary>IIS runs another version than the newest one of the card, or none.</summary>
     internal bool IsNewestNotLive => Newest is not null && Newest.Id != Live;
@@ -454,9 +446,9 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
         if (HasSource)
         {
-            menu.Add("deploy.publish", IsFirst ? "Publish…" : "Publish", PublishCommand, ActionGroups.Open, 1, toolTip: WhyNotPublish ?? DeployAsk.TipOf(DeployAct.Publish), iconKey: "IconEnvironmentPublish");
+            menu.Add("deploy.publish", "Publish", PublishCommand, ActionGroups.Open, 1, toolTip: PublishTip, iconKey: "IconEnvironmentPublish");
             menu.Add("deploy.deploy", DeployText, DeployCommand, ActionGroups.Open, 2, toolTip: DeployTip, iconKey: "IconDeployUp");
-            menu.Add("deploy.both", IsFirst ? "Publish and Deploy…" : "Publish and Deploy", PublishAndDeployCommand, ActionGroups.Open, 3, toolTip: WhyNotPublish ?? DeployAsk.TipOf(DeployAct.PublishAndDeploy));
+            menu.Add("deploy.both", "Publish and Deploy", PublishAndDeployCommand, ActionGroups.Open, 3, toolTip: WhyNotPublish ?? DeployAsk.TipOf(DeployAct.PublishAndDeploy));
         }
         else
         {
@@ -525,7 +517,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         OnPropertyChanged(string.Empty);
         foreach (ICommand command in new[]
         {
-            AskCommand, RepublishCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, IisFolderCommand, LogCommand, BackupCommand, ReasonCommand, PlaceCommand, PoolCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
+            AskCommand, PublishCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, IisFolderCommand, LogCommand, BackupCommand, ReasonCommand, PlaceCommand, PoolCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
         })
         {
             (command as RelayCommand)?.NotifyCanExecuteChanged();

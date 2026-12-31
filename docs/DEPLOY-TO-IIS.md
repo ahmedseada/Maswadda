@@ -73,7 +73,7 @@ is not touched. "Remove from IIS" puts it back.
 |---|---|
 | See how the projects are | Look at the card. It asks IIS while you can see it. Right-click, **Refresh** asks at once |
 | Know why one does not run | Click its red state, or open its log |
-| Build one again | Point at the project and choose **Republish**, beside "Publish or deploy". It asks nothing and does not touch IIS. On a narrower card: right-click, **Publish** |
+| Build one again | Point at the project and choose **Publish**, the same button as the first time. It asks nothing and does not touch IIS. On a narrower card: right-click, **Publish** |
 | Follow a publish or deploy | Choose the log beside **Cancel** while it runs. New lines come by themselves |
 | Start, stop, restart, open, see the log | Point at the project. A button that can't be used says why |
 | Start or stop everything | **Start all** and **Stop all** at the top |
@@ -196,7 +196,7 @@ deployed". Choose **Deploy**, or right-click the card, **Deploy All…**. A proj
 ## Deploy again
 
 You can deploy the version that IIS has already, as often as you like. Point at the project and choose its first button, or right-click,
-**Redeploy…**, or **Redeploy** in its backup view. The question of the first deploy opens with the place and the pool it has now, and
+**Deploy Again…**, or **Deploy again** in its backup view. The question of the first deploy opens with the place and the pool it has now, and
 you can change them, the account and the variables. **Deploy All…** has a tick for each such project and one for all of them.
 
 - The files go into a clean folder, so nothing of the old one is mixed in. IIS goes to the new folder, and only then the old one is deleted.

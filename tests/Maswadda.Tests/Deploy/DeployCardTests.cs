@@ -601,7 +601,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Equal(["Live now", "Newest publish"], card.Backup.Rows.Select(r => r.Title));
         await RunAsync(card.Backup.Rows[1].ActCommand!);
         Assert.Equal((second, first, ""), (row.Live, row.Installed!.Backup, card.Backup.Hint));
-        Assert.Equal([("Live now", "Redeploy", false), ("Last working version", "Restore", true)], card.Backup.Rows.Select(r => (r.Title, r.ActText, r.DeleteCommand is not null)));
+        Assert.Equal([("Live now", "Deploy again", false), ("Last working version", "Restore", true)], card.Backup.Rows.Select(r => (r.Title, r.ActText, r.DeleteCommand is not null)));
 
         _iis.Taken();
         await RunAsync(card.Backup.Rows[1].ActCommand!);
@@ -751,19 +751,19 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         {
             case "publishing":
                 _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                publishing = AskedAsync(row.PublishCommand);
+                publishing = RunAsync(row.PublishCommand);
                 await Eventually.TrueAsync(() => row.IsBusy);
                 break;
             case "published":
-                await AskedAsync(row.PublishCommand);
+                await RunAsync(row.PublishCommand);
                 break;
             case "deployed":
-                await AskedAsync(row.PublishAndDeployCommand);
+                await RunAsync(row.PublishAndDeployCommand);
                 Assert.Equal("Running", row.StateText);
                 break;
             case "failed":
                 _publisher.Fails = new DeployException("It does not build.");
-                await AskedAsync(row.PublishCommand);
+                await RunAsync(row.PublishCommand);
                 Assert.Equal("Publish failed", row.StateText);
                 break;
         }
@@ -788,13 +788,6 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         {
             await RunAsync(card.AddFolderCommand);
             Assert.False(card.HasAsk);
-        }
-
-        // The first time the card asks.
-        async Task AskedAsync(ICommand command)
-        {
-            await RunAsync(command);
-            await RunAsync(card.Ask!.AcceptCommand);
         }
     }
 

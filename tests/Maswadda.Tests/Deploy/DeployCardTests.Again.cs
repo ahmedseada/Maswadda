@@ -25,10 +25,10 @@ public sealed partial class DeployCardTests
         _windows.Places.Clear();
         _iis.Changed = new ChangedFiles(true, 5, ["appsettings.json", "a.txt", "b.txt"]);
 
-        Assert.Equal(("Publish or redeploy", "Publish or redeploy… IIS has this version already."), (row.AskName, row.AskText));
+        Assert.Equal(("Publish or deploy again", "Publish or deploy again… IIS has this version already."), (row.AskName, row.AskText));
         await RunAsync(row.DeployCommand);
         DeployPlaceViewModel question = Assert.Single(_windows.Places);
-        Assert.Equal(("Redeploy shop", "Redeploy", "shop", "8080", "shop", true), (question.Title, question.OkText, question.SiteName, question.Port, question.Pool, question.CanChangeAccount));
+        Assert.Equal(("Deploy shop again", "Deploy again", "shop", "8080", "shop", true), (question.Title, question.OkText, question.SiteName, question.Port, question.Pool, question.CanChangeAccount));
         Assert.Equal("5 files were changed or added there since the deploy and will be deleted: appsettings.json, a.txt, b.txt…", question.LostText);
         Assert.NotNull(question.VariablesCommand);
         Assert.Equal(["deploy shop shop/"], _iis.Taken());
@@ -37,13 +37,13 @@ public sealed partial class DeployCardTests
         // The button of the row opens the question on the card first, because it could publish too.
         await RunAsync(row.AskCommand);
         await RunAsync(card.Ask!.ActChoices.Single(a => a.Label == "Deploy").Command!);
-        Assert.Equal("Redeploy", card.Ask.ActText);
+        Assert.Equal("Deploy again", card.Ask.ActText);
         await RunAsync(card.Ask.AcceptCommand);
         Assert.Equal(["deploy shop shop/"], _iis.Taken());
 
         // The backup view has it too.
         await RunAsync(row.BackupCommand);
-        await RunAsync(card.Backup!.Rows.Single(r => r.ActText == "Redeploy").ActCommand!);
+        await RunAsync(card.Backup!.Rows.Single(r => r.ActText == "Deploy again").ActCommand!);
         Assert.Equal(["deploy shop shop/"], _iis.Taken());
 
         // Never blocked because of the version, also after one that failed. What runs stays.
@@ -101,10 +101,10 @@ public sealed partial class DeployCardTests
 
         // All are live: the question still opens, with all of them ticked.
         await RunAsync(card.DeployAllCommand);
-        Assert.Equal((true, "Redeploy"), (card.Ask!.IsAgainTicked, card.Ask.ActText));
+        Assert.Equal((true, "Deploy again"), (card.Ask!.IsAgainTicked, card.Ask.ActText));
         _dialogs.Asked.Clear();
         await RunAsync(card.Ask.AcceptCommand);
-        Assert.Contains("Redeploy 3 projects?", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        Assert.Contains("Deploy again 3 projects?", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
         Assert.Equal(3, _iis.Taken().Length);
     }
 
@@ -156,9 +156,9 @@ public sealed partial class DeployCardTests
         DeployElementViewModel card = await AddAsync(project);
         DeployRow row = card.Rows[0];
         await RunAsync(card.ConnectCommand);
-        Assert.Equal(("Redeploy", true), (row.AskName, row.AskCommand.CanExecute(null)));
+        Assert.Equal(("Deploy again", true), (row.AskName, row.AskCommand.CanExecute(null)));
         await RunAsync(row.AskCommand);
-        Assert.Equal(("Redeploy shop", true, "/shop"), (Assert.Single(_windows.Places).Title, _windows.Places[0].IsDefaultSite, _windows.Places[0].Path));
+        Assert.Equal(("Deploy shop again", true, "/shop"), (Assert.Single(_windows.Places).Title, _windows.Places[0].IsDefaultSite, _windows.Places[0].Path));
         Assert.Equal(["deploy shop Default Web Site/shop"], _iis.Taken());
 
         _dialogs.Pick = "DefaultAppPool";

@@ -132,7 +132,7 @@ public sealed class DeployAskItem : ObservableObject
 /// </summary>
 public sealed class DeployAsk : ObservableObject
 {
-    internal const string Again = "Redeploy";
+    internal const string Again = "Deploy again";
 
     private static readonly TimeSpan CheckAfter = TimeSpan.FromMilliseconds(250);
 

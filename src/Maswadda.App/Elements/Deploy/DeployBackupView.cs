@@ -25,7 +25,7 @@ public sealed class DeployBackupRow : IDeployMenu
     /// <summary>"production, 24 MB, was there before Maswadda".</summary>
     public string Detail { get; }
 
-    /// <summary>"Restore", "Deploy" or "Redeploy"; null when there is nothing to do with it.</summary>
+    /// <summary>"Restore", "Deploy" or "Deploy again"; null when there is nothing to do with it.</summary>
     public string? ActText { get; }
 
     public string? ActHint { get; }

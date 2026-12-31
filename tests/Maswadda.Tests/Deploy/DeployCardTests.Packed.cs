@@ -33,7 +33,7 @@ public sealed partial class DeployCardTests
             await File.WriteAllTextAsync(Path.Combine(published, "assets", "keys.json"), "{\"key\":\"-----BEGIN " + "PRIVATE KEY-----\"}"); // no key, only what one starts with
             _publisher.Writes = published;
             DeployElementViewModel card = await AddAsync(Project("shop", source: Source("shop")), Project("pages"));
-            await RunAsync(card.Rows[0].RepublishCommand);
+            await RunAsync(card.Rows[0].PublishCommand);
             DeployVersion here = card.Rows[0].Project.Versions[0];
 
             (string first, DeployElementData exported, _) = await ExportAsync(card.Id, _folder, _files, "First");
@@ -126,7 +126,7 @@ public sealed partial class DeployCardTests
         try
         {
             DeployElementViewModel card = await AddAsync(Project("shop", source: Source("shop")));
-            await RunAsync(card.Rows[0].RepublishCommand);
+            await RunAsync(card.Rows[0].PublishCommand);
             AppExporter exporter = ActivatorUtilities.CreateInstance<AppExporter>(_h.Services, _h.Workspace, (IDateTimeProvider)_h.Clock, new MaswaddaStorageOptions { DataDirectory = _folder },
                 (Func<ProgramFiles>)(() => Program(place)), (Func<string, string?>)(_ => null), (IDeployFiles)_files);
             ExportPlan plan = await exporter.PlanAsync(AppTarget.Card(card.Id));
@@ -134,7 +134,7 @@ public sealed partial class DeployCardTests
             using var stop = new CancellationTokenSource();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => exporter.ExportAsync(plan, choice, new AppWindowSettings(), new Stopping(stop), stop.Token));
 
-            await RunAsync(card.Rows[0].RepublishCommand);
+            await RunAsync(card.Rows[0].PublishCommand);
             ExportException why = await Assert.ThrowsAsync<ExportException>(() => exporter.ExportAsync(plan, choice, new AppWindowSettings()));
             Assert.Equal("“shop” was published again or deleted meanwhile. Close this window, and export again.", why.Message);
             Assert.Equal(["Running"], Directory.EnumerateFileSystemEntries(place).Select(f => Path.GetFileName(f)));

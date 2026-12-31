@@ -129,7 +129,7 @@
                         <Button x:Name="Ask" Command="{Binding AskCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding AskText}" AutomationProperties.Name="{Binding AskName}">
                             <Path Data="{StaticResource IconDeployUp}" Style="{StaticResource DeployGlyphStyle}"/>
                         </Button>
-                        <Button x:Name="Republish" Command="{Binding RepublishCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding RepublishTip}" AutomationProperties.Name="{Binding RepublishText}">
+                        <Button x:Name="Publish" Command="{Binding PublishCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding PublishTip}" AutomationProperties.Name="Publish">
                             <Path Data="{StaticResource IconEnvironmentPublish}" Style="{StaticResource DeployGlyphStyle}"/>
                         </Button>
                         <Button Command="{Binding ToggleCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding ToggleTip}" AutomationProperties.Name="{Binding ToggleText}">
@@ -182,11 +182,11 @@
             </DataTrigger>
             <!-- What was added published has nothing to build. -->
             <DataTrigger Binding="{Binding HasSource}" Value="False">
-                <Setter TargetName="Republish" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Publish" Property="Visibility" Value="Collapsed"/>
             </DataTrigger>
             <!-- What does not fit the width of the card is in the menu. -->
             <DataTrigger Binding="{Binding IsRoomy, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
-                <Setter TargetName="Republish" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Publish" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="IisFolder" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="End" Property="MinWidth" Value="175"/>
             </DataTrigger>
@@ -377,7 +377,7 @@
                 <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" Focusable="False">
                     <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource DeployAskItemTemplate}" Focusable="False"/>
                 </ScrollViewer>
-                <CheckBox Content="Redeploy all that IIS has already" IsChecked="{Binding IsAgainTicked}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,4" Visibility="{Binding HasAgain, Converter={StaticResource BoolToVisibility}}"/>
+                <CheckBox Content="Deploy again all that IIS has already" IsChecked="{Binding IsAgainTicked}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,4" Visibility="{Binding HasAgain, Converter={StaticResource BoolToVisibility}}"/>
                 <StackPanel Visibility="{Binding HasWhere, Converter={StaticResource BoolToVisibility}}">
                     <DockPanel>
                         <TextBlock Text="Goes to" Style="{StaticResource EnvironmentLabelStyle}" Margin="2,0,2,0"/>

@@ -35,21 +35,19 @@ public sealed partial class DeployCardTests
 
         // Not connected: what needs IIS says so, on hover and in the menu.
         await RunAsync(card.RefreshCommand);
-        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Publish", true, "Publish"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Open its folder in IIS", false, NotConnected), ("Log", true, "Log"), ("Backup", true, "Backup"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
+        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Publish", true, fresh.PublishTip), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Open its folder in IIS", false, NotConnected), ("Log", true, "Log"), ("Backup", true, "Backup"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
         Assert.Equal(
         [
-            "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", $"- Open Folder in IIS: {NotConnected}", "Log", "Backup", "Set Up", "- Environment Variables…: It has no version yet. Publish it first: its published files are scanned.", "Rename",
+            "Publish", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", $"- Open Folder in IIS: {NotConnected}", "Log", "Backup", "Set Up", "- Environment Variables…: It has no version yet. Publish it first: its published files are scanned.", "Rename",
             "Choose Place…", $"- Application Pool…: {NotConnected}", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Clear Published", "Remove from This Card…"
         ], await MenuAsync(0));
 
-        // The button and the first publish ask, in the card.
+        // The button asks, in the card. "Publish" does not, the first time either.
         await ClickAsync(0, "Publish or deploy");
         Assert.Equal((true, 0), (card.HasAsk, _publisher.Requests.Count));
         await ClickInCardAsync("Cancel");
         Assert.False(card.HasAsk);
-        await PickAsync(0, "Publish…");
-        Assert.Equal(DeployAct.Publish, card.Ask!.Act);
-        await ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && b.DataContext == card.Ask && NameOf(b) == "Publish"));
+        await ClickAsync(0, "Publish");
         await Eventually.TrueAsync(() => fresh.Project.Versions.Count == 1 && !fresh.IsBusy);
         Assert.Equal((0, 0), (_iis.Connects, _iis.Taken().Length));
         await PickAsync(0, "Publish");
@@ -83,10 +81,10 @@ public sealed partial class DeployCardTests
         List<string> opened = [];
         card.OpenAddress = opened.Add;
 
-        Assert.Equal([("Publish or redeploy", true), ("Republish", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Open its folder in IIS", true), ("Log", true), ("Backup", true), (RemoveIt, true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
+        Assert.Equal([("Publish or deploy again", true), ("Publish", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Open its folder in IIS", true), ("Log", true), ("Backup", true), (RemoveIt, true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
         await ClickAsync(0, "Stop");
         await Eventually.TrueAsync(() => row.StateText == "Stopped" && row.ToggleCommand.CanExecute(null));
-        Assert.Contains("Redeploy…", await MenuAsync(0)); // also what IIS has already
+        Assert.Contains("Deploy Again…", await MenuAsync(0)); // also what IIS has already
         await ClickAsync(0, "Start");
         await Eventually.TrueAsync(() => row.StateText == "Running" && row.ToggleCommand.CanExecute(null));
         await ClickAsync(0, "Restart");
@@ -226,7 +224,7 @@ public sealed partial class DeployCardTests
         string[] busy = await MenuAsync(0);
         Assert.Equal("Cancel", busy[0]);
         const string why = ": It is being published";
-        Assert.All(["Publish", "Redeploy…", "Publish and Deploy", "Stop", "Restart", "Move…", "Application Pool…", "Remove from IIS…", "Remove from This Card…"], a => Assert.Contains($"- {a}{why}", busy));
+        Assert.All(["Publish", "Deploy Again…", "Publish and Deploy", "Stop", "Restart", "Move…", "Application Pool…", "Remove from IIS…", "Remove from This Card…"], a => Assert.Contains($"- {a}{why}", busy));
         Assert.All(["Open in the Browser", "Log", "Backup", "Set Up", "Rename", "Duplicate"], a => Assert.Contains(a, busy)); // what runs is still there
         await ClickInCardAsync("Cancel");
         await Eventually.TrueAsync(() => !row.IsBusy);
@@ -248,7 +246,7 @@ public sealed partial class DeployCardTests
         card.HeldBy = "Sam";
         await Eventually.TrueAsync(() => card.IsHeld != wasHeld && !card.CanUse);
         await HiddenDesktop.SettleAsync();
-        Assert.All((await ButtonsAsync(0)).Where(b => b.Name is "Publish or deploy" or "Publish or redeploy" or "Republish" or "Stop" or "Restart" or RemoveIt), b => Assert.Equal((false, "The card can't be changed now"), (b.IsEnabled, b.Tip)));
+        Assert.All((await ButtonsAsync(0)).Where(b => b.Name is "Publish or deploy" or "Publish or deploy again" or "Publish" or "Stop" or "Restart" or RemoveIt), b => Assert.Equal((false, "The card can't be changed now"), (b.IsEnabled, b.Tip)));
         Assert.Empty(row.BuildMenu());
     });
 
@@ -268,7 +266,7 @@ public sealed partial class DeployCardTests
         await ClickAsync(0, "Backup");
         await HiddenDesktop.SettleAsync();
         Assert.Equal(2, BackupLines().Length);
-        Assert.Equal(["Redeploy"], SmallCard.In<Button>(BackupLines()[0]).Where(b => b.IsVisible).Select(NameOf));
+        Assert.Equal(["Deploy again"], SmallCard.In<Button>(BackupLines()[0]).Where(b => b.IsVisible).Select(NameOf));
         Assert.Equal(["Restore", "Delete the backup"], SmallCard.In<Button>(BackupLines()[1]).Where(b => b.IsVisible).Select(NameOf));
         string first = row.Installed!.Backup!;
         _iis.Taken();
@@ -372,7 +370,7 @@ public sealed partial class DeployCardTests
         await RunAsync(card.Rows[0].DeployCommand);
         card.UpdateSizeFromResize(300, 420, _h.Clock.UtcNow);
         await HiddenDesktop.SettleAsync();
-        Assert.Equal(["Publish or redeploy", "Stop", "Log"], (await ButtonsAsync(0)).Select(b => b.Name));
+        Assert.Equal(["Publish or deploy again", "Stop", "Log"], (await ButtonsAsync(0)).Select(b => b.Name));
         Assert.All(new[] { 0, 1 }, i => Assert.True(NameOf(i).ActualWidth >= 60, $"{NameOf(i).ActualWidth}"));
         Assert.Contains("Backup", await MenuAsync(0));
 
