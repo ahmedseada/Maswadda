@@ -10,6 +10,7 @@
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Environment/EnvironmentElement.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployStyles.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployIis.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployViews.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Slider and menu icon: a box that goes up to a server. -->
