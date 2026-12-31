@@ -41,7 +41,7 @@
     <!-- Its top line: back, when IIS was looked at, and the tools for all of it. -->
     <DataTemplate x:Key="DeployIisHeadTemplate">
         <DockPanel Margin="0,0,0,4">
-            <Button DockPanel.Dock="Left" Content="‹ Back" Command="{Binding (elements:ElementChrome.Owner).ShowProjectsCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,4,0"/>
+            <Button DockPanel.Dock="Left" Content="‹ Back" Command="{Binding (elements:ElementChrome.Owner).ShowAppsCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,4,0"/>
             <Button DockPanel.Dock="Right" elements:ElementBehaviors.ActionsMenuOnClick="{Binding MoreChoices}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Check all accounts, delete unused pools" AutomationProperties.Name="More for IIS">
                 <Path Data="{StaticResource IconMoreHorizontal}" Style="{StaticResource DeployGlyphStyle}"/>
             </Button>

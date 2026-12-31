@@ -42,7 +42,10 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     /// <summary>Only the newest publish. What there is to go back to is the backup in IIS.</summary>
     public const int KeptVersions = 1;
 
-    private const string FirstList = "Projects";
+    private const string FirstList = "My apps";
+
+    /// <summary>What it was called on older cards.</summary>
+    private const string OldFirstList = "Projects";
 
     public DeployElementCore(DeployElementData? data = null)
         : base(Clean(data ?? new DeployElementData()))
@@ -196,7 +199,7 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     public static string Cleared() => new DeployElementCore(new DeployElementData { Lists = [new DeployList(Guid.NewGuid(), FirstList)] }).Save();
 
     /// <summary>Nothing on it is the user's.</summary>
-    public bool IsCleared => Data.Projects.Count == 0 && Data.Accounts.Count == 0 && Lists is [{ Name: FirstList, PublishFolder: "" }];
+    public bool IsCleared => Data.Projects.Count == 0 && Data.Accounts.Count == 0 && Lists is [{ Name: FirstList or OldFirstList, PublishFolder: "" }];
 
     /// <summary>The project whose files go to this folder already, or to one in it or around it.</summary>
     public DeployProject? UserOf(string folder, IReadOnlyCollection<Guid> except) =>

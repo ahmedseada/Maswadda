@@ -329,7 +329,7 @@ public sealed class DeployVariablesViewModel : ObservableObject
                 string? problem = ProblemOf(of);
                 string? said = problem is not null && of.All(o => o.Problem is not null) ? null
                     : of.Any(o => o.Problem is null) ? "Set"
-                    : wish is { IsSecret: true, Project: null } && _sheet?.ReachesSomebody(r.Name) == false ? "Kept on the card. No app gets it: right-click for a value of one project"
+                    : wish is { IsSecret: true, Project: null } && _sheet?.ReachesSomebody(r.Name) == false ? "Kept on the card. No app gets it: right-click for a value of one app"
                     : Projects.All(p => p.Kind == DeployKind.Static) ? "Kept for the next publish" : "Kept for the deploy";
                 return (r, (said, problem));
             })

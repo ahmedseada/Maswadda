@@ -17,7 +17,7 @@ public sealed class DeployLogText(DeployLogLine line) : EnvironmentOutputLine(
 }
 
 /// <summary>
-/// The log of one project: what its publish and deploy said, what the project itself wrote, and what Windows wrote about it. It is read
+/// The log of one app: what its publish and deploy said, what the project itself wrote, and what Windows wrote about it. It is read
 /// in the background, and only while it is open. A publish can be followed line by line, also while IIS takes long to answer.
 /// </summary>
 public sealed class DeployLogView : ObservableObject, IDisposable
@@ -32,7 +32,7 @@ public sealed class DeployLogView : ObservableObject, IDisposable
     private readonly DeployElementViewModel _card;
     private readonly CancellationTokenSource _closing = new();
     private IReadOnlyList<DeployLogText> _all = [];
-    private bool _showsProject = true;
+    private bool _showsApp = true;
     private bool _showsWindows = true;
     private bool _onlyErrors;
     private bool _follow = true;
@@ -54,11 +54,11 @@ public sealed class DeployLogView : ObservableObject, IDisposable
     /// <summary>Copies the selected lines, or all that are shown.</summary>
     public ICommand CopyCommand { get; }
 
-    /// <summary>What the publish, the deploy and the project itself say.</summary>
-    public bool ShowsProject
+    /// <summary>What the publish, the deploy and the app itself say.</summary>
+    public bool ShowsApp
     {
-        get => _showsProject;
-        set => Filter(ref _showsProject, value);
+        get => _showsApp;
+        set => Filter(ref _showsApp, value);
     }
 
     /// <summary>What IIS, its ASP.NET Core module and .NET wrote to Windows' event log.</summary>
@@ -103,7 +103,7 @@ public sealed class DeployLogView : ObservableObject, IDisposable
         }
     }
 
-    private bool Fits(DeployLogText line) => (line.Line.Source == DeployLogSource.Windows ? ShowsWindows : ShowsProject) && (!OnlyErrors || line.IsError);
+    private bool Fits(DeployLogText line) => (line.Line.Source == DeployLogSource.Windows ? ShowsWindows : ShowsApp) && (!OnlyErrors || line.IsError);
 
     private async Task ReadAsync()
     {

@@ -98,7 +98,7 @@ public abstract partial class CanvasItemViewModel : ObservableObject, IDisposabl
     public ElementDefinition Definition { get; }
 
     /// <summary>The board hosting this element (null when built standalone, e.g. in tests).</summary>
-    public IElementHost? Host { get; set; }
+    public virtual IElementHost? Host { get; set; }
 
     protected IVaultStorageService Vault { get; }
     protected IUiDeliveryBus DeliveryBus { get; }

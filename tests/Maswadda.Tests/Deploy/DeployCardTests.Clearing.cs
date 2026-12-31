@@ -33,7 +33,7 @@ public sealed partial class DeployCardTests
         Assert.Equal((false, "It is being published"), (shop.PublishCommand.CanExecute(null), shop.PublishTip));
         _publisher.Gate.SetResult();
         await Task.WhenAll(first, second);
-        Assert.Equal((false, 0, "staging", 1, 2), (card.HasAsk, _dialogs.Asked.Count, _publisher.Requests[0].Environment, shop.Project.Versions.Count, _publisher.Requests.Count));
+        Assert.Equal((false, 0, "staging", 1, 2), (card.ShowsUpdate, _dialogs.Asked.Count, _publisher.Requests[0].Environment, shop.Project.Versions.Count, _publisher.Requests.Count));
         Assert.True(File.Exists(Path.Combine(Out, "shop", "shop.dll")));
         Assert.Empty(_iis.Taken());
 
@@ -82,7 +82,7 @@ public sealed partial class DeployCardTests
         _dialogs.Asked.Clear();
         ActionDescriptor own = card.Rows[0].BuildMenu().Single(a => a.Id == "deploy.clear");
         await RunAsync(Choice([.. own.LazyChildren!()], "deploy.clear.folder"));
-        Assert.Equal(("Nothing of these projects is in the publish folder.", 0), (card.Notice, _dialogs.Asked.Count));
+        Assert.Equal(("Nothing of these apps is in the publish folder.", 0), (card.Notice, _dialogs.Asked.Count));
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed partial class DeployCardTests
     public async Task Clear_WaitsForNoPublish_CanBeStopped_AndSaysWhyItIsOff()
     {
         DeployElementViewModel empty = await AddAsync();
-        Assert.Equal((false, "There is no project in this list"), (empty.CanClearPublished, empty.ClearTip));
+        Assert.Equal((false, "There is no app in this list"), (empty.CanClearPublished, empty.ClearTip));
         DeployElementViewModel fresh = await AddAsync(Project("site", versions: 0));
         Assert.Equal((false, "Nothing is published from here"), (fresh.CanClearPublished, fresh.ClearTip));
 
@@ -191,11 +191,11 @@ public sealed partial class DeployCardTests
                 await HiddenDesktop.SettleAsync();
             }
 
-            await HiddenDesktop.HoverAsync(Lines()[1]); // the button needs no mouse over its own row
-            Assert.True(SmallCard.In<Button>(Lines()[0]).Single(b => b.IsVisible && NameOf(b) == "Log").IsHitTestVisible);
+            await HiddenDesktop.HoverAsync(AppLine(1)); // the button needs no mouse over its own row
+            Assert.True(SmallCard.In<Button>(AppLine(0)).Single(b => b.IsVisible && NameOf(b) == "Log of shop").IsHitTestVisible);
             Assert.True(NameOf(0).ActualWidth >= 60, $"{NameOf(0).ActualWidth}");
             CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), $"publishing-{width}", 1.5);
-            await ClickAsync(0, "Log");
+            await ClickAsync(0, "Log of shop");
             Assert.True(card.ShowsLog);
             await Eventually.TrueAsync(() => card.Log!.Lines.Any(l => l.Text.EndsWith("Building…", StringComparison.Ordinal)));
             _publisher.Output!.Report($"Shop.dll for {width}");
@@ -203,7 +203,7 @@ public sealed partial class DeployCardTests
             Assert.Equal((true, "Publishing"), (card.Rows[0].IsBusy, card.Rows[0].StateText));
             await HiddenDesktop.SettleAsync();
             CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), $"publishing-log-{width}", 1.5);
-            await ClickInCardAsync("‹ Back");
+            await ClickInCardAsync("‹ All apps");
         }
 
         _publisher.Gate.SetResult();
@@ -218,25 +218,27 @@ public sealed partial class DeployCardTests
     {
         DeployElementViewModel card = await ShowPadAsync(Project("shop", versions: 0, source: Source("shop")), Project("site", versions: 2));
         DeployRow shop = card.Rows[0];
-        Assert.Equal(("Publish", shop.PublishTip), ((await ButtonsAsync(0))[1].Name, (await ButtonsAsync(0))[1].Tip));
-        Assert.DoesNotContain(await ButtonsAsync(1), b => b.Name is "Publish");
+        Assert.Contains(("Publish shop: not published yet", true, shop.PublishTip), await ButtonsAsync(0));
+        Assert.DoesNotContain(await ButtonsAsync(1), b => b.Name.StartsWith("Publish", StringComparison.Ordinal)); // it was added published
         await ClickAsync(0, "Publish");
         await Eventually.TrueAsync(() => shop.Project.Versions.Count == 1 && !shop.IsBusy);
         await ClickAsync(0, "Publish");
         await Eventually.TrueAsync(() => _publisher.Requests.Count == 2 && !shop.IsBusy);
-        Assert.Equal((false, 0), (card.HasAsk, _dialogs.Asked.Count));
+        Assert.Equal((false, 0), (card.ShowsUpdate, _dialogs.Asked.Count));
 
-        // One project from its row, then all from the button of the card.
+        // One app from its menu, then all from the menu of the card.
         await PickAsync(1, "Clear Published", then: "From This Card…");
         await Eventually.TrueAsync(() => card.Rows[1].Project.Versions.Count == 0 && !card.Rows[1].IsBusy);
         Assert.Equal((1, "Not published"), (shop.Project.Versions.Count, card.Rows[1].StateText));
-        await ClickInCardAsync("Clear published");
-        await ChooseAsync("From This Card…");
+        await HiddenDesktop.SettleAsync();
+        await ClickInCardAsync("More for the card");
+        await ChooseAsync("Clear Published");
+        await ChooseInnerAsync("From This Card…");
         await Eventually.TrueAsync(() => shop.Project.Versions.Count == 0 && !shop.IsBusy && card.Notice is not null);
         Assert.Equal((2, "Not published"), (_dialogs.Asked.Count, shop.StateText));
         Assert.Empty(_iis.Taken());
 
-        // Narrow, it is a sign, and it opens the same menu. Nothing covers anything else.
+        // Narrow, nothing covers anything else.
         _creation.Folder = Out;
         await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
         foreach ((double width, FlowDirection direction) in new[] { (480.0, FlowDirection.LeftToRight), (400, FlowDirection.LeftToRight), (300, FlowDirection.LeftToRight), (300, FlowDirection.RightToLeft) })
@@ -244,13 +246,12 @@ public sealed partial class DeployCardTests
             card.Direction = direction;
             card.UpdateSizeFromResize(width, 420, _h.Clock.UtcNow);
             await HiddenDesktop.SettleAsync();
-            Button[] bottom = [.. new[] { "+ Add project", "Scan variables", "Clear published", "Publish folder" }.Select(n => SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && b.DataContext == card && NameOf(b) == n))];
-            Rect[] places = [.. bottom.Select(b => b.TransformToAncestor(_padControl).TransformBounds(new Rect(b.RenderSize)))];
+            Button[] top = [.. SmallCard.In<Button>(_padControl).Where(b => b.IsVisible && b.DataContext == card && SmallCard.In<DeployPanel>(_padControl).Single().IsAncestorOf(b))];
+            Assert.Equal(["Update 1", "Apps", "IIS", "Add an app", "More for the card"], top.Select(NameOf).OrderBy(n => Array.IndexOf(["Update 1", "Apps", "IIS", "Add an app", "More for the card"], n)));
+            Rect[] places = [.. top.Select(b => b.TransformToAncestor(_padControl).TransformBounds(new Rect(b.RenderSize)))];
             Rect whole = SmallCard.In<DeployPanel>(_padControl).Single() is var panel ? panel.TransformToAncestor(_padControl).TransformBounds(new Rect(panel.RenderSize)) : default;
-            Assert.All(places, (p, i) => Assert.True(p.Width > 14 && whole.Contains(p) && places.Skip(i + 1).All(o => Rect.Intersect(p, o) is { Width: < 1 } or { IsEmpty: true }), $"{NameOf(bottom[i])} at {width}: {p} in {whole}"));
+            Assert.All(places, (p, i) => Assert.True(p.Width > 14 && whole.Contains(p) && places.Skip(i + 1).All(o => Rect.Intersect(p, o) is { Width: < 1 } or { IsEmpty: true }), $"{NameOf(top[i])} at {width}: {p} in {whole}"));
             Assert.All(new[] { 0, 1 }, i => Assert.True(NameOf(i).ActualWidth >= 60, $"{width}: {NameOf(i).ActualWidth}"));
-            await ClickAsync(bottom[2]);
-            Assert.Equal(["From the Publish Folder…", "From the Source Folders…", "- From This Card…: There are no published files on this card"], TakeMenu());
             CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), $"clear-{width}-{direction}", 1.5);
         }
     });

@@ -10,12 +10,10 @@ using Maswadda.Application.TestServers;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>How projects come onto the card, and the question before something is done with them. Adding builds nothing and asks nothing.</summary>
+/// <summary>How apps come onto the card. Adding builds nothing and asks nothing.</summary>
 public sealed partial class DeployElementViewModel
 {
     private const int MaxAdded = 50;
-
-    private DeployAsk? _ask;
 
     public ICommand AddFolderCommand { get; private set; } = null!;
 
@@ -23,33 +21,18 @@ public sealed partial class DeployElementViewModel
 
     public ICommand PasteCommand { get; private set; } = null!;
 
-    public static string PublishAllText => "Builds a new version of every project of this list, one after another. IIS is not touched.";
+    public static string PublishAllText => "Builds a new version of every app of this list, also of what did not change. IIS is not touched.";
 
-    /// <summary>Publishes every project of the list that has a source, each with its own environment and folder.</summary>
+    /// <summary>Publishes every app of the list that has a source, each with its own environment and folder.</summary>
     public ICommand PublishAllCommand { get; private set; } = null!;
 
-    /// <summary>A project that was added published has nothing to build.</summary>
+    /// <summary>An app that was added published has nothing to build.</summary>
     public bool HasSources => Rows.Any(r => r.HasSource);
 
-    public static string AskAllText => "Asks which projects, with which environment, and whether to publish, deploy or both";
+    public static string AskAllText => "Shows every app with a tick for its publish and its deploy, and does it when you say so";
 
-    /// <summary>Asks what to do with which projects of the list.</summary>
+    /// <summary>Shows all apps of the list, with what waits ticked.</summary>
     public ICommand AskAllCommand { get; private set; } = null!;
-
-    /// <summary>The question on the card.</summary>
-    public DeployAsk? Ask
-    {
-        get => _ask;
-        private set
-        {
-            if (SetProperty(ref _ask, value))
-            {
-                Notify(nameof(HasAsk), nameof(ShowsHint));
-            }
-        }
-    }
-
-    public bool HasAsk => Ask is not null;
 
     /// <summary>The card itself tells a project from a published folder, so nothing here asks which one it is.</summary>
     public IReadOnlyList<ActionDescriptor> AddChoices => new ActionList()
@@ -67,7 +50,7 @@ public sealed partial class DeployElementViewModel
         PasteCommand = new AsyncRelayCommand(PasteFromMenuAsync, () => CanUse, ex => Report("Paste", ex), allowReentrancy: true);
         DropCommand = new AsyncRelayCommand<IReadOnlyList<string>>(paths => AddAsync(paths ?? []), _ => CanUse, ex => Report("Add to Deploy", ex), allowReentrancy: true);
         PublishAllCommand = new AsyncRelayCommand(() => PublishAllAsync(Rows), () => CanUse && Rows.Any(r => r.WhyNotPublish is null), ex => Report("Publish All", ex), allowReentrancy: true);
-        AskAllCommand = new AsyncRelayCommand(() => AskAsync(Rows), () => CanUse && Rows.Any(r => r.WhyNotDeploy is null), ex => Report("Publish or Deploy", ex));
+        AskAllCommand = new AsyncRelayCommand(() => AskAsync(Rows, DeployUpdateStart.All), () => CanUse && Rows.Any(r => r.WhyNotDeploy is null), ex => Report("Publish or Deploy", ex));
     }
 
     /// <summary>Ctrl+V on the card: files and paths. Anything else is a paste for the pad.</summary>
@@ -195,7 +178,7 @@ public sealed partial class DeployElementViewModel
 
         if (Runs?.Publisher is not { } publisher)
         {
-            return [Nothing("This Maswadda has no part that publishes projects. Add a published folder.")];
+            return [Nothing("This Maswadda has no part that publishes apps. Add a published folder.")];
         }
 
         try
@@ -276,101 +259,7 @@ public sealed partial class DeployElementViewModel
         }
     }
 
-    // ---------------------------------------------------------------- the question
-
-    /// <summary>Asks about projects of the card: which, with which environment, where to, and what.</summary>
-    /// <param name="act">What the user clicked; null for what was chosen last.</param>
-    public async Task AskAsync(IReadOnlyList<DeployRow> rows, DeployAct? act = null)
-    {
-        DeployRow[] can = [.. rows.Where(r => r.WhyNotDeploy is null)];
-        if (Runs is not { } runs || can.Length == 0)
-        {
-            return;
-        }
-
-        Notice = null;
-        DeployAct first = act ?? await runs.LastActAsync();
-        DeployAskItem[] items = await Task.WhenAll(can.Select(async r =>
-        {
-            DeployAskItem item = await LookAsync(r);
-            (item.HasFiles, item.IsLive) = (r.Newest is not null, r.IsNewestLive);
-            return item;
-        }));
-        await OnUiAsync(() =>
-        {
-            if (IsDisposed || !CanUse)
-            {
-                return;
-            }
-
-            Ask = new DeployAsk(this, items, first);
-        });
-
-        async Task<DeployAskItem> LookAsync(DeployRow row)
-        {
-            DeployProject project = row.Project;
-            if (project.Source.Length == 0 || runs.Publisher is not { } publisher)
-            {
-                return new DeployAskItem(project, []);
-            }
-
-            try
-            {
-                return new DeployAskItem(project, (await Task.Run(() => publisher.LookAsync(project.Source))).Environments);
-            }
-            catch (DeployException ex)
-            {
-                return new DeployAskItem(project, [], cannotBuild: ex.Message);
-            }
-        }
-    }
-
-    internal void CloseAsk(DeployAsk ask)
-    {
-        if (Ask == ask)
-        {
-            Ask = null;
-        }
-    }
-
-    /// <summary>Does what the button of the question says.</summary>
-    internal async Task AnswerAsync(DeployAsk ask, DeployAct act)
-    {
-        if (Ask != ask || Runs is not { } runs || !await ask.CheckAsync(act) || IsDisposed || !CanUse || Ask != ask)
-        {
-            return;
-        }
-
-        (Ask, Notice) = (null, null);
-        DeployAskItem[] chosen = [.. ask.Items.Where(i => i.IsChecked)];
-        await ApplyAsync(core =>
-        {
-            if (ask.ListFolder != core.Current.PublishFolder)
-            {
-                core.ChangeList(core.Current.Id, l => l with { PublishFolder = ask.ListFolder });
-            }
-
-            foreach (DeployAskItem item in chosen)
-            {
-                if (core.Find(item.Project.Id) is { } now)
-                {
-                    core.Put(now with { Name = item.CanName ? DeployNames.Clean(item.Name) : now.Name, Environment = item.Environment, Folder = item.Own });
-                }
-            }
-        });
-        await runs.RememberAsync(act);
-        DeployRow[] rows = [.. Rows.Where(r => chosen.Any(c => c.Project.Id == r.Project.Id))];
-        if (act is DeployAct.Deploy or DeployAct.PublishAndDeploy)
-        {
-            await DeployAllAsync(rows, publishes: act == DeployAct.PublishAndDeploy);
-        }
-        else
-        {
-            await PublishAllAsync(rows);
-        }
-    }
-
-    /// <summary>Takes a published folder as the newest version of a project that is on the card.</summary>
+    /// <summary>Takes a published folder as the newest version of an app that is on the card.</summary>
     private async Task TakeFolderAsync(Guid id, string folder)
     {
         if (Runs is not { Files: { } files } runs)

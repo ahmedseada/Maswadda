@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
@@ -200,7 +201,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
 
     public string Title => $"{(IsChoice ? "Place of" : IsAgain || !_isThere ? "Deploy" : "Move")} {Project}{(IsAgain ? " again" : string.Empty)}";
 
-    public string OkText => IsChoice ? "Save" : IsAgain ? DeployAsk.Again : _isThere ? "Move" : "Deploy";
+    public string OkText => IsChoice ? "Save" : IsAgain ? "Deploy again" : _isThere ? "Move" : "Deploy";
 
     /// <summary>What it does to what is there now.</summary>
     public string MoveText => IsChoice ? "Nothing is deployed now. The password of a service account is asked at the deploy."
@@ -365,7 +366,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
             return IisPlaces.ProblemOfName(SiteName, "The website")
                 ?? (IisPlaces.PortFrom(Port) is not { } port ? "A port is a number from 1 to 65535."
                 : !IisPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
-                : FindOther() is { } taken ? $"“{taken.Name}” of another project is already at this place. Choose another name for the website."
+                : FindOther() is { } taken ? $"“{taken.Name}” of another app is already at this place. Choose another name for the website."
                 : SiteNow is { } same && !IisPlaces.Same(same.Name, except) ? $"There is a website “{same.Name}” already. Choose another name, or a path under it."
                 : IisPlaces.SiteAt(_picture, port, HostName, except) is { } there ? $"“{there.Name}” already answers there. Choose another port or host name."
                 : null);
@@ -600,6 +601,15 @@ internal static partial class DeployTexts
         return !changed.IsKnown ? $"Files that somebody changed or added {where} since the deploy will be deleted."
             : changed.Count == 0 ? string.Empty
             : $"{(changed.Count == 1 ? "1 file was" : $"{changed.Count} files were")} changed or added {where} since the deploy and will be deleted: {string.Join(", ", changed.Some)}{(changed.Count > changed.Some.Count ? "…" : string.Empty)}";
+    }
+
+    /// <summary>A day as people say it: "Today, 15:10", "20 Dec", or with its year when that is another one.</summary>
+    /// <param name="withTime">Two versions of the same day are told apart.</param>
+    public static string Day(DateTimeOffset at, bool withTime = false)
+    {
+        DateTime there = at.ToLocalTime().DateTime, now = DateTime.Now;
+        return there.Date == now.Date ? $"Today, {there.ToString("HH:mm", CultureInfo.CurrentCulture)}"
+            : there.ToString($"d MMM{(there.Year == now.Year ? string.Empty : " yyyy")}{(withTime ? ", HH:mm" : string.Empty)}", CultureInfo.CurrentCulture);
     }
 
     public static string? LinkText(string? address) => address is null ? null : $"Open {new Uri(address).Host}";

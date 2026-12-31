@@ -40,6 +40,7 @@
         <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
         <Setter Property="ToolTip" Value="{Binding Tip}"/>
         <Setter Property="AutomationProperties.Name" Value="{Binding FullName}"/>
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding Tip}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -143,7 +144,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Around" CornerRadius="6" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="5,2,5,3" Margin="-6,0">
+                    <Border x:Name="Around" CornerRadius="6" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="5,2,5,3">
                         <StackPanel>
                             <TextBlock x:Name="First" Text="{Binding Text}" FontSize="12" FlowDirection="LeftToRight" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" TextTrimming="CharacterEllipsis"/>
                             <TextBlock x:Name="Second" Text="{Binding Detail}" FontSize="11" FlowDirection="LeftToRight" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
@@ -185,7 +186,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
                     <Grid Margin="0,4,0,0">
-                        <Border x:Name="Box" Style="{StaticResource ElementFieldPanelStyle}" Padding="10,7" Margin="0,5,0,0">
+                        <Border x:Name="Box" Style="{StaticResource ElementFieldPanelStyle}" Padding="10,8" Margin="0,6,0,0">
                             <ContentPresenter/>
                         </Border>
                         <Grid>
@@ -237,11 +238,11 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <ContentControl x:Name="SourceMark" Content="{Binding Source}" ContentTemplate="{StaticResource DeployStopMarkTemplate}" Focusable="False"/>
-                <Button x:Name="Publish" Grid.Column="1" DataContext="{Binding Publish}" Command="{Binding Command}" Style="{StaticResource DeployWayStyle}"/>
-                <ContentControl Grid.Column="2" Content="{Binding Published}" ContentTemplate="{StaticResource DeployStopMarkTemplate}" Focusable="False"/>
-                <Button Grid.Column="3" DataContext="{Binding Deploy}" Command="{Binding Command}" Style="{StaticResource DeployWayStyle}"/>
-                <ContentControl Grid.Column="4" Content="{Binding Live}" ContentTemplate="{StaticResource DeployStopMarkTemplate}" Focusable="False"/>
+                <ContentControl x:Name="SourceMark" Content="{Binding SourceStop}" ContentTemplate="{StaticResource DeployStopMarkTemplate}" Focusable="False"/>
+                <Button x:Name="Publish" Grid.Column="1" DataContext="{Binding PublishWay}" Command="{Binding Command}" Style="{StaticResource DeployWayStyle}"/>
+                <ContentControl Grid.Column="2" Content="{Binding PublishedStop}" ContentTemplate="{StaticResource DeployStopMarkTemplate}" Focusable="False"/>
+                <Button Grid.Column="3" DataContext="{Binding DeployWay}" Command="{Binding Command}" Style="{StaticResource DeployWayStyle}"/>
+                <ContentControl Grid.Column="4" Content="{Binding LiveStop}" ContentTemplate="{StaticResource DeployStopMarkTemplate}" Focusable="False"/>
             </Grid>
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
@@ -249,9 +250,9 @@
                     <ColumnDefinition x:Name="Middle" Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Button x:Name="Source" DataContext="{Binding Source}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" HorizontalAlignment="Left" HorizontalContentAlignment="Left"/>
-                <Button x:Name="Published" Grid.Column="1" DataContext="{Binding Published}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" HorizontalAlignment="Center" HorizontalContentAlignment="Center"/>
-                <Button Grid.Column="2" DataContext="{Binding Live}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" HorizontalAlignment="Right" HorizontalContentAlignment="Right"/>
+                <Button x:Name="Source" DataContext="{Binding SourceStop}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" Margin="-6,0,0,0" HorizontalAlignment="Left" HorizontalContentAlignment="Left"/>
+                <Button x:Name="Published" Grid.Column="1" DataContext="{Binding PublishedStop}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" HorizontalAlignment="Center" HorizontalContentAlignment="Center"/>
+                <Button Grid.Column="2" DataContext="{Binding LiveStop}" Command="{Binding Command}" Style="{StaticResource DeployStopStyle}" Margin="0,0,-6,0" HorizontalAlignment="Right" HorizontalContentAlignment="Right"/>
             </Grid>
         </Grid>
         <DataTemplate.Triggers>
@@ -263,115 +264,184 @@
                 <Setter TargetName="SourceText" Property="Width" Value="0"/>
                 <Setter TargetName="Middle" Property="Width" Value="*"/>
                 <Setter TargetName="Published" Property="HorizontalAlignment" Value="Left"/>
+                <Setter TargetName="Published" Property="Margin" Value="-6,0,0,0"/>
                 <Setter TargetName="Published" Property="HorizontalContentAlignment" Value="Left"/>
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- What is wrong, or what goes on, with what can be done about it. -->
+    <!-- One action, or a menu of several. -->
+    <DataTemplate x:Key="DeployActionTemplate">
+        <elements:DeployActionButton x:Name="Act" Command="{Binding Command}" CommandParameter="{Binding CommandParameter}" IsEnabled="{Binding IsEnabled}" ToolTip="{Binding ToolTip}" Style="{StaticResource DeployLinkStyle}" AutomationProperties.Name="{Binding Label}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Label}"/>
+                <TextBlock x:Name="More" Text=" ▾" Visibility="Collapsed"/>
+            </StackPanel>
+        </elements:DeployActionButton>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding HasChildren}" Value="True">
+                <Setter TargetName="More" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- What is wrong, or has to be read once, with what helps. -->
     <DataTemplate x:Key="DeployTroubleTemplate">
         <StackPanel>
-            <TextBlock Text="{Binding Text}" FontSize="11.5" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="What" Text="{Binding Text}" FontSize="11.5" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left" AutomationProperties.LiveSetting="Polite"/>
             <WrapPanel Margin="0,5,0,0">
-                <Button Content="{Binding Fix}" Command="{Binding FixCommand}" Style="{StaticResource DeployNextStyle}" Margin="0,0,4,0" Visibility="{Binding Fix, Converter={StaticResource NullToVisibility}}"/>
-                <ItemsControl ItemsSource="{Binding Others}" Focusable="False">
+                <Button DataContext="{Binding Fix}" Content="{Binding Label}" Command="{Binding Command}" ToolTip="{Binding ToolTip}" Style="{StaticResource DeployNextStyle}" Margin="0,0,4,0" Visibility="{Binding Converter={StaticResource NullToVisibility}}"/>
+                <ItemsControl ItemsSource="{Binding Others}" ItemTemplate="{StaticResource DeployActionTemplate}" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel/>
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Content="{Binding Label}" Command="{Binding Command}" ToolTip="{Binding ToolTip}" Style="{StaticResource DeployLinkStyle}"/>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </WrapPanel>
         </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsBad}" Value="False">
+                <Setter TargetName="What" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- One line of a stop's sheet: what it is, its value that a click changes, and what can be done there. -->
     <DataTemplate x:Key="DeployFactTemplate">
         <DockPanel MinHeight="23">
             <TextBlock Text="{Binding Label}" FontSize="11.5" Width="72" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Actions}" Focusable="False">
+            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Actions}" ItemTemplate="{StaticResource DeployActionTemplate}" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal"/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Button Content="{Binding Label}" Command="{Binding Command}" ToolTip="{Binding ToolTip}" Style="{StaticResource DeployLinkStyle}"/>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Button x:Name="Value" Command="{Binding Command}" Style="{StaticResource DeployLinkStyle}" HorizontalAlignment="Left" ToolTip="{Binding Tip}">
-                <DockPanel>
-                    <TextBlock x:Name="More" DockPanel.Dock="Right" Text=" ▾"/>
-                    <TextBlock Text="{Binding Value}" TextTrimming="CharacterEllipsis"/>
-                </DockPanel>
-            </Button>
+            <Grid>
+                <elements:DeployMenuButton x:Name="Change" Command="{Binding Command}" Style="{StaticResource DeployLinkStyle}" HorizontalAlignment="Left" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding FullName}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text=" ▾"/>
+                        <TextBlock Text="{Binding Value}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </elements:DeployMenuButton>
+                <TextBlock x:Name="Only" Text="{Binding Value}" ToolTip="{Binding Tip}" FontSize="11.5" Margin="6,0,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+            </Grid>
         </DockPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding CanChange}" Value="False">
-                <Setter TargetName="More" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Value" Property="IsHitTestVisible" Value="False"/>
+                <Setter TargetName="Change" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Only" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tip}" Value="">
+                <Setter TargetName="Only" Property="ToolTip" Value="{x:Null}"/>
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- The app: name, pipeline, and under the stop that it is about what is wrong, what goes on or what can be changed. -->
-    <DataTemplate x:Key="DeployAppTemplate">
-        <Border x:Name="Panel" Style="{StaticResource ElementFieldPanelStyle}" Padding="13,8,13,10">
-            <StackPanel>
-                <DockPanel MinHeight="24" Margin="0,0,-6,3">
-                    <elements:DeployMenuButton x:Name="More" DockPanel.Dock="Right" Style="{StaticResource DeployRowButtonStyle}" ToolTip="More" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}">
-                        <Path Data="{StaticResource IconMoreHorizontal}" Style="{StaticResource DeployGlyphStyle}"/>
-                    </elements:DeployMenuButton>
-                    <StackPanel x:Name="Tools" DockPanel.Dock="Right" Orientation="Horizontal" Opacity="0">
-                        <Button Command="{Binding OpenCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Open in the browser" AutomationProperties.Name="Open in the browser">
-                            <Path Data="{StaticResource IconExternal}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button Command="{Binding LogCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Log" AutomationProperties.Name="Log">
-                            <Path Data="{StaticResource IconDeployLog}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button Command="{Binding ToggleCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding ToggleText}" AutomationProperties.Name="{Binding ToggleText}">
-                            <Path x:Name="Toggle" Data="{StaticResource IconPlay}" Style="{StaticResource DeployGlyphStyle}" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
-                        </Button>
-                    </StackPanel>
-                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                </DockPanel>
-                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DeployLineTemplate}"/>
-                <DockPanel x:Name="Work" Margin="0,5,-5,0" Visibility="Collapsed">
-                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource DeployLinkStyle}"/>
-                    <Button DockPanel.Dock="Right" Content="Log" Command="{Binding LogCommand}" Style="{StaticResource DeployLinkStyle}"/>
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding Took}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                    <TextBlock Text="{Binding Step}" FontSize="11.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
-                </DockPanel>
-                <ContentControl x:Name="Trouble" Content="{Binding Trouble}" ContentTemplate="{StaticResource DeployTroubleTemplate}" Style="{StaticResource DeployUnderStopStyle}" Tag="{Binding Trouble.At}" Visibility="{Binding Trouble, Converter={StaticResource NullToVisibility}}"/>
-                <ContentControl x:Name="Sheet" Style="{StaticResource DeployUnderStopStyle}" Tag="{Binding OpenStop}" Visibility="{Binding Facts, Converter={StaticResource NullToVisibility}}">
-                    <ItemsControl ItemsSource="{Binding Facts}" ItemTemplate="{StaticResource DeployFactTemplate}" Focusable="False"/>
-                </ContentControl>
-            </StackPanel>
-        </Border>
+    <!-- The name, or the box to change it. It opens the pipeline, and is where the keyboard is when it is in the app. -->
+    <!-- DeployAppPanel does what a click and a double click on the name do. -->
+    <DataTemplate x:Key="DeployNameTemplate">
+        <Grid x:Name="Around">
+            <Button x:Name="Name" ToolTip="{Binding NameTip}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="Opens the setup" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" VerticalAlignment="Center"
+                    Style="{StaticResource ElementInlineButtonStyle}" Padding="4,1" Margin="-5,0,0,0">
+                <Button.InputBindings>
+                    <KeyBinding Key="F2" Command="{Binding RenameCommand}"/>
+                    <KeyBinding Key="Up" Modifiers="Alt" Command="{Binding MoveUpCommand}"/>
+                    <KeyBinding Key="Down" Modifiers="Alt" Command="{Binding MoveDownCommand}"/>
+                </Button.InputBindings>
+                <TextBlock Text="{Binding Name}" FontSize="{Binding (TextElement.FontSize), ElementName=Around}" FontWeight="{Binding (TextElement.FontWeight), ElementName=Around}" TextTrimming="CharacterEllipsis"/>
+            </Button>
+            <elements:DeployNameBox x:Name="Box" MaxLength="100" Value="{Binding Name, Mode=OneWay}" IsAsked="{Binding IsRenaming}" CommitCommand="{Binding CommitNameCommand}" Style="{StaticResource EnvironmentBoxStyle}" Margin="-5,0,6,0"
+                                    ToolTip="Its publish folder gets this name too. IIS keeps its names." AutomationProperties.Name="Name" Visibility="Collapsed"/>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                <Setter TargetName="Name" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Box" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- What is done most with an app in IIS. It shows where the mouse or the keyboard is, and moves nothing. -->
+    <DataTemplate x:Key="DeployToolsTemplate">
+        <StackPanel x:Name="Tools" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Button Command="{Binding OpenCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding OpenTip}" AutomationProperties.Name="Open in the browser">
+                <Path Data="{StaticResource IconExternal}" Style="{StaticResource DeployGlyphStyle}"/>
+            </Button>
+            <Button Command="{Binding IisFolderCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding IisFolderTip}" AutomationProperties.Name="Open its folder in IIS">
+                <Path Data="{StaticResource IconFolder}" Style="{StaticResource DeployGlyphStyle}"/>
+            </Button>
+            <Button Command="{Binding LogCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Log" AutomationProperties.Name="Log">
+                <Path Data="{StaticResource IconDeployLog}" Style="{StaticResource DeployGlyphStyle}"/>
+            </Button>
+            <Button Command="{Binding ToggleCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding ToggleTip}" AutomationProperties.Name="{Binding ToggleText}">
+                <Path x:Name="Toggle" Data="{StaticResource IconPlay}" Style="{StaticResource DeployGlyphStyle}" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
+            </Button>
+            <Button Command="{Binding RestartCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding RestartTip}" AutomationProperties.Name="Restart">
+                <Path Data="{StaticResource IconDeployRecycle}" Style="{StaticResource DeployGlyphStyle}"/>
+            </Button>
+            <Button Command="{Binding BackupCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Backup" AutomationProperties.Name="Backup">
+                <Path Data="{StaticResource IconDeployBackup}" Style="{StaticResource DeployGlyphStyle}"/>
+            </Button>
+            <Button Content="×" FontSize="14" Command="{Binding RemoveCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding RemoveTip}" AutomationProperties.Name="Remove from this card"/>
+        </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsUp}" Value="True">
                 <Setter TargetName="Toggle" Property="Data" Value="{StaticResource IconDeployStop}"/>
                 <Setter TargetName="Toggle" Property="Width" Value="9"/>
                 <Setter TargetName="Toggle" Property="Height" Value="9"/>
             </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- The buttons at the end of an app: made when somebody comes to it. In a narrow card they are in the menu. -->
+    <DataTemplate x:Key="DeployNothingTemplate"/>
+    <Style x:Key="DeployToolsStyle" TargetType="ContentControl">
+        <Setter Property="ContentTemplate" Value="{StaticResource DeployNothingTemplate}"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="MinWidth" Value="172"/>
+        <Setter Property="HorizontalContentAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=elements:DeployAppPanel}}" Value="True">
+                <Setter Property="ContentTemplate" Value="{StaticResource DeployToolsTemplate}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <DataTemplate x:Key="DeployMoreGlyphTemplate">
+        <Path Data="{StaticResource IconMoreHorizontal}" Style="{StaticResource DeployGlyphStyle}"/>
+    </DataTemplate>
+
+    <!-- The app: name, pipeline, and under the stop that it is about what is wrong, what goes on or what can be changed. -->
+    <DataTemplate x:Key="DeployAppTemplate">
+        <Border x:Name="Panel" Style="{StaticResource ElementFieldPanelStyle}" Padding="12,8,12,10" Margin="0,2,0,6">
+            <StackPanel>
+                <DockPanel MinHeight="24" Margin="0,0,-6,3">
+                    <elements:DeployMenuButton DockPanel.Dock="Right" Style="{StaticResource DeployRowButtonStyle}" ContentTemplate="{StaticResource DeployMoreGlyphTemplate}" Content="{Binding}" ToolTip="More" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}"/>
+                    <ContentControl DockPanel.Dock="Right" Content="{Binding}" Style="{StaticResource DeployToolsStyle}"/>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DeployNameTemplate}" TextElement.FontSize="13.5" TextElement.FontWeight="SemiBold"/>
+                </DockPanel>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DeployLineTemplate}"/>
+                <DockPanel x:Name="Work" Margin="0,5,-5,0" Visibility="Collapsed">
+                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource DeployLinkStyle}" AutomationProperties.Name="{Binding Name, StringFormat='Cancel {0}'}"/>
+                    <Button DockPanel.Dock="Right" Content="Log" Command="{Binding LogCommand}" Style="{StaticResource DeployLinkStyle}" ToolTip="What it does now, line by line" AutomationProperties.Name="{Binding Name, StringFormat='Log of {0}'}"/>
+                    <elements:DeployClock DockPanel.Dock="Right" Since="{Binding BusySince}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                    <TextBlock Text="{Binding Step}" ToolTip="{Binding Step}" FontSize="11.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
+                <ContentControl Content="{Binding Trouble}" ContentTemplate="{StaticResource DeployTroubleTemplate}" Style="{StaticResource DeployUnderStopStyle}" Tag="{Binding Trouble.At, FallbackValue={x:Static elements:DeployPlaceInLine.None}}" Visibility="{Binding Trouble, Converter={StaticResource NullToVisibility}}"/>
+                <ContentControl Style="{StaticResource DeployUnderStopStyle}" Tag="{Binding OpenStop}" Visibility="{Binding Facts, Converter={StaticResource NullToVisibility}}">
+                    <ItemsControl ItemsSource="{Binding Facts}" ItemTemplate="{StaticResource DeployFactTemplate}" Focusable="False"/>
+                </ContentControl>
+            </StackPanel>
+        </Border>
+        <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsBusy}" Value="True">
                 <Setter TargetName="Work" Property="Visibility" Value="Visible"/>
-            </DataTrigger>
-            <Trigger SourceName="Panel" Property="IsMouseOver" Value="True">
-                <Setter TargetName="Tools" Property="Opacity" Value="1"/>
-            </Trigger>
-            <Trigger SourceName="Panel" Property="IsKeyboardFocusWithin" Value="True">
-                <Setter TargetName="Tools" Property="Opacity" Value="1"/>
-            </Trigger>
-            <DataTrigger Binding="{Binding IsPointedAt}" Value="True">
-                <Setter TargetName="Tools" Property="Opacity" Value="1"/>
             </DataTrigger>
             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                 <Setter TargetName="Panel" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
@@ -384,39 +454,42 @@
         <Border x:Name="Line" CornerRadius="6" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="12,0,6,0" MinHeight="27">
             <DockPanel>
                 <Ellipse DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" Margin="2,1,9,0"/>
-                <elements:DeployMenuButton DockPanel.Dock="Right" Style="{StaticResource DeployRowButtonStyle}" ToolTip="More" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}">
-                    <Path Data="{StaticResource IconMoreHorizontal}" Style="{StaticResource DeployGlyphStyle}"/>
-                </elements:DeployMenuButton>
-                <Button x:Name="Start" DockPanel.Dock="Right" Content="Start" Command="{Binding ToggleCommand}" Style="{StaticResource DeployWaitsStyle}" Margin="8,0,2,0" Visibility="Collapsed"/>
+                <elements:DeployMenuButton DockPanel.Dock="Right" Style="{StaticResource DeployRowButtonStyle}" ContentTemplate="{StaticResource DeployMoreGlyphTemplate}" Content="{Binding}" ToolTip="More" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}"/>
+                <Button x:Name="Act" DockPanel.Dock="Right" DataContext="{Binding LineAct}" Content="{Binding Text}" Command="{Binding Command}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding FullName}" Style="{StaticResource DeployWaitsStyle}" Margin="4,0,2,0" Visibility="{Binding Converter={StaticResource NullToVisibility}}"/>
                 <Grid DockPanel.Dock="Right">
-                    <TextBlock x:Name="Date" Text="{Binding Published.Text}" FlowDirection="LeftToRight" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                    <StackPanel x:Name="Tools" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0">
-                        <Button Command="{Binding LogCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Log" AutomationProperties.Name="Log">
-                            <Path Data="{StaticResource IconDeployLog}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button Command="{Binding ToggleCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Stop" AutomationProperties.Name="Stop">
-                            <Path Data="{StaticResource IconDeployStop}" Style="{StaticResource DeployGlyphStyle}" Width="9" Height="9" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
-                        </Button>
+                    <StackPanel x:Name="Said" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,4,0">
+                        <TextBlock x:Name="Word" FontSize="11.5" Text="{Binding LineText}" FlowDirection="LeftToRight" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock x:Name="Address" FontSize="11.5" Text="{Binding LiveStop.Detail}" ToolTip="{Binding Address}" FlowDirection="LeftToRight" Foreground="{DynamicResource TextMutedBrush}"/>
+                        <TextBlock x:Name="Date" FontSize="11" Text="{Binding PublishedStop.Text}" FlowDirection="LeftToRight" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                     </StackPanel>
+                    <ContentControl Content="{Binding}" Style="{StaticResource DeployToolsStyle}"/>
                 </Grid>
-                <Button x:Name="Address" DockPanel.Dock="Right" Content="{Binding Live.Detail}" Command="{Binding OpenCommand}" Style="{StaticResource DeployLinkStyle}" FontWeight="Normal" ToolTip="Open in the browser" Foreground="{DynamicResource TextMutedBrush}"/>
-                <TextBlock x:Name="Word" DockPanel.Dock="Right" Text="{Binding Live.Text}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="6,0,2,0" Visibility="Collapsed"/>
-                <TextBlock Text="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DeployNameTemplate}" TextElement.FontSize="12.5"/>
             </DockPanel>
         </Border>
         <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsUp}" Value="False">
-                <Setter TargetName="Start" Property="Visibility" Value="Visible"/>
-                <Setter TargetName="Word" Property="Visibility" Value="Visible"/>
+            <!-- Narrow: the name and one more thing. -->
+            <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
+                <Setter TargetName="Address" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding LineText, Converter={StaticResource NullToVisibility}}" Value="Visible">
                 <Setter TargetName="Address" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="Date" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Tools" Property="Visibility" Value="Collapsed"/>
             </DataTrigger>
-            <DataTrigger Binding="{Binding IsPointedAt}" Value="True">
+            <DataTrigger Binding="{Binding Tone}" Value="{x:Static elements:DeployTone.Bad}">
+                <Setter TargetName="Word" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=elements:DeployAppPanel}}" Value="True">
                 <Setter TargetName="Line" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
-                <Setter TargetName="Tools" Property="Opacity" Value="1"/>
-                <Setter TargetName="Date" Property="Opacity" Value="0"/>
             </DataTrigger>
+            <!-- The buttons stand in its place. A narrow card has none, so it stays. -->
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=elements:DeployAppPanel}}" Value="True"/>
+                    <Condition Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="True"/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Said" Property="Opacity" Value="0"/>
+            </MultiDataTrigger>
             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                 <Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 <Setter TargetName="Line" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>

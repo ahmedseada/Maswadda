@@ -2,10 +2,11 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:elements="clr-namespace:Maswadda.App.Elements">
 
-    <!-- What the projects and the IIS view of the Deploy card share. -->
+    <!-- What the apps and the IIS view of the Deploy card share. -->
     <Geometry x:Key="IconDeployUp">M 8,11 L 8,2.6 M 4.4,6 L 8,2.6 L 11.6,6 M 3,13.6 L 13,13.6</Geometry>
     <Geometry x:Key="IconDeployStop">M 4,4 L 12,4 L 12,12 L 4,12 Z</Geometry>
     <Geometry x:Key="IconDeployRecycle">M 12.8,6 A 5.2,5.2 0 1 0 13.2,9.2 M 13.2,2.6 L 13.2,6.2 L 9.6,6.2</Geometry>
+    <Geometry x:Key="IconDeployBackup">M 2.6,8 A 5.4,5.4 0 1 0 4.4,4 M 2.4,2.4 L 4.2,4.2 L 2.4,6 M 8,5 L 8,8.4 L 10.4,9.8</Geometry>
     <Geometry x:Key="IconDeployLog">M 3,4.5 L 13,4.5 M 3,8 L 13,8 M 3,11.5 L 10,11.5</Geometry>
 
     <Style x:Key="DeployGlyphStyle" TargetType="Path">

@@ -99,17 +99,6 @@ internal sealed record DeployReach(IReadOnlyList<string> Sites, IReadOnlyList<st
     public bool Has(InstalledProject project) => Projects.Contains(project.ProjectId) || HasSite(project.Target.Site) || HasPool(project.LivePool);
 }
 
-/// <summary>What the user wants done with a project.</summary>
-public enum DeployAct
-{
-    Publish,
-    Deploy,
-    PublishAndDeploy
-}
-
-/// <summary>What the user last chose in the question of a Deploy card.</summary>
-public sealed record DeployHabit(DeployAct Act);
-
 /// <summary>
 /// What the Deploy cards of the app share: the way to IIS, what it last said, the publishing and deploying that goes on while another pad
 /// is open, and the published files. Nothing here says that something runs: that is asked from IIS each time.
@@ -121,9 +110,6 @@ public sealed class DeployRuns : IDisposable
 
     /// <summary>The start of a folder's name while a copied card gets its files.</summary>
     private const string Copying = ".copy-";
-
-    /// <summary>The setting with what the user last chose in the question.</summary>
-    private const string LastActKey = "deploy-last-act";
 
     /// <summary>How often the projects themselves are asked while nothing changes in IIS.</summary>
     private static readonly TimeSpan AskEvery = TimeSpan.FromMinutes(1);
@@ -150,15 +136,13 @@ public sealed class DeployRuns : IDisposable
     private readonly SemaphoreSlim _writing = new(1, 1);
     private readonly DateTime _started = DateTime.UtcNow;
     private int _askedByItself;
-    private readonly IUiStateStore? _state;
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _putting = new();
     private readonly ConcurrentDictionary<Guid, bool> _chosen = new();
-    private DeployAct? _lastAct;
 
     public DeployRuns(ICanvasItemRepository items, ICardGraphRewriter rewriter, ICanvasChangeHistory history, IDateTimeProvider clock, ILogger<DeployRuns> logger,
-        IIisManager? iis = null, IDeployFiles? files = null, IDeployPublisher? publisher = null, IDeployWindows? windows = null, bool connectsByItself = false, IPublishFolder? folder = null, IUiStateStore? state = null)
+        IIisManager? iis = null, IDeployFiles? files = null, IDeployPublisher? publisher = null, IDeployWindows? windows = null, bool connectsByItself = false, IPublishFolder? folder = null)
     {
-        (Folder, _state) = (folder, state);
+        Folder = folder;
         (_items, _rewriter, _history, _clock, _logger) = (items, rewriter, history, clock, logger);
         (Iis, Files, Publisher, Windows) = (iis, files, publisher, windows ?? new DeployWindows());
         ConnectsByItself = connectsByItself;
@@ -546,22 +530,6 @@ public sealed class DeployRuns : IDisposable
     internal void Choose(Guid project) => _chosen[project] = true;
 
     internal bool IsChosen(Guid project) => _chosen.ContainsKey(project);
-
-    /// <summary>What the user last chose; to publish when nothing was chosen yet.</summary>
-    public async Task<DeployAct> LastActAsync()
-    {
-        _lastAct ??= _state is null ? DeployAct.Publish : (await _state.LoadAsync<DeployHabit>(LastActKey).ConfigureAwait(false))?.Act ?? DeployAct.Publish;
-        return _lastAct is { } act && Enum.IsDefined(act) ? act : DeployAct.Publish;
-    }
-
-    internal async Task RememberAsync(DeployAct act)
-    {
-        if (_lastAct != act)
-        {
-            _lastAct = act;
-            await (_state?.SaveAsync(LastActKey, new DeployHabit(act)) ?? Task.CompletedTask).ConfigureAwait(false);
-        }
-    }
 
     // ---------------------------------------------------------------- the publish folders
 

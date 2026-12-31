@@ -19,30 +19,27 @@ public sealed partial class DeployCardTests
 {
     private string Out => Path.Combine(_folder, "out");
 
+    private static bool HasPublishFolder(DeployElementViewModel card) => card.PublishFolderChoices.Single(a => a.Id == "deploy.folder.none").IsChecked != true;
+
     [Fact]
     public async Task Adding_PutsThemOnTheCard_AndAsksAndBuildsNothing()
     {
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop") });
-        Assert.Equal((false, "shop", "Not published"), (card.HasAsk, Assert.Single(card.Rows).Name, card.Rows[0].StateText));
+        Assert.Equal((false, "shop", "Not published"), (card.ShowsUpdate, Assert.Single(card.Rows).Name, card.Rows[0].StateText));
 
         // What is there already is not added again, and what is no project is said.
         await RunAsync(card.DropCommand, new[] { Source("store"), Source("shop"), Path.Combine(_folder, "nothing") });
-        Assert.Equal((false, "shop store"), (card.HasAsk, string.Join(' ', card.Rows.Select(r => r.Name))));
+        Assert.Equal((false, "shop store"), (card.ShowsUpdate, string.Join(' ', card.Rows.Select(r => r.Name))));
         Assert.Contains("Already here: shop", card.Notice, StringComparison.Ordinal);
         Assert.Empty(_publisher.Requests);
         Assert.Empty(_iis.Taken());
 
-        // The first publish asks with which environment and where to; the next one does not.
+        // One button for the first publish and every later one, and it never asks.
         await RunAsync(card.Rows[0].PublishCommand);
-        Assert.Equal(("Publish", "Only in this card"), (card.Ask!.ActText, card.Ask.WhereText));
-        await RunAsync(card.Ask.CancelCommand);
-        Assert.Empty(_publisher.Requests);
+        Assert.Equal((false, 1), (card.ShowsUpdate, _publisher.Requests.Count));
         await RunAsync(card.Rows[0].PublishCommand);
-        await RunAsync(card.Ask!.AcceptCommand);
-        Assert.Single(_publisher.Requests);
-        await RunAsync(card.Rows[0].PublishCommand);
-        Assert.Equal((false, 2), (card.HasAsk, _publisher.Requests.Count));
+        Assert.Equal((false, 2), (card.ShowsUpdate, _publisher.Requests.Count));
     }
 
     [Fact]
@@ -55,7 +52,7 @@ public sealed partial class DeployCardTests
         _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task all = RunAsync(card.PublishAllCommand);
         await Eventually.TrueAsync(() => _publisher.Requests.Count == 1 && card.Rows[1].StateText == "Waiting" && card.Rows[2].StateText == "Waiting");
-        Assert.False(card.HasAsk);
+        Assert.False(card.ShowsUpdate);
 
         // One that waits can be taken out of the line, and one more can join it.
         await RunAsync(card.Rows[1].CancelCommand);
@@ -80,36 +77,48 @@ public sealed partial class DeployCardTests
     }
 
     [Fact]
-    public async Task TheLastChoice_IsRemembered_AndDeploysOnlyWhenTheButtonSaysSo()
+    public async Task AnUpdate_PublishesAndDeploysWhatIsTicked_AndAFailureStopsOnlyItsOwnApp()
     {
         DeployElementViewModel card = await AddAsync();
-        await RunAsync(card.DropCommand, new[] { Source("shop"), Source("store") });
-        await card.AskAsync(card.Rows, DeployAct.Publish);
-        await RunAsync(card.Ask!.ActChoices.Single(a => a.Id == "deploy.act.PublishAndDeploy").Command!);
-        Assert.Equal("Publish and deploy", card.Ask.ActText);
+        await RunAsync(card.DropCommand, new[] { Source("shop"), Source("store"), Source("api") });
+        await RunAsync(card.UpdateCommand);
+        Assert.Equal(("Update 3 apps", "Publish 3, then deploy 3", null), (card.Update!.Title, card.Update.DoText, card.Update.RestText));
+        Assert.Equal("Not published yet, asks where it goes", card.Update.Items[0].Why);
         Assert.Empty(_publisher.Requests);
+        card.Update.Items[2].Publishes = false;
+        Assert.False(card.Update.Items[2].Deploys); // there would be nothing to deploy
         _dialogs.Asked.Clear();
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Equal(["deploy shop shop/", "deploy store store/"], _iis.Taken());
-        Assert.StartsWith("Publish and deploy 2 projects?", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        await RunAsync(card.Update.AcceptCommand);
+        Assert.Equal(["deploy shop shop/", "deploy store store/"], _iis.Taken().Order());
+        Assert.Equal((0, 2, false), (_dialogs.Asked.Count, _publisher.Requests.Count, card.ShowsUpdate)); // it was the question itself
 
-        using DeployRuns next = Runs(_h);
-        Assert.Equal(DeployAct.PublishAndDeploy, await next.LastActAsync());
-        await RunAsync(card.Rows[0].AskCommand);
-        Assert.Equal("Publish and deploy", card.Ask!.ActText);
-        Assert.Equal(["Publish", "Deploy", "Publish and deploy"], card.Ask.ActChoices.Select(a => a.Label));
-        await RunAsync(card.Ask.ActChoices[0].Command!);
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Empty(_iis.Taken()); // only published
+        // Only what waits is listed; the rest comes when it is asked for.
+        await RunAsync(card.UpdateCommand);
+        Assert.Equal(("Update work api", "Publish and deploy", "Also show 2 up to date"), (card.Update!.Title, card.Update.DoText, card.Update.RestText));
+        card.Update.ShowRestCommand.Execute(null);
+        Assert.Equal((3, null, "Publish 1, then deploy 1"), (card.Update.Items.Count(i => i.IsShown), card.Update.RestText, card.Update.DoText));
 
-        // Of several, "Deploy" ticks what IIS does not run yet.
+        // A build that fails leaves its own app as it is, and the others go on.
+        card.Update.PublishesAll = true;
+        card.Update.DeploysAll = true;
+        _publisher.FailsFor = "store";
+        await RunAsync(card.Update.AcceptCommand);
+        Assert.Equal(["deploy shop shop/", "deploy work api work api/"], _iis.Taken().Order());
+        Assert.Equal(["Running", "Publish failed", "Running"], card.Rows.Select(r => r.StateText));
+        Assert.All(card.Rows, r => Assert.Null(r.Then));
+
+        // Nothing ticked does nothing, and a place that is not chosen stops it before anything starts.
         await RunAsync(card.AskAllCommand);
-        await RunAsync(card.Ask!.CancelCommand);
-        await card.AskAsync(card.Rows, DeployAct.Deploy);
-        Assert.Equal([true, false], card.Ask!.Items.Select(i => i.IsChecked));
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Equal(["deploy shop shop/"], _iis.Taken());
-        Assert.Equal(3, _publisher.Requests.Count);
+        card.Update!.PublishesAll = false;
+        card.Update.DeploysAll = false;
+        Assert.Equal((false, "Nothing is ticked"), (card.Update.AcceptCommand.CanExecute(null), card.Update.DoText));
+        await RunAsync(card.Update.CancelCommand);
+        await RunAsync(card.DropCommand, new[] { Source("last") });
+        _windows.Place = null;
+        int built = _publisher.Requests.Count;
+        await card.AskAsync([card.Rows[3]]);
+        await RunAsync(card.Update!.AcceptCommand);
+        Assert.Equal((true, built, 0), (card.ShowsUpdate, _publisher.Requests.Count, _iis.Taken().Length));
     }
 
     [Fact]
@@ -118,10 +127,9 @@ public sealed partial class DeployCardTests
         _published.Real = new PublishFolder(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_folder, "data") });
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop") });
-        await card.AskAsync(card.Rows, DeployAct.Publish);
         _creation.Folder = Out;
-        await RunAsync(Choice(card.Ask!.WhereChoices, "deploy.where.all"));
-        await RunAsync(card.Ask!.AcceptCommand);
+        await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
+        await RunAsync(card.PublishAllCommand);
         DeployRow row = Assert.Single(card.Rows);
         string there = Path.Combine(Out, "shop");
         Assert.Equal((null, true), (row.Warnings, File.Exists(Path.Combine(there, "shop.dll"))));
@@ -148,14 +156,12 @@ public sealed partial class DeployCardTests
     {
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop"), Source("store") });
-        await card.AskAsync(card.Rows, DeployAct.Publish);
+        Assert.False(HasPublishFolder(card));
         _creation.Folder = Out;
-        await RunAsync(Choice(card.Ask!.WhereChoices, "deploy.where.all"));
-        Assert.Equal([Path.Combine(Out, "shop"), Path.Combine(Out, "store")], card.Ask!.Items.Select(i => i.FolderText));
-        Assert.Contains("The card keeps its own", card.Ask.WhereNote, StringComparison.Ordinal);
-        Assert.False(card.HasPublishFolder); // the answer decides
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.True(card.HasPublishFolder);
+        await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
+        Assert.True(HasPublishFolder(card));
+        Assert.Equal([Path.Combine(Out, "shop"), Path.Combine(Out, "store")], card.Rows.Select(r => r.FolderPath));
+        await RunAsync(card.PublishAllCommand);
         Assert.All(card.Rows, r => Assert.True(File.Exists(Path.Combine(Out, r.Name, "shop.dll")) && File.Exists(Path.Combine(_files.FolderOf(card.Id, r.Project.Id, r.Newest!.Id), "shop.dll"))));
 
         // One project with a folder of its own, and one without any.
@@ -185,7 +191,7 @@ public sealed partial class DeployCardTests
         }
 
         await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.none"));
-        Assert.False(card.HasPublishFolder);
+        Assert.False(HasPublishFolder(card));
         Assert.True(File.Exists(Path.Combine(Out, "store", "shop.dll")));
     }
 
@@ -211,7 +217,7 @@ public sealed partial class DeployCardTests
         _published.Fails = null;
         _published.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task publish = RunAsync(row.PublishAndDeployCommand);
-        await Eventually.TrueAsync(() => row.IsBusy && row.Detail == "Copying…");
+        await Eventually.TrueAsync(() => row.IsBusy && row.Step == "Copying…");
         string live = row.Live!;
         await RunAsync(row.CancelCommand);
         await publish;
@@ -224,21 +230,16 @@ public sealed partial class DeployCardTests
     }
 
     [Fact]
-    public async Task AFolderThatCantBeUsed_IsSaidInTheQuestion_AndNothingIsBuilt()
+    public async Task AFolderThatCantBeUsed_IsSaidWhenItIsChosen_AndNothingIsBuilt()
     {
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop") });
-        await card.AskAsync(card.Rows, DeployAct.Publish);
         _creation.Folder = Out;
-        await RunAsync(Choice(card.Ask!.WhereChoices, "deploy.where.own"));
-        Assert.Equal(Out, card.Ask!.WhereText);
         _published.Problem = "Other files are in this folder.";
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Equal(("Other files are in this folder.", 0, 0), (card.Ask!.Items[0].Problem, card.Rows[0].Project.Versions.Count, _publisher.Requests.Count));
-
-        await RunAsync(card.Ask.CancelCommand);
+        await RunAsync(Choice(card.Rows[0].FolderChoices, "deploy.own.choose"));
+        Assert.Equal(("Other files are in this folder.", string.Empty, 0), (card.Notice, card.Rows[0].FolderPath, _publisher.Requests.Count));
         await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
-        Assert.Equal((false, "Other files are in this folder."), (card.HasPublishFolder, card.Notice));
+        Assert.Equal((false, "Other files are in this folder."), (HasPublishFolder(card), card.Notice));
     }
 
     [Fact]
@@ -247,22 +248,15 @@ public sealed partial class DeployCardTests
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("Dalil", "src", "Host"), Source("Khtat", "src", "Host"), Source("Khtat", "src", "Api") });
         Assert.Equal(["Dalil Host", "Khtat Host", "Khtat Api"], card.Rows.Select(r => r.Name));
-        await card.AskAsync(card.Rows, DeployAct.Publish);
         _creation.Folder = Out;
-        await RunAsync(Choice(card.Ask!.WhereChoices, "deploy.where.all"));
-        card.Ask!.Items[1].Name = "Dalil: Host";
-        card.Ask.Items[0].Name = "Dalil- Host"; // another name with the same folder
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Equal([true, true, false], card.Ask!.Items.Select(i => i.Problem.Contains("same folder", StringComparison.Ordinal)));
-        card.Ask.Items[1].Name = "dalil- host";
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Contains("already", card.Ask!.Items[1].Problem, StringComparison.Ordinal);
-        card.Ask.Items[1].Name = " ";
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Contains("needs a name", card.Ask!.Items[1].Problem, StringComparison.Ordinal);
+        await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
+        await NameAsync(card.Rows[1], "dalil host");
+        Assert.Equal("Khtat Host", card.Rows[1].Name);
+        Assert.Contains("already", card.Notice, StringComparison.Ordinal);
+        await NameAsync(card.Rows[1], " ");
+        Assert.Equal("Khtat Host", card.Rows[1].Name);
         Assert.Empty(_publisher.Requests);
-        (card.Ask.Items[0].Name, card.Ask.Items[1].Name) = ("Dalil Host", "Khtat Host");
-        await RunAsync(card.Ask.AcceptCommand);
+        await RunAsync(card.PublishAllCommand);
         Assert.Equal(["Dalil Host", "Khtat Api", "Khtat Host"], Directory.GetDirectories(Out).Select(Path.GetFileName).Order());
 
         // The place window offers the card's name.
@@ -312,7 +306,7 @@ public sealed partial class DeployCardTests
         string before = await StoredAsync(card.Id);
         Assert.DoesNotContain("lists", before, StringComparison.Ordinal);
         Assert.DoesNotContain("folder", before, StringComparison.Ordinal);
-        Assert.Equal("Projects", card.ListName);
+        Assert.Equal("My apps", card.ListName);
         await RunAsync(card.Rows[0].DeployCommand);
         Assert.Equal("1 of 1 running", card.CountText);
 
@@ -324,16 +318,16 @@ public sealed partial class DeployCardTests
         Assert.Contains("already", card.Notice, StringComparison.Ordinal);
         _creation.Folder = Out;
         await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
-        Assert.True(card.HasPublishFolder);
+        Assert.True(HasPublishFolder(card));
         await RunAsync(card.ListChoices[0].Command!);
-        Assert.Equal((2, false, "Running"), (card.Rows.Count, card.HasPublishFolder, card.Rows[0].StateText));
+        Assert.Equal((2, false, "Running"), (card.Rows.Count, HasPublishFolder(card), card.Rows[0].StateText));
         await RunAsync(card.Rows[0].BuildMenu().Single(a => a.Id == "deploy.copyTo").Children[0].Command!);
         await RunAsync(card.ListChoices[1].Command!);
         Assert.Equal(["shop", "shop copy"], card.Rows.Select(r => r.Name));
 
         _iis.Taken();
         await RunAsync(Choice(card.ListChoices, "deploy.list.delete"));
-        Assert.Equal(("Projects", 2, false), (card.ListName, card.Rows.Count, card.ListChoices.Single(a => a.Id == "deploy.list.delete").IsEnabled));
+        Assert.Equal(("My apps", 2, false), (card.ListName, card.Rows.Count, card.ListChoices.Single(a => a.Id == "deploy.list.delete").IsEnabled));
         Assert.Empty(_iis.Taken());
         Assert.True(await _h.Board.UndoAsync());
         Assert.Equal(2, Card(card.Id).ListChoices.Count(a => a.IsChecked is not null));
@@ -450,7 +444,7 @@ public sealed partial class DeployCardTests
         Assert.Equal([shop, api], card.Rows.Select(r => r.Project.Source));
         Assert.Empty(_publisher.Requests);
         await card.AddFromAsync(kit.Card);
-        Assert.False(card.HasAsk);
+        Assert.False(card.ShowsUpdate);
         Assert.Contains("Already here: Host, Api of the shop", card.Notice, StringComparison.Ordinal);
     }
 
@@ -482,7 +476,7 @@ public sealed partial class DeployCardTests
         await RunAsync(row.DeployCommand);
         Assert.Contains("“Hello API” is already at this place", Assert.Single(_windows.Places).Problem, StringComparison.Ordinal);
         Assert.False(_windows.Places[0].Accept(string.Empty));
-        await RunAsync(card.DeployAllCommand);
+        await DeployAllAsync(card);
         Assert.Equal(2, _windows.Places.Count);
         Assert.Empty(_iis.Taken());
 

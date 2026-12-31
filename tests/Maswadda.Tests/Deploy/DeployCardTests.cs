@@ -47,6 +47,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     private readonly Creation _creation = new();
     private readonly PretendPublishFolder _published = new();
     private readonly FakeState _state = new();
+    private readonly PretendChanges _changes = new();
     private PretendFiles _files = null!;
     private PadWorkspaceHarness _h = null!;
     private Board _pad = null!;
@@ -60,7 +61,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         _h = await PadWorkspaceHarness.CreateAsync(dialogs: _dialogs, tools: new ElementTools(dialogs: _dialogs), appServices: h =>
         {
             _runs = Runs(h);
-            return new DictionaryServiceProvider(h.Services).Add(_runs).Add<IClipboardPort>(h.Clipboard).Add<IShellLauncherPort>(h.Shell).Add(MakeVariables(h)).Add<ISourceOutputs>(new SourceOutputs(Bin, new PretendGit()));
+            return new DictionaryServiceProvider(h.Services).Add(_runs).Add<IClipboardPort>(h.Clipboard).Add<IShellLauncherPort>(h.Shell).Add(MakeVariables(h)).Add<ISourceOutputs>(new SourceOutputs(Bin, new PretendGit())).Add<ISourceChanges>(_changes);
         });
         _pad = await _h.CreatePadAsync("Pad");
         _other = await _h.CreatePadAsync("Other");
@@ -164,11 +165,12 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         _publisher.Choices = _publisher.Choices with { Environments = ["production", "staging"] };
         _creation.Folder = Path.Combine(_folder, "work", "shop");
         await RunAsync(card.AddFolderCommand);
-        Assert.Equal((false, 0, "production"), (card.HasAsk, _publisher.Requests.Count, Assert.Single(card.Rows).Project.Environment)); // only added
-        await card.AskAsync(card.Rows, DeployAct.Publish);
-        card.Ask!.Items[0].Environment = "staging";
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.False(card.HasAsk);
+        Assert.Equal((false, 0, "production"), (card.ShowsUpdate, _publisher.Requests.Count, Assert.Single(card.Rows).Project.Environment)); // only added
+        card.Rows[0].OpenStop = DeployPlaceInLine.Source; // where its environment is
+        await Eventually.TrueAsync(() => card.Rows[0].HasEnvironments);
+        await RunAsync(card.Rows[0].EnvironmentChoices.Single(a => a.Label == "staging").Command!);
+        await RunAsync(card.Rows[0].PublishCommand);
+        Assert.False(card.ShowsUpdate);
         Assert.Empty(_iis.Taken());
         DeployRow row = Assert.Single(card.Rows);
         Assert.Equal(("shop", "staging", 1), (row.Name, row.Project.Environment, row.Project.Versions.Count));
@@ -247,9 +249,8 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Equal((live, "http://localhost/shop"), (row.Live, row.Address));
 
         // A backup belongs to its place, so there is none here yet.
-        await RunAsync(row.BackupCommand);
-        Assert.Equal(["Live now"], card.Backup!.Rows.Select(r => r.Title));
-        Assert.Equal("No backup. The next deploy keeps what is live now as one.", card.Backup.Hint);
+        Assert.Equal(("None yet", "The next deploy keeps what is live now as the backup"), (BackupOf(row).Value, BackupOf(row).Tip));
+        Assert.False(row.RestoreCommand.CanExecute(null));
     }
 
     [Fact]
@@ -276,7 +277,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Contains("puts it back", _dialogs.Asked[0], StringComparison.Ordinal);
 
         // A place that the card remembers from another computer is no yes either.
-        await RunAsync(card.DeployAllCommand);
+        await DeployAllAsync(card);
         Assert.Empty(_iis.Taken());
         _dialogs.Accept = true;
         await RunAsync(card.Rows[0].DeployCommand);
@@ -292,9 +293,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         card.OpenAddress = a => opened = a;
         _iis.DeployFails = new DeployException("Install it from https://www.iis.net/downloads/microsoft/url-rewrite and deploy again.");
         await RunAsync(row.DeployCommand);
-        await RunAsync(row.ReasonCommand);
-        Assert.Equal("Open www.iis.net", row.ReasonLink);
-        await RunAsync(row.OpenReasonCommand);
+        await RunAsync(row.Trouble!.Others.Single(a => a.Label == "Open www.iis.net").Command!);
         Assert.Equal("https://www.iis.net/downloads/microsoft/url-rewrite", opened);
 
         _iis.DeployFails = null;
@@ -302,10 +301,14 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         await RunAsync(row.DeployCommand);
         await RunAsync(card.RefreshCommand);
         Assert.StartsWith("Warning: the rule", row.Warnings, StringComparison.Ordinal);
+        Assert.Equal((row.Warnings, false, DeployPlaceInLine.Live), (row.Trouble!.Text, row.Trouble.IsBad, row.Trouble.At));
+        await RunAsync(row.Trouble.Others.Single(a => a.Label == "OK").Command!);
+        await RunAsync(card.RefreshCommand);
+        Assert.Null(row.Trouble); // it was read
 
         _iis.Set(row.Project.Id, new(DeployState.Deployed, "It has not answered yet.", row.Live));
         await RunAsync(card.RefreshCommand);
-        Assert.Equal((DeployTone.Good, false, "It has not answered yet."), (row.Tone, row.IsReasonBad, row.Reason));
+        Assert.Equal((DeployTone.Good, false, "It has not answered yet."), (row.Tone, row.Trouble!.IsBad, row.Trouble.Text));
     }
 
     [Fact]
@@ -332,18 +335,17 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     }
 
     [Fact]
-    public async Task AFailure_SaysWhyOneClickAway_AndTheNextTryClearsIt()
+    public async Task AFailure_SaysWhyAtItsStop_WithWhatHelps_AndTheNextTryClearsIt()
     {
         DeployElementViewModel card = await AddAsync(Project("shop"));
         DeployRow row = card.Rows[0];
         _iis.DeployFails = new DeployException("The port is taken.");
         await RunAsync(row.DeployCommand);
-        Assert.Equal(("Deploy failed", DeployTone.Bad, "The port is taken.", false), (row.StateText, row.Tone, row.Reason, row.ShowsReason));
-        await RunAsync(row.ReasonCommand);
-        Assert.True(row.ShowsReason);
+        Assert.Equal(("Deploy failed", DeployTone.Bad, "The port is taken.", DeployPlaceInLine.Deploy, "Deploy again"), (row.StateText, row.Tone, row.Trouble!.Text, row.Trouble.At, row.Trouble.Fix!.Label));
+        Assert.Equal((DeployWayState.Failed, true), (row.DeployWay.State, row.IsOpen));
         _iis.DeployFails = null;
-        await RunAsync(row.DeployCommand);
-        Assert.Equal(("Running", null), (row.StateText, row.Reason));
+        await RunAsync(row.Trouble.Fix.Command!);
+        Assert.Equal(("Running", null, null), (row.StateText, row.Reason, row.Trouble));
 
         _iis.Set(row.Project.Id, new(DeployState.FailedToStart, "It needs .NET 11.", row.Live));
         await RunAsync(card.RefreshCommand);
@@ -361,7 +363,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         string kept = row.Newest!.Id;
         Task first = RunAsync(row.PublishCommand);
-        await Eventually.TrueAsync(() => row.IsBusy && row.Detail == "Building…");
+        await Eventually.TrueAsync(() => row.IsBusy && row.Step == "Building…");
         Assert.False(row.DeployCommand.CanExecute(null));
         await RunAsync(row.CancelCommand);
         await first;
@@ -377,17 +379,18 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     }
 
     [Fact]
-    public async Task DeployAll_NamesThePlaces_AndTakesOnlyWhatIsNew()
+    public async Task DeployAll_ShowsWhatItWouldDo_AndTakesOnlyWhatIsNew()
     {
         DeployElementViewModel card = await AddAsync(Project("shop"), Project("api"), Project("web"));
         await RunAsync(card.Rows[0].DeployCommand);
         _iis.Taken();
         _dialogs.Asked.Clear();
         await RunAsync(card.DeployAllCommand);
-        Assert.Equal([(false, true), (true, false), (true, false)], card.Ask!.Items.Select(i => (i.IsChecked, i.IsAgain)));
-        await RunAsync(card.Ask.AcceptCommand);
+        Assert.Equal([(false, "Up to date"), (true, "2 Nov is ready, asks where it goes"), (true, "2 Nov is ready, asks where it goes")], card.Update!.Items.Select(i => (i.Deploys, i.Why.Replace("1 Nov", "2 Nov", StringComparison.Ordinal))));
+        Assert.Equal("Deploy 2", card.Update.DoText);
+        await RunAsync(card.Update.AcceptCommand);
         Assert.Equal(["deploy api api/", "deploy web web/"], _iis.Taken().Where(c => c.StartsWith("deploy", StringComparison.Ordinal)));
-        Assert.Contains("api: api\nweb: web", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        Assert.Empty(_dialogs.Asked); // what it showed was the question
         Assert.True(card.DeployAllCommand.CanExecute(null));
     }
 
@@ -401,7 +404,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         await _runs.ChangeAsync(card.Id, "Account", core => core.SetAccount("both", identity, user));
         _windows.Place = _ => asked++;
         _windows.Password = Password;
-        await RunAsync(card.DeployAllCommand);
+        await DeployAllAsync(card);
         Assert.All(card.Rows, r => Assert.Null(r.Reason));
         string[] deploys = ["deploy api Default Web Site/group/api", "deploy web Default Web Site/group/web"];
         Assert.Equal(identity == IisIdentity.ServiceAccount ? ["create pool both ServiceAccount CORP\\svc", .. deploys] : deploys, _iis.Taken());
@@ -424,7 +427,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     {
         DeployProject[] projects = [Shared("api"), Shared("web"), Project("slow")];
         DeployElementViewModel card = await AddAsync(projects);
-        await RunAsync(card.DeployAllCommand);
+        await DeployAllAsync(card);
         (DeployRow api, DeployRow web, Guid slow) = (card.Rows[0], card.Rows[1], projects[2].Id);
         if (what == "switch")
         {
@@ -443,16 +446,11 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         int asked = _iis.Asked;
         Task old = RunAsync(card.RefreshCommand);
         await Eventually.TrueAsync(() => _iis.Asked > asked);
-        if (what == "switch")
-        {
-            await RunAsync(api.BackupCommand);
-        }
-
         ICommand command = what switch
         {
             "stop" => api.ToggleCommand,
             "restart" => api.RestartCommand,
-            "switch" => card.Backup!.Rows[^1].ActCommand!,
+            "switch" => api.RestoreCommand,
             "deploy" => api.PlaceCommand,
             "remove" => api.RemoveFromIisCommand,
             "stop in IIS" => Pool().ToggleCommand,
@@ -500,7 +498,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     {
         DeployProject[] projects = [Project("shop", versions: 2), Project("api")];
         DeployElementViewModel card = await AddAsync(projects);
-        await RunAsync(card.DeployAllCommand);
+        await DeployAllAsync(card);
         InstalledProject shop = _runs.InstalledOf(projects[0].Id)!;
         _iis.Install(shop with { LiveVersion = projects[0].Versions[1].Id }, new(DeployState.Running, null, projects[0].Versions[1].Id));
         await RunAsync(card.RefreshCommand);
@@ -514,7 +512,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Equal((shop.LiveVersion, "Running"), (card.Rows[0].Live, card.Rows[0].StateText));
         Assert.Empty(_iis.Taken());
         Assert.Empty(_dialogs.Asked);
-        Assert.Equal([true, true], card.Ask!.Items.Select(i => i.IsAgain)); // the other copy did it, and the question knows
+        Assert.Equal("Deploy 2 again", card.Update!.DoText); // the other copy did it, and the card knows
         gate.SetResult();
     }
 
@@ -523,7 +521,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     {
         DeployProject[] projects = [Shared("api"), Shared("web")];
         DeployElementViewModel card = await AddAsync(projects);
-        await RunAsync(card.DeployAllCommand);
+        await DeployAllAsync(card);
         await RunAsync(card.RefreshCommand);
         (DeployRow api, DeployRow web) = (card.Rows[0], card.Rows[1]);
         _iis.Taken();
@@ -566,19 +564,19 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         DeployElementViewModel card = await AddAsync(project);
         DeployRow row = card.Rows[0];
         string minute = at.ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
-        Assert.Equal($"Deploy the version of {minute}:23.007", row.AskText);
+        Assert.Equal($"The version of {minute}:23.007", row.DeployWay.Tip);
         await RunAsync(row.DeployCommand);
         _iis.Install(_runs.InstalledOf(project.Id)! with { Versions = [project.Versions[0], project.Versions[1]], Backup = project.Versions[1].Id }, _runs.StatusOf(project.Id)!);
         await RunAsync(card.RefreshCommand);
-        await RunAsync(row.BackupCommand);
-        Assert.Equal([$"{minute}:23.007", $"{minute}:23.000"], card.Backup!.Rows.Select(v => v.Date));
+        Assert.Contains($"{minute}:23.007", row.LiveStop.Tip, StringComparison.Ordinal);
+        Assert.Contains($"{minute}:23.000", BackupOf(row).Tip, StringComparison.Ordinal);
 
-        await RunAsync(card.Backup.Rows[1].ActCommand!);
+        await RunAsync(row.RestoreCommand);
         Assert.Contains(row.Run!.Lines(), l => l.Text == $"Restoring the version of {minute}:23.000…");
         _dialogs.Asked.Clear();
-        await RunAsync(card.Backup.Rows[^1].DeleteCommand!);
+        await RunAsync(row.DeleteBackupCommand);
         Assert.Contains($"{minute}:23.007,", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
-        Assert.Equal(["Live now"], card.Backup.Rows.Where(r => r.ActText != "Deploy").Select(r => r.Title));
+        Assert.Equal("None yet", BackupOf(row).Value);
     }
 
     [Fact]
@@ -586,39 +584,39 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     {
         DeployElementViewModel card = await AddAsync(Project("shop", source: Source("shop")));
         DeployRow row = card.Rows[0];
-        await RunAsync(row.BackupCommand);
-        Assert.Equal((true, "The backup is in IIS. Connect to see it."), (card.Backup!.ShowsConnect, card.Backup.Hint));
-        Assert.Equal(["On this card"], card.Backup.Rows.Select(r => r.Title));
-        await RunAsync(card.Backup.ConnectCommand);
-        Assert.Equal((false, "Not deployed yet. What IIS has at its place is kept as the backup when you deploy."), (card.Backup.ShowsConnect, card.Backup.Hint));
+        await RunAsync(row.LiveStopCommand);
+        Assert.Equal(("Not checked", false, "Connect to IIS first"), (row.LiveStop.Text, row.RestoreCommand.CanExecute(null), row.ToggleTip));
+        Assert.DoesNotContain(row.Facts!, f => f.Label == "Backup"); // it is in IIS
+        await RunAsync(card.ConnectCommand);
+        Assert.Equal(("Not deployed", null), (row.LiveStop.Text, card.Note));
 
-        await RunAsync(card.Backup.Rows[0].ActCommand!);
+        await RunAsync(row.DeployCommand);
         string first = row.Live!;
-        Assert.Equal(["Live now"], card.Backup.Rows.Select(r => r.Title));
+        Assert.Equal(("None yet", DeployWayState.Quiet), (BackupOf(row).Value, row.DeployWay.State));
         await RunAsync(row.PublishCommand);
         string second = Assert.Single(row.Project.Versions).Id;
         Assert.False(Directory.Exists(_files.FolderOf(card.Id, row.Project.Id, first))); // the card holds only the newest, and IIS the rest
-        Assert.Equal(["Live now", "Newest publish"], card.Backup.Rows.Select(r => r.Title));
-        await RunAsync(card.Backup.Rows[1].ActCommand!);
-        Assert.Equal((second, first, ""), (row.Live, row.Installed!.Backup, card.Backup.Hint));
-        Assert.Equal([("Live now", "Deploy again", false), ("Last working version", "Restore", true)], card.Backup.Rows.Select(r => (r.Title, r.ActText, r.DeleteCommand is not null)));
+        Assert.Equal((DeployWayState.Waiting, "New"), (row.DeployWay.State, row.PublishedStop.Detail));
+        await RunAsync(row.DeployCommand);
+        Assert.Equal((second, first), (row.Live, row.Installed!.Backup));
+        Assert.Equal(["Restore", "Delete…"], BackupOf(row).Actions.Select(a => a.Label));
 
         _iis.Taken();
-        await RunAsync(card.Backup.Rows[1].ActCommand!);
+        await RunAsync(row.RestoreCommand);
         Assert.Equal([$"switch {first}"], _iis.Taken());
         Assert.Equal((first, second), (row.Live, row.Installed!.Backup));
-        Assert.Equal(["Live now", "Newest publish", "Last working version"], card.Backup.Rows.Select(r => r.Title));
-        Assert.False(row.HasNew); // it was live, and the user went back
+        Assert.StartsWith("Running ", row.LiveStop.Text, StringComparison.Ordinal); // which one, because it is not the newest
+        Assert.Equal((false, DeployWayState.Quiet), (row.HasNew, row.DeployWay.State)); // it was live, and the user went back
 
         _dialogs.Asked.Clear();
         _dialogs.Accept = false;
-        await RunAsync(card.Backup.Rows[2].DeleteCommand!);
+        await RunAsync(row.DeleteBackupCommand);
         Assert.Contains("Delete the backup of shop?", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
         Assert.Empty(_iis.Taken());
         _dialogs.Accept = true;
-        await RunAsync(card.Backup.Rows[2].DeleteCommand!);
+        await RunAsync(row.DeleteBackupCommand);
         Assert.Equal([$"delete version {second}"], _iis.Taken());
-        Assert.Equal(["Live now", "Newest publish"], card.Backup.Rows.Select(r => r.Title));
+        Assert.Equal("None yet", BackupOf(row).Value);
         Assert.True(Directory.Exists(_files.FolderOf(card.Id, row.Project.Id, second)));
         Assert.Equal((first, "Running"), (row.Live, row.StateText));
     }
@@ -631,10 +629,9 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         DeployRow row = card.Rows[0];
         await RunAsync(row.DeployCommand);
         Assert.False(row.HasNew);
-        await RunAsync(row.BackupCommand);
-        Assert.EndsWith("was there before Maswadda", card.Backup!.Rows[1].Detail, StringComparison.Ordinal);
-        await RunAsync(card.Backup.Rows[1].ActCommand!);
-        Assert.EndsWith("was there before Maswadda", card.Backup.Rows[0].Detail, StringComparison.Ordinal);
+        Assert.EndsWith(", from before Maswadda", BackupOf(row).Value, StringComparison.Ordinal);
+        await RunAsync(row.RestoreCommand);
+        Assert.Contains("which was there before Maswadda", row.LiveStop.Tip, StringComparison.Ordinal);
         Assert.Equal(("Theirs", "shop"), (row.Installed!.LivePool, row.Installed.Target.Pool));
         _iis.Taken();
         await RunAsync(row.RestartCommand);
@@ -679,8 +676,8 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.EndsWith("fail: no database", Assert.Single(log.Lines).Text, StringComparison.Ordinal);
         await RunAsync(log.CopyCommand);
         await Eventually.TrueAsync(() => _h.Clipboard.LastSetText?.EndsWith("fail: no database", StringComparison.Ordinal) == true);
-        await RunAsync(card.ShowProjectsCommand);
-        Assert.True(card.ShowsProjects);
+        await RunAsync(card.ShowAppsCommand);
+        Assert.True(card.ShowsApps);
     }
 
     [Fact]
@@ -787,7 +784,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         async Task OnlyAddAsync()
         {
             await RunAsync(card.AddFolderCommand);
-            Assert.False(card.HasAsk);
+            Assert.False(card.ShowsUpdate);
         }
     }
 
@@ -919,7 +916,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     {
         DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
         Assert.Equal(["deploy.add", "deploy.publishAll", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.variables", "deploy.clear"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
-        Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.iisFolder", "deploy.log", "deploy.backup", "deploy.setup", "deploy.variables", "deploy.rename", "deploy.place", "deploy.pool", "deploy.folder", "deploy.openFolder",
+        Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.iisFolder", "deploy.log", "deploy.backup", "deploy.settings", "deploy.variables", "deploy.rename", "deploy.place", "deploy.pool", "deploy.folder", "deploy.openFolder",
             "deploy.copyPath", "deploy.copy", "deploy.duplicate", "deploy.clear", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
         await RunAsync(card.Rows[0].DeployCommand);
         string[] menu = [.. card.Rows[0].BuildMenu().Select(a => a.Id)];
@@ -940,7 +937,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
             await RunAsync(card.ShowIisCommand);
             await Eventually.TrueAsync(() => card.Iis!.Rows.Count > 0);
         });
-        await RunAsync(card.ShowProjectsCommand);
+        await RunAsync(card.ShowAppsCommand);
         TimeSpan again = await UiPause.LongestAsync(async () =>
         {
             await RunAsync(card.ShowIisCommand);
@@ -990,18 +987,20 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, Resources = ElementScreen.LoadResources("Light") };
         DeployElementViewModel card = await AddAsync(Project("shop"), Project("api"));
         card.UpdateSizeFromResize(480, 420, _h.Clock.UtcNow);
+        await _h.Items.SaveAsync(card.Model); // the next edit reads it
         await RunAsync(card.Rows[0].DeployCommand);
         var pad = new SpatialCanvasControl { DataContext = _h.Board };
         var window = new Window { Content = pad, Left = 0, Top = 0, Width = 1000, Height = 700, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
         window.Show();
         window.Activate();
+        await Task.Delay(500); // the apps find their places
         await Eventually.TrueAsync(() => Lines().Length == 2);
         await HiddenDesktop.SettleAsync();
 
-        Assert.Contains("Remove from This Card…", await MenuAsync(Lines()[0]));
-        Assert.Contains("Remove from IIS…", await MenuAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(b => b.Text == "shop")));
-        Assert.Contains("Backup", await MenuAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(b => b.Text == "Running")));
-        Assert.DoesNotContain("Remove from IIS…", await MenuAsync(Lines()[1]));
+        Assert.Contains("Remove from This Card…", await MenuAsync(App(0)));
+        Assert.Contains("Remove from IIS…", await MenuAsync(SmallCard.In<TextBlock>(App(0)).Single(b => b.Text == "shop")));
+        Assert.Contains("Backup", await MenuAsync(SmallCard.In<TextBlock>(App(0)).Single(b => b.Text == "Running" && b.IsVisible)));
+        Assert.DoesNotContain("Remove from IIS…", await MenuAsync(App(1)));
         string[] whole = await MenuAsync(SmallCard.In<TextBlock>(pad).First(b => b.Text == "Deploy" && b.IsVisible));
         Assert.DoesNotContain("Remove from This Card…", whole);
         Assert.NotEmpty(whole);
@@ -1016,6 +1015,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         await DisposeAsync(); // on the thread of the pad
 
         DeployRowPanel[] Lines() => [.. SmallCard.In<DeployRowPanel>(pad).Where(l => l.IsVisible)];
+        DeployRowPanel App(int app) => Lines().Single(l => l.DataContext == card.Rows[app]); // the one that waits stands first
         DeployRowPanel Line(DeployIisKind kind) => Lines().Single(l => l.DataContext is DeployIisRow row && row.Kind == kind && row.Name == "shop");
 
         async Task<string[]> MenuAsync(FrameworkElement on)
@@ -1050,9 +1050,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
             await RunAsync(card.Rows[1].DeployCommand);
             _iis.Set(card.Rows[1].Project.Id, new(DeployState.FailedToStart, "The app ended at its start: it needs the .NET 10 runtime, and this server has .NET 8. Install Microsoft's Hosting Bundle for .NET 10.", card.Rows[1].Live, new Uri("http://localhost/shop/api")));
             await RunAsync(card.RefreshCommand);
-            await RunAsync(card.Rows[1].ReasonCommand);
             await PictureAsync(card, "three-projects", theme);
-            await RunAsync(card.Rows[1].ReasonCommand);
             card.Direction = FlowDirection.RightToLeft;
             card.Title = "خادم الشركة";
             await PictureAsync(card, "arabic", theme);
@@ -1064,7 +1062,6 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
             _iis.DeployFails = new DeployException("Its web.config needs Microsoft's URL Rewrite module, which is not installed on this server. Install it from https://www.iis.net/downloads/microsoft/url-rewrite and deploy again.");
             await RunAsync(card.Rows[0].PlaceCommand);
             _iis.DeployFails = null;
-            await RunAsync(card.Rows[0].ReasonCommand);
             await PictureAsync(card, "warning", theme);
             await RunAsync(card.Rows[0].DeployCommand);
 
@@ -1082,8 +1079,8 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
             await Eventually.TrueAsync(() => card.Log!.Lines.Count >= 4);
             await PictureAsync(card, "log", theme);
             await RunAsync(card.Rows[0].BackupCommand);
+            await RunAsync(card.ShowAppsCommand);
             await PictureAsync(card, "backup", theme);
-            await RunAsync(card.ShowProjectsCommand);
             await RemoveCardsAsync();
 
             // The question, the publish folder, the setup, a narrow card, and what another card deployed.
@@ -1094,27 +1091,27 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
             shop.UpdateSizeFromResize(480, 340, _h.Clock.UtcNow);
             await RunAsync(shop.DropCommand, new[] { Source("shop") });
             await PictureAsync(shop, "added", theme);
-            await shop.AskAsync(shop.Rows, DeployAct.Publish);
-            await PictureAsync(shop, "question", theme);
+            await shop.AskAsync(shop.Rows);
+            await PictureAsync(shop, "update-one", theme);
             await RunAsync(shop.DropCommand, new[] { Source("store"), Source("reports") });
-            await shop.AskAsync(shop.Rows, DeployAct.Publish);
-            await PictureAsync(shop, "question-several", theme);
-            await RunAsync(shop.Ask!.AcceptCommand);
+            await shop.AskAsync(shop.Rows);
+            await PictureAsync(shop, "update-several", theme);
+            shop.Update!.DeploysAll = false;
+            await RunAsync(shop.Update.AcceptCommand);
             _creation.Folder = Out;
             await RunAsync(Choice(shop.PublishFolderChoices, "deploy.folder.choose"));
-            if (shop.HasAsk)
-            {
-                await RunAsync(shop.Ask!.AcceptCommand);
-            }
-
             await RunAsync(shop.Rows[0].DeployCommand);
             await RunAsync(shop.Rows[1].DeployCommand);
             Assert.Equal("Running", shop.Rows[0].StateText);
             await PictureAsync(shop, "publish-folder", theme);
-            await RunAsync(shop.Rows[0].ToggleSetupCommand);
-            shop.UpdateSizeFromResize(480, 420, _h.Clock.UtcNow);
-            await PictureAsync(shop, "setup", theme);
-            await RunAsync(shop.Rows[0].ToggleSetupCommand);
+            foreach (ICommand stop in new[] { shop.Rows[0].SourceStopCommand, shop.Rows[0].PublishedStopCommand, shop.Rows[0].LiveStopCommand })
+            {
+                await RunAsync(stop);
+                shop.UpdateSizeFromResize(480, 480, _h.Clock.UtcNow);
+                await PictureAsync(shop, $"sheet-{shop.Rows[0].OpenStop}", theme);
+            }
+
+            await RunAsync(shop.Rows[0].LiveStopCommand);
             shop.UpdateSizeFromResize(300, 340, _h.Clock.UtcNow);
             await PictureAsync(shop, "narrow", theme);
             DeployProject same = Project("shop");
@@ -1154,7 +1151,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
             DeployElementViewModel card = await AddAsync(Project("Shop", source: Source("shop")));
             card.Title = "Company server";
             card.Direction = direction;
-            card.UpdateSizeFromResize(width, 260, _h.Clock.UtcNow);
+            card.UpdateSizeFromResize(width, 420, _h.Clock.UtcNow);
             DeployRow row = card.Rows[0];
             await RunAsync(row.BackupCommand);
             await SaveAsync("1-not-connected");
@@ -1169,7 +1166,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
             async Task SaveAsync(string name)
             {
                 card.Title = "Company server";
-                card.UpdateSizeFromResize(width, 260, _h.Clock.UtcNow);
+                card.UpdateSizeFromResize(width, 420, _h.Clock.UtcNow);
                 (Window window, _) = await SmallCard.ShowAsync(card, theme);
                 (window.Width, window.Height) = (card.Width + 60, card.Height + 90);
                 window.Background = (Brush)window.FindResource("CanvasBackgroundBrush");
@@ -1183,9 +1180,26 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
 
     // ---------------------------------------------------------------- helpers
 
+    /// <summary>"Deploy All…" and the yes to what it shows.</summary>
+    private static async Task DeployAllAsync(DeployElementViewModel card)
+    {
+        await RunAsync(card.DeployAllCommand);
+        if (card.Update is { } update)
+        {
+            await RunAsync(update.AcceptCommand);
+        }
+    }
+
+    /// <summary>What Live's sheet says about the backup.</summary>
+    private static DeployFact BackupOf(DeployRow row)
+    {
+        row.BackupCommand.Execute(null);
+        return row.Facts!.Single(f => f.Label == "Backup");
+    }
+
     private static CardGraphRewriter Rewriter(PadWorkspaceHarness h) => new(h.Items, h.Connections, h.Vault, h.Clock, h.History, DefaultCardPlainTextProvider.Instance);
 
-    private DeployRuns Runs(PadWorkspaceHarness h, bool connectsByItself = false) => new(h.Items, Rewriter(h), h.History, h.Clock, NullLogger<DeployRuns>.Instance, _iis, _files, _publisher, _windows, connectsByItself, _published, _state);
+    private DeployRuns Runs(PadWorkspaceHarness h, bool connectsByItself = false) => new(h.Items, Rewriter(h), h.History, h.Clock, NullLogger<DeployRuns>.Instance, _iis, _files, _publisher, _windows, connectsByItself, _published);
 
     private DeployProject Project(string name, int versions = 1, string source = "") => new()
     {
