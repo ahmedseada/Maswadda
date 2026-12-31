@@ -115,10 +115,6 @@ public sealed partial class MainViewModel
     public Guid? CurrentPadId => ActiveOpenPad?.PadId ?? Board.ActiveBoard?.Id;
     public BoardListItemViewModel? CurrentPad => CurrentPadId is { } id ? FindPad(id) : null;
 
-    public string AddCurrentPadToolTip => CurrentPad is { } pad
-        ? $"Add the open pad \"{pad.Title}\" to this folder"
-        : "Add the open pad to this folder";
-
     public bool CanGoBackBoard => ActiveOpenPad?.BackStack.Count > 0;
     public bool CanGoForwardBoard => ActiveOpenPad?.ForwardStack.Count > 0;
     public string BackBreadcrumbText => CanGoBackBoard ? $"← {TitleOf(ActiveOpenPad!.BackStack[^1])}" : string.Empty;
@@ -151,7 +147,6 @@ public sealed partial class MainViewModel
     public ICommand DeleteFolderCommand { get; private set; } = null!;
     public ICommand MoveFolderUpCommand { get; private set; } = null!;
     public ICommand MoveFolderDownCommand { get; private set; } = null!;
-    public ICommand AddCurrentPadToFolderCommand { get; private set; } = null!;
     public ICommand ToggleGroupCollapsedCommand { get; private set; } = null!;
     public ICommand SetGroupSortCommand { get; private set; } = null!;
     public ICommand OpenTasksDashboardCommand { get; private set; } = null!;
@@ -184,7 +179,6 @@ public sealed partial class MainViewModel
         DeleteFolderCommand = PadCommand(p => DeleteFolderWithConfirmAsync(p as BoardFolderViewModel), "Delete Folder");
         MoveFolderUpCommand = PadCommand(p => MoveFolderByAsync(p as BoardFolderViewModel, -1), "Reorder Folder");
         MoveFolderDownCommand = PadCommand(p => MoveFolderByAsync(p as BoardFolderViewModel, 1), "Reorder Folder");
-        AddCurrentPadToFolderCommand = PadCommand(p => AddCurrentPadToFolderAsync(p as BoardFolderViewModel), "Add Pad to Folder");
         ToggleGroupCollapsedCommand = PadCommand(p => p is SidebarGroupViewModel g ? SetGroupCollapsedAsync(g, !g.IsCollapsed) : Task.CompletedTask, "Collapse Section");
         SetGroupSortCommand = PadCommand(p => p is SidebarSortChoice choice ? SetGroupSortAsync(choice.Group, choice.Mode) : Task.CompletedTask, "Sort Section");
         OpenTasksDashboardCommand = PadCommand(_ => OpenTasksDashboardAsync(), "Tasks");
@@ -510,7 +504,6 @@ public sealed partial class MainViewModel
         }
 
         OnPropertyChanged(nameof(CurrentPad));
-        OnPropertyChanged(nameof(AddCurrentPadToolTip));
         UpdateOpenTabIndicators();
     }
 
@@ -738,22 +731,6 @@ public sealed partial class MainViewModel
         }
 
         return EditAsync(() => _workspace.MovePadWithinSectionAsync(row.Pad.Id, row.Section.Reference, delta));
-    }
-
-    private async Task AddCurrentPadToFolderAsync(BoardFolderViewModel? folder)
-    {
-        if (folder is null)
-        {
-            return;
-        }
-
-        if (CurrentPad is not { } pad)
-        {
-            Notifications.Publish("No Open Pad", "Open a pad first, then add it to the folder.", ToastSeverity.Info);
-            return;
-        }
-
-        await MovePadToFolderAsync(pad, folder);
     }
 
     private async Task DeletePadWithConfirmAsync(object? parameter)
@@ -1194,12 +1171,9 @@ public sealed partial class MainViewModel
     {
         int index = Folders.IndexOf(folder);
         bool manual = FoldersGroup.IsManualSort;
-        BoardListItemViewModel? current = CurrentPad;
-        string addLabel = current is null ? "Add the open pad here" : $"Add \"{Shorten(current.Title)}\" here";
         return
         [
             new SidebarAction("Rename", StartRenameFolderCommand, folder, "F2"),
-            new SidebarAction(addLabel, AddCurrentPadToFolderCommand, folder, IsEnabled: current is not null && current.FolderId != folder.Id),
             new SidebarAction("New pad in this folder", CreatePadInFolderCommand, folder),
             new SidebarAction(folder.IsCollapsed ? "Expand" : "Collapse", ToggleFolderCollapsedCommand, folder, "Enter"),
             new SidebarAction("Move folder up", MoveFolderUpCommand, folder, "Alt+↑", IsEnabled: manual && index > 0),

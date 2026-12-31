@@ -62,7 +62,7 @@ public sealed class PadSidebarViewModelTests
     }
 
     [Fact]
-    public async Task TheOpenPad_StaysKnownAfterRefreshes_SoAddCurrentPadToFolderKeepsWorking()
+    public async Task TheOpenPad_StaysKnownAfterRefreshes_AndAfterItMovesToAFolder()
     {
         await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
         Board a = await h.CreatePadAsync("A");
@@ -78,11 +78,31 @@ public sealed class PadSidebarViewModelTests
         Assert.NotNull(vm.SelectedBoard);
         Assert.Equal(b.Id, vm.SelectedBoard!.Id);
 
-        await Run(vm.AddCurrentPadToFolderCommand, h.Folder("F1"));
-        await Run(vm.AddCurrentPadToFolderCommand, h.Folder("F2"));
+        await Run(vm.MoveBoardToFolderCommand, new PadFolderMove(vm.CurrentPad!, h.Folder("F1")));
+        await Run(vm.MoveBoardToFolderCommand, new PadFolderMove(vm.CurrentPad!, h.Folder("F2")));
         Assert.Equal(h.Folder("F2").Id, (await h.ReloadAsync(b.Id)).FolderId);
         Assert.True(vm.Boards.Single(p => p.Id == b.Id).IsActive);
         Assert.False(vm.Boards.Single(p => p.Id == a.Id).IsActive);
+    }
+
+    /// <summary>The + of a folder: the open pad stays where it is. It joins a folder only by its own menu or a drag.</summary>
+    [Fact]
+    public async Task ANewPadInAFolder_LeavesTheOpenPadAlone()
+    {
+        await using PadWorkspaceHarness h = await PadWorkspaceHarness.CreateAsync();
+        Board open = await h.CreatePadAsync("Open");
+        await h.Workspace.CreateFolderAsync("Work");
+        await h.Main.InitializeAsync();
+        MainViewModel vm = h.Main;
+        await vm.NavigateToBoardAsync(open.Id);
+        Assert.DoesNotContain(vm.GetFolderMenu(h.Folder("Work")), a => a.Label.StartsWith("Add ", StringComparison.Ordinal));
+
+        await Run(vm.CreatePadInFolderCommand, h.Folder("Work"));
+        PadRowViewModel made = Assert.Single(h.Folder("Work").Section.Rows);
+        Assert.NotEqual(open.Id, made.Pad.Id);
+        Assert.Equal(made.Pad.Id, vm.CurrentPadId);
+        Assert.Null((await h.ReloadAsync(open.Id)).FolderId);
+        Assert.Equal(["Open"], h.Titles(vm.UngroupedSection));
     }
 
     [Fact]

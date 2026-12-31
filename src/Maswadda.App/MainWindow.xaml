@@ -331,8 +331,8 @@
                                     <TextBlock Grid.Column="2" Text="{Binding Section.Count}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"
                                                Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="Pads in this folder"/>
                                     <Button x:Name="AddButton" Grid.Column="3" Style="{StaticResource IconButton}" Focusable="False" Visibility="Hidden"
-                                            ToolTip="{Binding DataContext.AddCurrentPadToolTip, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            Command="{Binding DataContext.AddCurrentPadToFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            ToolTip="New pad in this folder" AutomationProperties.Name="New pad in this folder"
+                                            Command="{Binding DataContext.CreatePadInFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}">
                                         <Path Style="{StaticResource IconGlyph.Small}" Data="{StaticResource IconPlusGlyph}"/>
                                     </Button>
