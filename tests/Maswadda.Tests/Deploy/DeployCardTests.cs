@@ -676,15 +676,18 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         }, Password);
         await RunAsync(lonely.BuildMenu().Single(a => a.Id == "iis.account").Command!);
         _windows.Form = f => (f.Name, f.Port) = ("new", "8099");
-        await RunAsync(view.Rows.Single(r => r.Name == DeployIisView.SitesHeading).AddCommand);
+        await RunAsync(view.NewChoices.Single(a => a.Id == "iis.new.site").Command!);
         await RunAsync(lonely.BuildMenu().Single(a => a.Id == "iis.delete").Command!);
         Assert.Equal(["bindings shop http::8088", "start pool lonely", "recycle pool lonely", "account lonely ServiceAccount svc", "create pool new ApplicationPool", "create site new 8099 new", "delete pool lonely"], _iis.Taken());
         Assert.DoesNotContain(view.Rows, r => r.Name == "lonely");
         Assert.DoesNotContain(ours.BuildMenu(), a => a.Id == "iis.folder");
 
         // A refusal of IIS is said on the card.
-        await RunAsync(view.Rows.Single(r => r.Name == "DefaultAppPool").BuildMenu().Single(a => a.Id == "iis.delete").Command!);
+        await RunAsync(view.Rows.Single(r => r is { Name: "shop", IsPool: true }).BuildMenu().Single(a => a.Id == "iis.delete").Command!);
         Assert.Contains("still uses", card.Notice, StringComparison.Ordinal);
+
+        // What IIS needs, and what is used, is not offered for deleting.
+        Assert.Equal((false, "It stays: IIS puts new applications into it"), view.Rows.Single(r => r.Name == "DefaultAppPool").BuildMenu().Single(a => a.Id == "iis.delete") is var delete ? (delete.IsEnabled, delete.ToolTip) : default);
     }
 
     [Theory]

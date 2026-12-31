@@ -17,7 +17,7 @@ namespace Maswadda.Infrastructure.Deploy;
 /// asks the user once, when it starts, and not at all when Maswadda is an administrator already.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class HelperIisManager(HelperFolder helper) : IIisManager, IIisVariables, IDisposable
+public sealed partial class HelperIisManager(HelperFolder helper) : IIisManager, IIisVariables, IDisposable
 {
     private const int RefusedByUser = 1223;
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(60);

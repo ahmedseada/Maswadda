@@ -97,6 +97,10 @@ internal static class HiddenDesktop
         }
     }
 
+    /// <summary>Ctrl and Shift, held down for the clicks and keys of this thread until it is set back.</summary>
+    [field: ThreadStatic]
+    public static ModifierKeys Held { get; set; }
+
     /// <summary>Types into whatever has the keyboard in <paramref name="window"/>.</summary>
     public static async Task TypeAsync(Window window, string text)
     {
@@ -178,7 +182,11 @@ internal static class HiddenDesktop
         var keys = new byte[256];
         keys[0x01] = isPressed ? (byte)0x80 : (byte)0;
         keys[0x12] = keys[0xA4] = exceptAlt ? (byte)0x80 : (byte)0;
+        keys[0x11] = keys[0xA2] = Holds(ModifierKeys.Control);
+        keys[0x10] = keys[0xA0] = Holds(ModifierKeys.Shift);
         _ = SetKeyboardState(keys);
+
+        static byte Holds(ModifierKeys key) => Held.HasFlag(key) ? (byte)0x80 : (byte)0;
     }
 
     public static async Task SettleAsync()

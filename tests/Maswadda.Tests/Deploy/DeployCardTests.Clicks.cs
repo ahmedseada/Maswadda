@@ -280,7 +280,7 @@ public sealed partial class DeployCardTests
 
         // The websites and pools: a click on the switch, then every entry of every menu.
         await ClickInCardAsync("IIS");
-        await Eventually.TrueAsync(() => Lines().Any(l => l.DataContext is DeployIisRow { Name: "shop", IsPool: true }));
+        await Eventually.TrueAsync(() => card.Iis!.Rows.Any(r => r is { Name: "shop", IsPool: true }));
         await HiddenDesktop.SettleAsync();
         _iis.Taken();
         await IisClickAsync(DeployIisKind.Site, "shop", "Stop", "stop site shop");
@@ -289,9 +289,9 @@ public sealed partial class DeployCardTests
         await IisClickAsync(DeployIisKind.Pool, "shop", "Stop", "stop pool shop");
         await IisClickAsync(DeployIisKind.Pool, "shop", "Start", "start pool shop");
 
-        Assert.Equal(["Stop", "Open in the Browser", "Addresses…", "Application Pool…", "Remove from IIS…", "Delete…"], await IisMenuAsync(DeployIisKind.Site, "shop"));
-        Assert.Equal(["Open in the Browser", "Application Pool…", "Remove from IIS…"], await IisMenuAsync(DeployIisKind.Application, "/api"));
-        Assert.Equal(["Stop", "Recycle", "Account…", "Delete…"], await IisMenuAsync(DeployIisKind.Pool, "shop"));
+        Assert.Equal(["Stop", "Open in the Browser", "Open Folder", "Addresses…", "Application Pool…", "Remove from IIS…", "Delete…"], await IisMenuAsync(DeployIisKind.Site, "shop"));
+        Assert.Equal(["Open in the Browser", "Open Folder", "Application Pool…", "Remove from IIS…"], await IisMenuAsync(DeployIisKind.Application, "/api"));
+        Assert.Equal(["Stop", "Recycle", "Account…", "Settings", "- Delete…: shop uses it"], await IisMenuAsync(DeployIisKind.Pool, "shop"));
         Assert.Contains("Folder…", await IisMenuAsync(DeployIisKind.Site, "Default Web Site"));
 
         await IisPickAsync(DeployIisKind.Site, "shop", "Open in the Browser");
@@ -309,11 +309,13 @@ public sealed partial class DeployCardTests
         await IisPickAsync(DeployIisKind.Pool, "shop", "Stop", "stop pool shop");
         await IisPickAsync(DeployIisKind.Pool, "shop", "Recycle", "recycle pool shop");
         _windows.Form = f => (f.Name, f.Port) = ("extra", "8066");
-        await ClickAsync(SmallCard.In<Button>(await IisLineAsync(DeployIisKind.Heading, DeployIisView.SitesHeading)).Single(b => b.IsVisible));
+        await ClickInCardAsync("New");
+        await ChooseAsync("Website…");
         await Eventually.TrueAsync(() => _iis.Calls.Contains("create site extra 8066 extra"));
         _windows.Form = f => f.Name = "more";
-        await ClickAsync(SmallCard.In<Button>(await IisLineAsync(DeployIisKind.Heading, DeployIisView.PoolsHeading)).Single(b => b.IsVisible));
-        await Eventually.TrueAsync(() => _iis.Calls.Contains("create pool more ApplicationPool") && Lines().Any(l => l.DataContext is DeployIisRow { Name: "more" }));
+        await ClickInCardAsync("New");
+        await ChooseAsync("Application Pool…");
+        await Eventually.TrueAsync(() => _iis.Calls.Contains("create pool more ApplicationPool") && card.Iis!.Rows.Any(r => r is { Name: "more" }));
         _iis.Taken();
         await IisPickAsync(DeployIisKind.Pool, "more", "Delete…", "delete pool more");
         await IisPickAsync(DeployIisKind.Application, "/api", "Remove from IIS…", "remove api");
@@ -328,7 +330,6 @@ public sealed partial class DeployCardTests
         async Task IisClickAsync(DeployIisKind kind, string name, string button, string call)
         {
             DeployRowPanel line = await IisLineAsync(kind, name);
-            await HiddenDesktop.HoverAsync(line);
             await ClickAsync(SmallCard.In<Button>(line).Single(b => b.IsVisible && NameOf(b) == button));
             await DoneAsync(call);
         }
@@ -546,10 +547,12 @@ public sealed partial class DeployCardTests
     /// <summary>The line, scrolled to.</summary>
     private async Task<DeployRowPanel> IisLineAsync(DeployIisKind kind, string name)
     {
-        DeployRowPanel line = Lines().Single(l => l.DataContext is DeployIisRow row && row.Kind == kind && row.Name == name);
-        line.BringIntoView();
+        // The list draws only the lines that can be seen.
+        DeployIisList list = SmallCard.In<DeployIisList>(_padControl).Single();
+        DeployIisRow row = list.Items.OfType<DeployIisRow>().Single(r => r.Kind == kind && r.Name == name);
+        list.ScrollIntoView(row);
         await HiddenDesktop.SettleAsync();
-        return line;
+        return Lines().Single(l => l.DataContext == row);
     }
 
     /// <summary>The button with the name in it.</summary>

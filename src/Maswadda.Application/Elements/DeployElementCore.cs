@@ -27,6 +27,10 @@ public sealed record DeployElementData
     /// <summary>The list that the card shows.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Guid Shown { get; init; }
+
+    /// <summary>How the card shows IIS; null for the usual way.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DeployIisLook? Iis { get; init; }
 }
 
 /// <summary>
@@ -109,6 +113,8 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     }
 
     public void Show(Guid list) => Data = Data with { Shown = list };
+
+    public void Look(DeployIisLook look) => Data = Data with { Iis = look == new DeployIisLook() ? null : look };
 
     /// <summary>
     /// Adds a list and shows it. With <paramref name="from"/> it gets that list's projects, as new ones without versions and places: IIS

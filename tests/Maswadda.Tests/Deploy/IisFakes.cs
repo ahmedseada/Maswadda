@@ -5,7 +5,7 @@ using Maswadda.DeployHost;
 namespace Maswadda.Tests.Deploy;
 
 /// <summary>An IIS in memory. <see cref="FailAt"/> makes a step fail before it did anything, as IIS does.</summary>
-internal sealed class FakeIis : IIisStore
+internal sealed partial class FakeIis : IIisStore
 {
     private long _ids = 1;
     private int _processes = 100;
@@ -239,7 +239,7 @@ internal sealed class FakeRights : IRights
     public void LetLog(string folder, IReadOnlyCollection<SecurityIdentifier> writers) => Writers[folder] = [.. writers.Select(r => r.Value)];
 }
 
-internal sealed class FakeAccounts : IAccounts
+internal sealed partial class FakeAccounts : IAccounts
 {
     public const string ServiceSid = "S-1-5-21-1-2-3-1001";
 

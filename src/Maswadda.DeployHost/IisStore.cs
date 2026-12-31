@@ -10,7 +10,7 @@ namespace Maswadda.DeployHost;
 /// IIS through Microsoft.Web.Administration, Microsoft's own library, in its version for .NET. It reads and writes the
 /// configuration through IIS itself, which checks it and encrypts passwords. Every call opens it anew: others change IIS too.
 /// </summary>
-internal sealed class IisStore : IIisStore
+internal sealed partial class IisStore : IIisStore
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 

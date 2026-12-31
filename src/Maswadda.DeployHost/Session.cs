@@ -174,6 +174,17 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
             case DeployCommand.RestartIis:
                 work.RestartIis();
                 return null;
+            case DeployCommand.PoolSettings c:
+                return work.PoolSettings(c.Pool);
+            case DeployCommand.SetPoolSettings c:
+                await work.SetPoolSettingsAsync(c.Pool, c.Settings, ct).ConfigureAwait(false);
+                return null;
+            case DeployCommand.CheckAccount c:
+                return await work.CheckAccountAsync(c.Account, ct).ConfigureAwait(false);
+            case DeployCommand.CheckPoolAccount c:
+                return await work.CheckPoolAccountAsync(c.Pool, ct).ConfigureAwait(false);
+            case DeployCommand.PoolLogins:
+                return work.PoolLogins();
             default:
                 throw new DeployException("The helper does not know this.");
         }

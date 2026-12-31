@@ -8,7 +8,7 @@ using Maswadda.Application.Validation;
 namespace Maswadda.Tests.Deploy;
 
 /// <summary>An IIS that is only in memory. It notes what it was asked to change, and keeps no password.</summary>
-internal sealed class PretendIis : IIisManager
+internal sealed partial class PretendIis : IIisManager
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, InstalledProject> _installed = [];

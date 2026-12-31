@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 
 namespace Maswadda.App.Elements;
@@ -16,4 +17,8 @@ public partial class DeployAccountBox : UserControl
     }
 
     public void Clear() => Secret.Clear();
+
+    private void OnPasswordChanged(object sender, RoutedEventArgs e) => (DataContext as DeployAccountViewModel)?.InputChanged();
+
+    private void OnCheck(object sender, RoutedEventArgs e) => _ = (DataContext as DeployAccountViewModel)?.CheckAsync(Secret.Password);
 }
