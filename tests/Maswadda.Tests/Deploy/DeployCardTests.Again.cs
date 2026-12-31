@@ -37,7 +37,7 @@ public sealed partial class DeployCardTests
         // The update has it too. It names the files that would be lost, and asks once more before it loses them.
         await card.AskAsync([row], DeployUpdateStart.Deploys);
         Assert.Equal(("Deploy again", true), (card.Update!.DoText, card.Update.Items[0].IsWarning));
-        Assert.Contains("will be deleted: appsettings.json", card.Update.Items[0].Why, StringComparison.Ordinal);
+        Assert.Contains("will be as published again: appsettings.json", card.Update.Items[0].Why, StringComparison.Ordinal);
         _dialogs.Asked.Clear();
         _dialogs.Accept = false;
         await RunAsync(card.Update.AcceptCommand);

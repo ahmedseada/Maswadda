@@ -11,8 +11,8 @@ namespace Maswadda.Tests.Deploy;
 internal sealed partial class PretendIis : IIisManager
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<Guid, InstalledProject> _installed = [];
-    private readonly Dictionary<Guid, DeployStatus> _states = [];
+    private readonly ConcurrentDictionary<Guid, InstalledProject> _installed = [];
+    private readonly ConcurrentDictionary<Guid, DeployStatus> _states = [];
 
     public IisReadiness Readiness { get; set; } = new(true, true, false);
 
@@ -164,7 +164,12 @@ internal sealed partial class PretendIis : IIisManager
         backup = backup?.Id == request.Version.Id ? backup with { Id = backup.Id + ".before" } : backup;
         _installed[request.ProjectId] = new(request.ProjectId, request.Name, request.Kind, request.Target, request.Version.Id,
             [.. new[] { request.Version, backup }.OfType<DeployVersion>().OrderByDescending(v => v.PublishedAt)], backup?.Id, backup is not null && backup.Id == WasThere?.Id ? backup.Id : null, WasThere is null ? null : "Theirs");
-        IisSite site = Sites.First(s => s.Name == request.Target.Site);
+        IisSite site;
+        lock (_gate)
+        {
+            site = Sites.First(s => s.Name == request.Target.Site);
+        }
+
         return _states[request.ProjectId] = new(DeployState.Running, null, request.Version.Id, new Uri(IisPlaces.AddressOf(site.Bindings, request.Target.Path)));
     }
 
@@ -195,7 +200,7 @@ internal sealed partial class PretendIis : IIisManager
     public Task RemoveAsync(Guid projectId, CancellationToken ct = default)
     {
         _installed.Remove(projectId, out InstalledProject? project);
-        _states.Remove(projectId);
+        _states.TryRemove(projectId, out _);
         lock (_gate)
         {
             Pools.RemoveAll(p => p.Name == project?.Target.Pool && p is { Ours: true, Uses.Count: <= 1 });
