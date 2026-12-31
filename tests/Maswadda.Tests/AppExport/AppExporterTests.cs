@@ -273,8 +273,17 @@ public sealed class AppExporterTests : IAsyncLifetime
         bench.Windows.OfUser["SHOP_KEY"] = secret;
         bench.Windows.OfUser["SHOP_COLOR"] = "planted-blue";
         bench.Windows.OfUser["NOT_READ"] = other;
-        CanvasItem card = await AddAsync(CanvasItemType.Deploy, "Server", new DeployElementCore(new DeployElementData { Projects = [new DeployProject { Id = shop, Name = "Shop", Source = bench.Projects[0].Source }] }).Save());
-        AppExporter exporter = ActivatorUtilities.CreateInstance<AppExporter>(_h.Services, _h.Workspace, (IDateTimeProvider)_h.Clock, (Func<ProgramFiles>)StandIns, (Func<string, string?>)(_ => null), (IDeployFiles)new Deploy.PretendFiles(_root), bench.Setter);
+        var project = new DeployProject { Id = shop, Name = "Shop", Source = bench.Projects[0].Source };
+        CanvasItem card = await AddAsync(CanvasItemType.Deploy, "Server", new DeployElementCore(new DeployElementData { Projects = [project] }).Save());
+        var published = new Deploy.PretendFiles(_root);
+        DeployVersion version = await published.AddAsync(card.Id, shop, "Release", (folder, _) =>
+        {
+            Deploy.ReadsFile.Copy(project.Source, folder);
+            return Task.CompletedTask;
+        });
+        card.UpdateText(new DeployElementCore(new DeployElementData { Projects = [project with { Versions = [version] }] }).Save(), _h.Clock.UtcNow);
+        await _h.Items.SaveAsync(card);
+        AppExporter exporter = ActivatorUtilities.CreateInstance<AppExporter>(_h.Services, _h.Workspace, (IDateTimeProvider)_h.Clock, (Func<ProgramFiles>)StandIns, (Func<string, string?>)(_ => null), (IDeployFiles)published, bench.Setter);
 
         ExportPlan plan = await exporter.PlanAsync(AppTarget.Card(card.Id));
         Assert.Equal((["SHOP_COLOR"], ["SHOP_KEY"]), (plan.Variables.Names.ToArray(), plan.Variables.Secrets.ToArray()), new Names());
