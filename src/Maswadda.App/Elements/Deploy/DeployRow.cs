@@ -280,7 +280,7 @@ public sealed partial class DeployRow : ObservableObject, IDeployMenu, ICardLine
     internal string? WhyNotInIis => WhyNotChanged ?? (_installed is not null && _isConnected ? null : !_isConnected ? "Connect to IIS first" : "Not deployed from this card");
 
     /// <summary>Another place needs the files that go there; a first one is only remembered.</summary>
-    private string? WhyNotPlace => WhyNotChanged ?? (_installed is not null && Newest is null ? "The card has no published files of it on this PC that could go there. Publish it first. Its pool can be changed." : null);
+    internal string? WhyNotPlace => WhyNotChanged ?? (_installed is not null && Newest is null ? "The card has no published files of it on this PC that could go there. Publish it first. Its pool can be changed." : null);
 
     private string? WhyNotCopied => WhyNotNow ?? (FolderPath.Length == 0 ? "It has no publish folder" : Newest is null ? "It has no version yet. Publish it first." : null);
 

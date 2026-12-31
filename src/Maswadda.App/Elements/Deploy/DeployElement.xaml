@@ -11,6 +11,7 @@
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployStyles.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployIis.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployViews.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployMap.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Slider and menu icon: a box that goes up to a server. -->
@@ -81,6 +82,7 @@
 
                 <Grid>
                     <ContentControl Content="{Binding Apps}" ContentTemplate="{StaticResource DeployAppsTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsApps, Converter={StaticResource BoolToVisibility}}"/>
+                    <ContentControl Content="{Binding Map}" ContentTemplate="{StaticResource DeployMapTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsMap, Converter={StaticResource BoolToVisibility}}"/>
                     <ContentControl Content="{Binding Update}" ContentTemplate="{StaticResource DeployUpdateTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsUpdate, Converter={StaticResource BoolToVisibility}}"/>
                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DeployEmptyTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsHint, Converter={StaticResource BoolToVisibility}}"/>
                     <ContentControl Content="{Binding Iis}" ContentTemplate="{StaticResource DeployIisTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsIis, Converter={StaticResource BoolToVisibility}}"/>

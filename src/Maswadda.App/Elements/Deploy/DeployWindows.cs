@@ -189,6 +189,22 @@ public sealed class DeployPlaceViewModel : ObservableObject
         Account.PropertyChanged += (_, _) => Problem = null;
     }
 
+    /// <summary>Begins with the place that the user pointed at. It keeps its path.</summary>
+    internal void Suggest(DeployWish wish)
+    {
+        if (wish.Site is null || IisPlaces.Same(wish.Site, IisPlaces.DefaultSite))
+        {
+            _kind = wish.Site is null ? DeployPlaceKind.OwnSite : DeployPlaceKind.DefaultSite;
+        }
+        else if (OtherSites.FirstOrDefault(s => IisPlaces.Same(s, wish.Site)) is { } site)
+        {
+            (_kind, _otherSite) = (DeployPlaceKind.OtherSite, site);
+        }
+
+        _pool = Pools.FirstOrDefault(p => IisPlaces.Same(p, wish.Pool)) ?? _pool;
+        _problem = FindOther() is null ? null : FindProblem();
+    }
+
     public string Project { get; }
 
     /// <summary>See the constructor.</summary>

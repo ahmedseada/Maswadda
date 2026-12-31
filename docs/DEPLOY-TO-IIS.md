@@ -129,7 +129,8 @@ is not touched. "Remove from IIS" puts it back.
 | Change its name | Double-click it, or press F2 |
 | Deploy a version again | See "Deploy again" below |
 | Put it into another application pool | Click **Live**, then its pool. Choose one that is there or **New Pool…**. No files are copied |
-| Move, copy or duplicate it | Right-click the app |
+| Move it to another website | Drag it on the map (see "The map"), or click **Live**, then its place |
+| Copy or duplicate it | Right-click the app |
 | Take it off the card | Point at it and choose **×**, or press Delete on its line. IIS is not touched |
 | Change the order | Drag it, or press Alt+Up or Alt+Down. The order holds among the apps that need something, and among the others |
 | See and manage all websites and pools | Choose **IIS** at the top of the card. See "Websites and application pools" |
@@ -137,6 +138,22 @@ is not touched. "Remove from IIS" puts it back.
 
 IIS starts and stops websites and pools, not single paths. So stopping an app under a shared website stops its pool, and the card names
 what else is in that pool first.
+
+## The map
+
+**Map** at the top of the card shows the same apps where they are: each website is an area, and the bar at its left is a pool with the apps
+in it. A pool that several apps share has a colour, the same in every website. Apps that are not in IIS yet stand above the websites.
+
+| You want to | Do this |
+|---|---|
+| See all of an app, and what it can do | Click it. A right-click has its menu |
+| Move an app to another website | Drag it there. Dropped on a pool of that website, it goes into that pool too. The window asks for the path, as it does from the menu |
+| Put it into another pool of the same website | Drag it onto the pool. It asks first. No files are copied |
+| Give a new app its place | Drag it onto a website. Nothing is deployed until you choose **Deploy** |
+| See websites without your apps | The line under the map, "3 more websites". They also show while you drag |
+| Do it without a mouse | Go to the app with Tab, open its menu with the menu key, then **Move To** or **Application Pool…** |
+
+While you hold an app, the place under it says what a drop does, or why the app can't go there. Letting go anywhere else changes nothing.
 
 ## Websites and application pools
 

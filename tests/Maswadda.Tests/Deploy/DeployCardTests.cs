@@ -916,7 +916,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     public async Task TheMenu_HasWhatTheRowHides_AndNothingForASpectator()
     {
         DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
-        Assert.Equal(["deploy.add", "deploy.publishAll", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.iisFolder", "deploy.variables", "deploy.clear"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
+        Assert.Equal(["deploy.add", "deploy.publishAll", "deploy.ask", "deploy.all", "deploy.map", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.iisFolder", "deploy.variables", "deploy.clear"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
         Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.iisFolder", "deploy.log", "deploy.backup", "deploy.settings", "deploy.variables", "deploy.rename", "deploy.place", "deploy.pool", "deploy.folder", "deploy.openFolder",
             "deploy.copyPath", "deploy.copy", "deploy.duplicate", "deploy.clear", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
         await RunAsync(card.Rows[0].DeployCommand);

@@ -20,14 +20,25 @@
         <Setter Property="HorizontalAlignment" Value="Left"/>
     </Style>
 
-    <!-- The apps, and the way to IIS. -->
+    <!-- The apps, the same apps on the map, and the way to IIS. -->
     <DataTemplate x:Key="DeploySwitchTemplate">
         <Border CornerRadius="7" Padding="1" Background="{StaticResource ElementInsetBrush}">
             <StackPanel Orientation="Horizontal">
-                <Button x:Name="Apps" Content="Apps" Command="{Binding ShowAppsCommand}" Style="{StaticResource DeployLinkStyle}" Padding="7,2" Background="{DynamicResource ControlHoverBrush}"/>
+                <Button x:Name="Apps" Content="Apps" Command="{Binding ShowAppsCommand}" Style="{StaticResource DeployLinkStyle}" Padding="7,2"/>
+                <Button x:Name="Map" Content="Map" Command="{Binding ShowMapCommand}" Style="{StaticResource DeployLinkStyle}" Padding="7,2" ToolTip="The websites with the apps in them. Drag an app to move it."/>
                 <Button Content="IIS" Command="{Binding ShowIisCommand}" Style="{StaticResource DeployLinkStyle}" Padding="7,2" ToolTip="Every website and application pool of this computer"/>
             </StackPanel>
         </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding ShowsMap}" Value="False">
+                <Setter TargetName="Apps" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                <Setter TargetName="Apps" Property="AutomationProperties.ItemStatus" Value="Shown"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ShowsMap}" Value="True">
+                <Setter TargetName="Map" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                <Setter TargetName="Map" Property="AutomationProperties.ItemStatus" Value="Shown"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- One button does what waits. With apps chosen the line is about those. -->

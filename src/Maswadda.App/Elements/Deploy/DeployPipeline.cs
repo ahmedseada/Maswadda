@@ -105,6 +105,8 @@ public sealed class DeployColumns : Panel
 {
     public static readonly DependencyProperty ColumnFromProperty = DependencyProperty.Register(nameof(ColumnFrom), typeof(double), typeof(DeployColumns), new FrameworkPropertyMetadata(370d, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+    public static readonly DependencyProperty FillsProperty = DependencyProperty.Register(nameof(Fills), typeof(bool), typeof(DeployColumns), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
     private const double Gap = 8;
 
     private Dictionary<UIElement, int> _columnOf = [];
@@ -115,6 +117,13 @@ public sealed class DeployColumns : Panel
     {
         get => (double)GetValue(ColumnFromProperty);
         set => SetValue(ColumnFromProperty, value);
+    }
+
+    /// <summary>A few children share the whole width, instead of leaving columns empty.</summary>
+    public bool Fills
+    {
+        get => (bool)GetValue(FillsProperty);
+        set => SetValue(FillsProperty, value);
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -153,7 +162,7 @@ public sealed class DeployColumns : Panel
 
     private (int Count, double Each) Columns(double width)
     {
-        int count = Math.Max(1, (int)((width + Gap) / (ColumnFrom + Gap)));
+        int count = Math.Max(1, Math.Min((int)((width + Gap) / (ColumnFrom + Gap)), Fills ? InternalChildren.Count : int.MaxValue));
         double dots = VisualTreeHelper.GetDpi(this).DpiScaleX, gap = Math.Ceiling(Gap * dots) / dots;
         return (count, Math.Max(0, Math.Floor((width - (gap * (count - 1))) / count * dots) / dots)); // in whole dots: a child rounds up what it needs, and would be cut off otherwise
     }
