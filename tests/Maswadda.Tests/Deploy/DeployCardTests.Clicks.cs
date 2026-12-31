@@ -35,11 +35,11 @@ public sealed partial class DeployCardTests
 
         // Not connected: what needs IIS says so, on hover and in the menu.
         await RunAsync(card.RefreshCommand);
-        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Log", true, "Log"), ("Versions", true, "Versions"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
+        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Publish", true, "Publish"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Log", true, "Log"), ("Versions", true, "Versions"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
         Assert.Equal(
         [
             "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", "Log", "Versions", "Set Up", "- Environment Variables…: It has no version yet. Publish it first: its published files are scanned.", "Rename",
-            "Choose Place…", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Remove from This Card…"
+            "Choose Place…", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Clear Published", "Remove from This Card…"
         ], await MenuAsync(0));
 
         // The button and the first publish ask, in the card.
@@ -49,7 +49,7 @@ public sealed partial class DeployCardTests
         Assert.False(card.HasAsk);
         await PickAsync(0, "Publish…");
         Assert.Equal(DeployAct.Publish, card.Ask!.Act);
-        await ClickInCardAsync("Publish");
+        await ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && b.DataContext == card.Ask && NameOf(b) == "Publish"));
         await Eventually.TrueAsync(() => fresh.Project.Versions.Count == 1 && !fresh.IsBusy);
         Assert.Equal((0, 0), (_iis.Connects, _iis.Taken().Length));
         await PickAsync(0, "Publish");
@@ -83,7 +83,7 @@ public sealed partial class DeployCardTests
         List<string> opened = [];
         card.OpenAddress = opened.Add;
 
-        Assert.Equal([("Publish or deploy", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Log", true), ("Versions", true), (RemoveIt, true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
+        Assert.Equal([("Publish or deploy", true), ("Republish", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Log", true), ("Versions", true), (RemoveIt, true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
         await ClickAsync(0, "Stop");
         await Eventually.TrueAsync(() => row.StateText == "Stopped" && row.ToggleCommand.CanExecute(null));
         Assert.Contains("- Deploy: The newest version is live already", await MenuAsync(0));
@@ -213,7 +213,7 @@ public sealed partial class DeployCardTests
         await PickAsync(0, "Publish");
         await Eventually.TrueAsync(() => row.IsBusy);
         await HiddenDesktop.SettleAsync();
-        Assert.Equal([("Cancel", true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
+        Assert.Equal([("Cancel", true), ("Log", true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
         string[] busy = await MenuAsync(0);
         Assert.Equal("Cancel", busy[0]);
         const string why = ": It is being published";
@@ -239,7 +239,7 @@ public sealed partial class DeployCardTests
         card.HeldBy = "Sam";
         await Eventually.TrueAsync(() => card.IsHeld != wasHeld && !card.CanUse);
         await HiddenDesktop.SettleAsync();
-        Assert.All((await ButtonsAsync(0)).Where(b => b.Name is "Publish or deploy" or "Stop" or "Restart" or RemoveIt), b => Assert.Equal((false, "The card can't be changed now"), (b.IsEnabled, b.Tip)));
+        Assert.All((await ButtonsAsync(0)).Where(b => b.Name is "Publish or deploy" or "Republish" or "Stop" or "Restart" or RemoveIt), b => Assert.Equal((false, "The card can't be changed now"), (b.IsEnabled, b.Tip)));
         Assert.Empty(row.BuildMenu());
     });
 

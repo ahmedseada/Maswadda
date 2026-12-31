@@ -3,6 +3,7 @@ using System.Globalization;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Deploy;
+using Maswadda.Application.Validation;
 
 namespace Maswadda.Tests.Deploy;
 
@@ -206,9 +207,12 @@ internal sealed class PretendIis : IIisManager
     {
         lock (_gate)
         {
-            return Task.FromResult<IReadOnlyList<DeployLogLine>>([.. Log]);
+            return LogGate?.Task ?? Task.FromResult<IReadOnlyList<DeployLogLine>>([.. Log]);
         }
     }
+
+    /// <summary>When set, the log waits for it, as behind a long deploy.</summary>
+    public TaskCompletionSource<IReadOnlyList<DeployLogLine>>? LogGate { get; set; }
 
     public void Say(DeployLogLine line)
     {
@@ -392,12 +396,16 @@ internal sealed class PretendPublisher : IDeployPublisher
 
     public List<PublishRequest> Requests { get; } = [];
 
+    /// <summary>Of the last publish, for more lines while it waits.</summary>
+    public IProgress<string>? Output { get; private set; }
+
     public Task<PublishChoices> LookAsync(string source, CancellationToken ct = default) =>
         source.Contains("nothing", StringComparison.Ordinal) ? throw new DeployException("There is no project in this folder.") : Task.FromResult(Choices with { Name = Path.GetFileName(source) });
 
     public async Task PublishAsync(PublishRequest request, IProgress<string> output, CancellationToken ct = default)
     {
         Requests.Add(request);
+        Output = output;
         output.Report("Building…");
         if (Gate is not null)
         {
@@ -481,6 +489,70 @@ internal sealed class PretendPublishFolder : IPublishFolder
         Directory.Move(old, now);
         _ours[now] = projectId;
         return Task.FromResult(true);
+    }
+
+    public Exception? RemoveFails { get; set; }
+
+    /// <summary>When set, a removal waits for it.</summary>
+    public TaskCompletionSource? RemoveGate { get; set; }
+
+    public ClearableFolder? Look(string root, string name, Guid projectId, string source, CancellationToken ct = default) =>
+        Real is not null ? Real.Look(root, name, projectId, source, ct)
+        : Path.Combine(root, name) is var folder && Directory.Exists(folder) ? new ClearableFolder(folder, 1, 7, _ours.GetValueOrDefault(folder) == projectId ? null : $"{folder} has files that Maswadda did not put there.") : null;
+
+    public async Task<bool> RemoveAsync(string root, string name, Guid projectId, string source, CancellationToken ct = default)
+    {
+        if (Real is not null)
+        {
+            return await Real.RemoveAsync(root, name, projectId, source, ct);
+        }
+
+        if (RemoveGate is not null)
+        {
+            await RemoveGate.Task.WaitAsync(ct);
+        }
+
+        if (RemoveFails is not null)
+        {
+            throw RemoveFails;
+        }
+
+        Directory.Delete(Path.Combine(root, name), recursive: true);
+        return true;
+    }
+}
+
+/// <summary>Takes folders into a folder of the test: nothing of a test comes into the user's Recycle Bin.</summary>
+internal sealed class PretendBin(string folder) : IRecycleBin
+{
+    public List<string> Taken { get; } = [];
+
+    public DeployException? Fails { get; set; }
+
+    public void Put(string path)
+    {
+        if (Fails is not null)
+        {
+            throw Fails;
+        }
+
+        Directory.CreateDirectory(folder);
+        Directory.Move(path, Path.Combine(folder, $"{Taken.Count}"));
+        Taken.Add(path);
+    }
+}
+
+/// <summary>Says which files a repository keeps; null for a git that does not answer.</summary>
+internal sealed class PretendGit : ISandboxedCommandRunner
+{
+    public string? Answer { get; set; } = string.Empty;
+
+    public string? Folder { get; private set; }
+
+    public Task<SandboxRunResult> RunAsync(SandboxCommand command, IProgress<string>? output = null, CancellationToken ct = default)
+    {
+        Folder = command.WorkingDirectory;
+        return Task.FromResult(Answer is null ? SandboxRunResult.Refused("no git") : new SandboxRunResult(0, false, false, Answer, false, TimeSpan.Zero));
     }
 }
 

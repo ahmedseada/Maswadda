@@ -17,10 +17,11 @@ public sealed class DeployPanel : Border
     public static readonly DependencyProperty RefreshCommandProperty = DependencyProperty.Register(nameof(RefreshCommand), typeof(ICommand), typeof(DeployPanel));
     public static readonly DependencyProperty WatchCommandProperty = DependencyProperty.Register(nameof(WatchCommand), typeof(ICommand), typeof(DeployPanel));
     public static readonly DependencyProperty IsWideProperty = DependencyProperty.Register(nameof(IsWide), typeof(bool), typeof(DeployPanel), new PropertyMetadata(true));
+    public static readonly DependencyProperty IsRoomyProperty = DependencyProperty.Register(nameof(IsRoomy), typeof(bool), typeof(DeployPanel), new PropertyMetadata(true));
 
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(4);
 
-    private const double WideFrom = 360;
+    private const double WideFrom = 360, RoomyFrom = 420;
 
     private bool _wasSeen;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Background) { Interval = Every };
@@ -69,11 +70,15 @@ public sealed class DeployPanel : Border
     /// <summary>There is place for the addresses.</summary>
     public bool IsWide => (bool)GetValue(IsWideProperty);
 
+    /// <summary>There is place for every button of a row beside the project's name.</summary>
+    public bool IsRoomy => (bool)GetValue(IsRoomyProperty);
+
     protected override Size MeasureOverride(Size constraint)
     {
         if (!double.IsInfinity(constraint.Width))
         {
             SetValue(IsWideProperty, constraint.Width >= WideFrom);
+            SetValue(IsRoomyProperty, constraint.Width >= RoomyFrom);
         }
 
         return base.MeasureOverride(constraint);

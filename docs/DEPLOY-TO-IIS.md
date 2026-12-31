@@ -28,6 +28,19 @@ also copied to `<publish folder>\<name of the project>`, also when you publish f
 versions and "Switch back" go on. Renaming a project renames its folder there, if the card made it. If the copy fails, the card says why
 and the version is still in the card. The path stays on this PC: an export or a shared card doesn't have it.
 
+### Clear what was published
+
+**Clear published** at the bottom of the card (a bin on a narrow card) is for all projects of the list; right-click a project for that one
+alone. It names every folder and its size, and what stays and why, and asks before it deletes. IIS is never touched.
+
+| From | What goes | What stays |
+|---|---|---|
+| The publish folder | The project's folder there, for good | A folder with a file that you added or changed, or that Maswadda did not make |
+| The source folders | `bin\…\publish` of a .NET project, and the output folder of an npm project, such as `dist`. Into the Recycle Bin | The source. Also a folder that git keeps, that looks like source, or that has a link in it, and one on a drive without a Recycle Bin |
+| This card | The stored versions, for good. The project says "Not published" | The version that IIS runs. Connect first when the project has a place in IIS |
+
+A project that is being published or deployed is left out. **Cancel** on a project's line stops that one; the button stops all of them.
+
 ### Lists
 
 The menu at the top of the card holds lists, such as "Test server" and "Customer". Each has its own projects, places and publish folder.
@@ -59,6 +72,8 @@ Something that no Deploy card made is replaced only after you say yes to its nam
 |---|---|
 | See how the projects are | Look at the card. It asks IIS while you can see it. Right-click, **Refresh** asks at once |
 | Know why one does not run | Click its red state, or open its log |
+| Build one again | Point at the project and choose **Republish**, beside "Publish or deploy". It asks nothing and does not touch IIS. On a narrower card: right-click, **Publish** |
+| Follow a publish or deploy | Choose the log beside **Cancel** while it runs. New lines come by themselves |
 | Start, stop, restart, open, see the log | Point at the project. A button that can't be used says why |
 | Start or stop everything | **Start all** and **Stop all** at the top |
 | Change its name, environment, folder, place or account | Click its name |

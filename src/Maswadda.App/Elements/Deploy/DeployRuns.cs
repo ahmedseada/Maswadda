@@ -21,10 +21,13 @@ public sealed class DeployRun
     private readonly Lock _gate = new();
     private readonly List<DeployLogLine> _lines = [];
 
-    internal DeployRun(DeployState state) => State = state;
+    internal DeployRun(DeployState state, bool isClearing = false) => (State, IsClearing) = (state, isClearing);
 
     /// <summary><see cref="DeployState.Publishing"/> or <see cref="DeployState.Deploying"/>.</summary>
     public DeployState State { get; }
+
+    /// <summary>It deletes what was published, and makes nothing.</summary>
+    public bool IsClearing { get; }
 
     /// <summary>What the user has to know also when all went well: IIS does not say it again.</summary>
     public string? Warnings { get; private set; }
@@ -447,10 +450,10 @@ public sealed class DeployRuns : IDisposable
 
     /// <summary>Runs in the background and goes on when the pad is closed. One project does one thing at a time.</summary>
     /// <returns>True when it was done; a failure is in <see cref="DeployRun.Error"/>.</returns>
-    public async Task<bool> RunAsync(Guid project, DeployState state, Func<DeployRun, CancellationToken, Task> work)
+    public async Task<bool> RunAsync(Guid project, DeployState state, Func<DeployRun, CancellationToken, Task> work, bool isClearing = false)
     {
         ArgumentNullException.ThrowIfNull(work);
-        var run = new DeployRun(state);
+        var run = new DeployRun(state, isClearing);
         if (state == DeployState.Deploying && Find(project) is { State: DeployState.Publishing, IsOver: true, Error: null, Warnings: { } warnings })
         {
             run.Warn(warnings); // what the publish before it said is still true
@@ -461,7 +464,11 @@ public sealed class DeployRuns : IDisposable
             return false;
         }
 
-        DeployStates.Set(project, state);
+        if (!isClearing)
+        {
+            DeployStates.Set(project, state);
+        }
+
         Changed?.Invoke(project);
         try
         {

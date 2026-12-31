@@ -160,6 +160,115 @@ public sealed class PublishFolder(MaswaddaStorageOptions options) : IPublishFold
         }
     }, ct);
 
+    public ClearableFolder? Look(string root, string name, Guid projectId, string source, CancellationToken ct = default)
+    {
+        string target = Path.Combine(root ?? string.Empty, name ?? string.Empty);
+        try
+        {
+            if (ProblemOfText(root!, name!, out string clean) is { } wrong)
+            {
+                return new ClearableFolder(target, 0, 0, wrong);
+            }
+
+            Reach(clean, ct);
+            target = Path.Combine(clean, name!);
+            if (!Directory.Exists(target))
+            {
+                return null;
+            }
+
+            PublishMark mark = PublishMark.Read(clean);
+            if (mark.Find(name!) is null && !PublishPlaces.IsLink(target) && !Directory.EnumerateFileSystemEntries(target).Any())
+            {
+                return null; // an empty folder of the user
+            }
+
+            string? why = WhyNotRemoved(clean, name!, projectId, source, mark, ct);
+            List<PublishedFile> files = PublishPlaces.IsLink(target) ? [] : Walk(target, _ => { }, ct);
+            return new ClearableFolder(target, files.Count, files.Sum(f => f.Bytes), why);
+        }
+        catch (DeployException ex)
+        {
+            return new ClearableFolder(target, 0, 0, ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new ClearableFolder(target, 0, 0, $"{target} can't be read: {ex.Message}");
+        }
+    }
+
+    public Task<bool> RemoveAsync(string root, string name, Guid projectId, string source, CancellationToken ct = default) => Task.Run(async () =>
+    {
+        if (ProblemOfText(root, name, out string clean) is { } wrong)
+        {
+            throw new DeployException(wrong);
+        }
+
+        string target = Path.Combine(clean, name);
+        try
+        {
+            Reach(clean, ct);
+            if (!Directory.Exists(target))
+            {
+                return false;
+            }
+
+            PublishWork work = PublishWork.Start(name);
+            try
+            {
+                using (await PublishMark.LockAsync(clean, LockLimit, ct).ConfigureAwait(false))
+                {
+                    PublishMark mark = PublishMark.Read(clean);
+                    RemoveLeft(clean, mark);
+                    if (WhyNotRemoved(clean, name, projectId, source, mark, ct) is { } why)
+                    {
+                        throw new DeployException(why);
+                    }
+
+                    // Aside first, in one step: a folder in use stays whole, and after a crash it goes back.
+                    FilledFolder? filled = mark.Find(name);
+                    mark.Works.Add(work);
+                    mark.Write(clean);
+                    try
+                    {
+                        await MoveAsync(target, work.OldIn(clean), ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        throw new DeployException($"{target} could not be deleted. {WhoHolds(target, filled, ex)}", ex);
+                    }
+
+                    mark.Set(name, null);
+                    mark.Works[^1] = work with { Done = true };
+                    mark.Write(clean);
+                }
+            }
+            finally
+            {
+                work.End();
+                await CleanAsync(clean).ConfigureAwait(false);
+            }
+
+            return !Directory.Exists(work.OldIn(clean)) ? true
+                : throw new DeployException($"It is not in {target} any more, but some of its files are still in {work.OldIn(clean)}. The next publish deletes them.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DeployException($"{target} could not be deleted: {ex.Message}", ex);
+        }
+    }, ct);
+
+    /// <summary>The folder is there. An empty one that Maswadda did not make is the user's too.</summary>
+    private string? WhyNotRemoved(string clean, string name, Guid projectId, string source, PublishMark mark, CancellationToken ct)
+    {
+        string target = Path.Combine(clean, name);
+        return PublishPlaces.ProblemOfPlace(clean, target, options.DataDirectory, source)
+            ?? (mark.Find(name) is not { } filled ? Directory.EnumerateFileSystemEntries(target).Any() ? $"{target} has files that Maswadda did not put there." : $"{target} was not made by Maswadda."
+                : filled.ProjectId != projectId ? $"{target} holds the files of another project."
+                : ChangedIn(target, filled, ct) is { } changed ? $"“{changed}” in {target} was changed or added after the last publish."
+                : null);
+    }
+
     private string Checked(string root, string name, Guid projectId, string source, CancellationToken ct) =>
         ProblemOf(root, name, projectId, source, out string clean, ct) is { } problem ? throw new DeployException(problem) : clean;
 
