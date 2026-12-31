@@ -247,7 +247,7 @@ public sealed partial class DeployCardTests
             card.UpdateSizeFromResize(width, 420, _h.Clock.UtcNow);
             await HiddenDesktop.SettleAsync();
             Button[] top = [.. SmallCard.In<Button>(_padControl).Where(b => b.IsVisible && b.DataContext == card && SmallCard.In<DeployPanel>(_padControl).Single().IsAncestorOf(b))];
-            Assert.Equal(["Update 1", "Apps", "IIS", "Add an app", "More for the card"], top.Select(NameOf).OrderBy(n => Array.IndexOf(["Update 1", "Apps", "IIS", "Add an app", "More for the card"], n)));
+            Assert.Equal(["Update 1", "Apps", "Map", "IIS", "Add an app", "More for the card"], top.Select(NameOf).OrderBy(n => Array.IndexOf(["Update 1", "Apps", "Map", "IIS", "Add an app", "More for the card"], n)));
             Rect[] places = [.. top.Select(b => b.TransformToAncestor(_padControl).TransformBounds(new Rect(b.RenderSize)))];
             Rect whole = SmallCard.In<DeployPanel>(_padControl).Single() is var panel ? panel.TransformToAncestor(_padControl).TransformBounds(new Rect(panel.RenderSize)) : default;
             Assert.All(places, (p, i) => Assert.True(p.Width > 14 && whole.Contains(p) && places.Skip(i + 1).All(o => Rect.Intersect(p, o) is { Width: < 1 } or { IsEmpty: true }), $"{NameOf(top[i])} at {width}: {p} in {whole}"));
