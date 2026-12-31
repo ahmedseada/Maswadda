@@ -255,8 +255,29 @@ you can change them, the account and the variables. **Deploy All…** has a tick
 
 - The files go into a clean folder, so nothing of the old one is mixed in. The old files are deleted only when the new ones have run.
 - If the copy fails, or the app worked before and does not start now, what ran before goes on.
-- Files that somebody changed or added in the live folder since the deploy are lost. The question says how many there are and names some.
+- Published files that somebody changed in the live folder since the deploy are as published again. The question says how many there are
+  and names some. What the app wrote itself stays, see [Files that the app writes](#files-that-the-app-writes).
 - The backup stays as it is. It is not replaced by a copy of the same version.
+
+## Files that the app writes
+
+Uploads, a SQLite database, `App_Data`: files that came into the app's folder after its deploy go along into the version that runs next,
+with every deploy, with **Restore**, and to another place. The steps say how many were kept.
+
+- An app may only read its own folder, so by itself it can write nothing there. Give the account of its pool the right to write into the
+  folders that need it, for example `App_Data`. That right goes along too. In another pool, give it again.
+- A file at a path where the new version has one of its own does not go along, nor a published file that somebody changed on the server. A
+  step names them as a warning, and the backup has them. So do not publish your database with the app, or it is replaced every time.
+- The files are copied while the app still runs. Then it is closed for a moment (`app_offline.htm`, visitors get 503), so that a database is
+  copied only when nobody writes to it any more, and the new version starts only when all is there. This happens only to apps that
+  have such files. A new version that is not in its folder yet does it a second time, which on the same drive needs no copy.
+- When a program does not let go of such a file, what ran before goes on, and the message names the file. The same when there is not
+  enough space for the files: the deploy says so before it changes anything.
+- **Restore** brings the newest files into the backup, also what the app deleted meanwhile is gone there. Only from a version that never
+  started nothing is taken: the backup has its files as they were before it.
+- Not carried over: the output of the app, which has a folder of its own, and links to other places.
+- What a version from an earlier Maswadda, or an app that no Deploy card made, wrote itself is not known. Nothing goes along then, a warning
+  says so, and the backup has all of it.
 
 ## "IIS has … from another card"
 
@@ -276,7 +297,8 @@ backup, and replaces the backup from before. So the server has the live version 
 Point at a project and choose **Backup**. It shows what is live, a newer publish on the card if there is one, and the **Last working version**
 with its date and size.
 
-- **Restore** puts the backup live. What ran until then becomes the backup, so you can go forth again. If it did not work, it is deleted.
+- **Restore** puts the backup live. What ran until then becomes the backup, so you can go forth again. If it did not work, it is deleted,
+  unless only it has something that was changed or written on the server.
 - **Delete** deletes the backup after a question. The live version always stays.
 - A version of a Deploy card is kept as it is on the disk, with what was changed in its folder. Deploying the same version again leaves the
   backup alone.

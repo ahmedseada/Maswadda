@@ -108,20 +108,21 @@ public sealed class IisHomeTests : IDisposable
         Assert.Equal(["Shop"], Directory.GetFileSystemEntries(_b.WwwRoot).Select(Path.GetFileName));
 
         DeployStatus back = await _b.Work.SwitchAsync(_id, "v2", CancellationToken.None);
-        Assert.Equal((DeployState.Running, "v2", InWwwRoot, "2"), (back.State, back.LiveVersion, Live, await File.ReadAllTextAsync(Path.Combine(Live, "changed.txt"))));
+        Assert.Equal((DeployState.Running, "v2", InWwwRoot, "3"), (back.State, back.LiveVersion, Live, await File.ReadAllTextAsync(Path.Combine(Live, "changed.txt"))));
         ChangedFiles changed = _b.Work.Changed(_id, CancellationToken.None);
-        Assert.Equal((true, 1), (changed.IsKnown, changed.Count)); // the dates went along
+        Assert.Equal((true, 0), (changed.IsKnown, changed.Count)); // the dates went along
         Assert.Equal(["v2", "v3"], _b.VersionsOf(_id));
         Assert.Equal(_b.OwnFolder(_id), Path.GetDirectoryName(_b.FolderOf(_id, "v3")));
 
         // The same version again, and the backup deleted.
         await DeployAsync(2);
-        Assert.False(File.Exists(Path.Combine(Live, "changed.txt")));
+        Assert.Equal("3", await File.ReadAllTextAsync(Path.Combine(Live, "changed.txt")));
         _b.Work.DeleteVersion(_id, "v3");
         Assert.Equal((InWwwRoot, 1), (Live, _b.VersionsOf(_id).Length));
 
+        // What did not come from a deploy is not deleted.
         _b.Work.Remove(_id);
-        Assert.Empty(Directory.GetFileSystemEntries(_b.WwwRoot));
+        Assert.Equal([Path.Combine(InWwwRoot, "changed.txt")], Directory.EnumerateFiles(_b.WwwRoot, "*", SearchOption.AllDirectories));
         Assert.Empty(Directory.EnumerateFiles(_b.Places.Installed, "*", SearchOption.AllDirectories));
         Assert.Contains(_b.Places.Installed, had.Select(f => Path.GetDirectoryName(Path.GetDirectoryName(f))!)); // where a new version runs first
     }

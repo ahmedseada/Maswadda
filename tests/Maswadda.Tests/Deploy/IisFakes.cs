@@ -475,6 +475,15 @@ internal sealed class IisWorkbench : IDisposable
     /// <summary>As after a restart of the helper: only the files and IIS know anything.</summary>
     public void Restart() => Work = NewWork();
 
+    /// <summary>As after a PC that went off: the helper is started anew, and no process lives.</summary>
+    public Task RestartPcAsync()
+    {
+        Iis.Processes.Clear();
+        Restart();
+        Work.Open();
+        return Work.ResumeAsync(CancellationToken.None);
+    }
+
     public string Net(string name, string? model = "inprocess")
     {
         string folder = Directory.CreateDirectory(Path.Combine(Root, "Sources", $"{name}{_made++}")).FullName;

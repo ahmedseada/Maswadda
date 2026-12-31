@@ -62,7 +62,7 @@ public sealed class DeployWindowTests
             await PictureAsync(new DeployPlaceWindow(new DeployPlaceViewModel("Shop API", Picture, null, null, isThere: false) { IsDefaultSite = true, Path = "/" }), "place-replaces", theme);
 
             var again = new DeployPlaceViewModel("Shop API", Picture, new DeployTarget("Default Web Site", "/shop", 80, "", Picture.Pools[0].Name), null, isThere: true);
-            again.ShowAgain("5 files were changed or added there since the deploy and will be deleted: appsettings.json, a.txt, files\\b.txt…", new RelayCommand(() => { }), new RelayCommand(() => { }));
+            again.ShowAgain("5 published files were changed there since the deploy and will be as published again: appsettings.json, a.txt, files\\b.txt…", new RelayCommand(() => { }), new RelayCommand(() => { }));
             await PictureAsync(new DeployPlaceWindow(again), "place-again", theme);
 
             DeployPlaceViewModel question = New();
