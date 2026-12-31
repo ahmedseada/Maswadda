@@ -39,9 +39,9 @@ internal sealed partial class FakeIis : IIisStore
     /// <summary>What was asked while a process from before still lived.</summary>
     public int AskedTooEarly { get; private set; }
 
-    public FakeIis WithDefaultSite()
+    public FakeIis WithDefaultSite(string? folder = null)
     {
-        Sites.Add(new StoredSite("Default Web Site", _ids++, IisRunState.Started, [new("http", "*", 80, "")], [new("/", "DefaultAppPool", @"C:\inetpub\wwwroot")]));
+        Sites.Add(new StoredSite("Default Web Site", _ids++, IisRunState.Started, [new("http", "*", 80, "")], [new("/", "DefaultAppPool", folder ?? @"C:\inetpub\wwwroot")]));
         return this;
     }
 
@@ -421,6 +421,7 @@ internal sealed class IisWorkbench : IDisposable
     public IisWorkbench()
     {
         Places = new DeployPlaces(Path.Combine(Root, "Maswadda"), Path.Combine(Root, "Data", "Deploy"));
+        Iis = new FakeIis().WithDefaultSite(Directory.CreateDirectory(WwwRoot).FullName);
         Probe = new FakeProbe(Iis);
         Work = NewWork();
         Work.Open();
@@ -430,7 +431,10 @@ internal sealed class IisWorkbench : IDisposable
 
     public DeployPlaces Places { get; }
 
-    public FakeIis Iis { get; } = new FakeIis().WithDefaultSite();
+    /// <summary>The folder of Default Web Site.</summary>
+    public string WwwRoot => Path.Combine(Root, "wwwroot");
+
+    public FakeIis Iis { get; }
 
     public FakeRights Rights { get; } = new();
 
@@ -485,6 +489,9 @@ internal sealed class IisWorkbench : IDisposable
     public Task<DeployStatus> DeployAsync(DeployRequest request, List<string>? steps = null) => Work.DeployAsync(request, s => steps?.Add(s), CancellationToken.None);
 
     public string LiveFolder(string site, string path) => Iis.Sites.Single(s => s.Name == site).At(path)!.Folder;
+
+    /// <summary>The project's folder of Maswadda, with its output and the copies of what was there before.</summary>
+    public string OwnFolder(Guid project) => Directory.GetDirectories(Places.Installed, $"*-{project.ToString("N")[..12]}").Single();
 
     public void Dispose() => Directory.Delete(Root, recursive: true);
 

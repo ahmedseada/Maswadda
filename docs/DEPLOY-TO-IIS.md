@@ -182,6 +182,19 @@ that folder too, with its `web.config`, until the next deploy. Apps that share a
 read the other's. Give an app with a password a pool of its own. An export holds only the names of secrets, unless you tick
 **Include these secret values**.
 
+## Where the files go
+
+| The app is | Its folder |
+|---|---|
+| Under Default Web Site, such as `/shop` | `C:\inetpub\wwwroot\Shop`, or wherever Default Web Site has its folder |
+| At a website of its own, or below one | `C:\inetpub\Shop`. In wwwroot its files would be below Default Web Site too |
+
+Each version has a folder of its own in it, so a deploy goes over at once and can go back. The live version and the backup are there; the
+backup is closed like the live version. If a folder with this name is there already, the new one gets a number behind its name, and yours is
+not touched. The output of the apps, and the copy of an app that was there before Maswadda, are in `C:\inetpub\Maswadda`. An app that was
+deployed there by an earlier Maswadda runs on, and moves with its next deploy. A card exported by an earlier Maswadda does not know the new
+folders: export it again before you use it on the same server.
+
 ## Open its folder in IIS
 
 Point at a project and choose the folder button, or **Open Folder in IIS** in its menu. It opens the folder that IIS runs the project from.

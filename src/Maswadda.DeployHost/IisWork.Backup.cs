@@ -14,7 +14,8 @@ internal sealed partial class IisWork
 
     /// <param name="Folder">The name of its folder in that of the project.</param>
     /// <param name="TheirPool">The pool that it ran in, when it was there before Maswadda; null for a version of ours.</param>
-    private sealed record Kept(DeployVersion Version, string Folder, string? TheirPool);
+    /// <param name="Home">See <see cref="InstalledEntry.Homes"/>.</param>
+    private sealed record Kept(DeployVersion Version, string Folder, string? TheirPool, string? Home = null);
 
     /// <summary>
     /// What stays as the backup when <paramref name="next"/> goes live. Only what is known not to work leaves the backup from before in its
@@ -56,7 +57,7 @@ internal sealed partial class IisWork
 
             // The one that goes live can be the backup already. It stays, under a name of its own.
             return new Kept(kept.Id == next ? kept with { Id = next.Length <= 72 ? next + ".before" : next[..72] + ".before" } : kept, before.Folders[version],
-                before.IsTheirs(version) ? (version == ran ? there?.Pool : null) ?? before.Project.PoolOf(version) : null);
+                before.IsTheirs(version) ? (version == ran ? there?.Pool : null) ?? before.Project.PoolOf(version) : null, before.Homes?.GetValueOrDefault(version));
         }
     }
 
@@ -70,7 +71,7 @@ internal sealed partial class IisWork
             string from = new DirectoryInfo(there.Folder).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? there.Folder;
             string[] others =
             [
-                .. now.Sites.SelectMany(s => s.Applications.Select(a => a.Folder).Concat(s.Shown ?? [])).Append(places.Installed)
+                .. now.Sites.SelectMany(s => s.Applications.Select(a => a.Folder).Concat(s.Shown ?? [])).Append(places.Installed).Concat(_list.All().SelectMany(HomesOf))
                     .Where(f => f.Length > 0 && Names.IsIn(f, there.Folder) && !Names.Same(Path.TrimEndingDirectorySeparator(f), Path.TrimEndingDirectorySeparator(there.Folder)))
                     .Select(f => Path.TrimEndingDirectorySeparator(Path.Combine(from, Path.GetRelativePath(there.Folder, f))))
             ];
@@ -137,7 +138,7 @@ internal sealed partial class IisWork
 
     /// <summary>The same version was deployed again and does not start, for example with a new variable or in another pool: what ran goes on.</summary>
     /// <returns>What to throw.</returns>
-    private async Task<DeployException> PutBackAsync(InstalledEntry before, StoredApplication there, Undo undo, string? reason, Action<string> step, CancellationToken ct)
+    private async Task<DeployException> PutBackAsync(InstalledEntry before, StoredApplication there, Undo undo, string? reason, string tried, Action<string> step, CancellationToken ct)
     {
         step("It does not start, so the files from before run again");
         Handover handover = BeginHandover(there.Pool);
@@ -148,7 +149,7 @@ internal sealed partial class IisWork
         }
 
         await FinishAsync(before, handover, step, ct).ConfigureAwait(false);
-        CleanUp(ProjectOf(before));
+        CleanUp(ProjectOf(before), tried);
         return problem;
     }
 
@@ -173,7 +174,8 @@ internal sealed partial class IisWork
             TheirPool = entry.IsTheirs(version) ? null : entry.Project.TheirPool
         },
         Folders = entry.Folders.Where(f => f.Key != version).ToDictionary(),
-        Times = entry.Times?.Where(t => t.Key != version).ToDictionary()
+        Times = entry.Times?.Where(t => t.Key != version).ToDictionary(),
+        Homes = entry.Homes?.Where(h => h.Key != version).ToDictionary()
     };
 
     /// <summary>The pool may read the version. Files that were there before keep whoever could read them.</summary>
