@@ -19,7 +19,7 @@ public sealed class DeployFilesTests : IDisposable
     public void Dispose() => Directory.Delete(_data, recursive: true);
 
     [Fact]
-    public async Task TheThreeNewestStay_AndIdsSortByDate_AlsoWhenTheClockGoesBack()
+    public async Task OnlyTheNewestStays_AndIdsSortByDate_AlsoWhenTheClockGoesBack()
     {
         List<DeployVersion> versions = [await AddAsync(), await AddAsync()];
         _clock.UtcNow -= TimeSpan.FromHours(1);
@@ -28,13 +28,36 @@ public sealed class DeployFilesTests : IDisposable
         versions.Add(await AddAsync());
         Assert.Equal(versions.Select(v => v.Id), versions.Select(v => v.Id).Distinct().Order(StringComparer.Ordinal));
         Assert.Equal((2, 3L, "staging"), (versions[0].Files, versions[0].Bytes, versions[0].Environment));
-        Assert.Equal([false, true, true, true], versions.Select(v => Directory.Exists(_files.FolderOf(_card, _project, v.Id))));
+        Assert.Equal([false, false, false, true], versions.Select(v => Directory.Exists(_files.FolderOf(_card, _project, v.Id))));
 
-        await _files.DeleteAsync(_card, _project, versions[1].Id);
-        await _files.DeleteAsync(_card, _project, versions[1].Id); // gone already
+        // Versions from a time when the card kept more go with the next one.
+        Directory.CreateDirectory(_files.FolderOf(_card, _project, versions[1].Id));
         Assert.Equal(2, Directory.GetDirectories(Path.GetDirectoryName(_files.FolderOf(_card, _project, versions[1].Id))!).Length);
+        versions.Add(await AddAsync());
+        Assert.Equal([_files.FolderOf(_card, _project, versions[^1].Id)], Directory.GetDirectories(Path.GetDirectoryName(_files.FolderOf(_card, _project, versions[1].Id))!));
+        await _files.DeleteAsync(_card, _project, versions[^1].Id);
+        await _files.DeleteAsync(_card, _project, versions[^1].Id); // gone already
         await _files.DeleteCardAsync(_card);
         Assert.Empty(Directory.GetDirectories(Path.Combine(_data, "Deploy")));
+    }
+
+    [Fact]
+    public async Task AVersionThatIsBeingRead_GoesOnlyAfterwards()
+    {
+        DeployVersion first = await AddAsync();
+        string folder = _files.FolderOf(_card, _project, first.Id);
+        using (IDisposable one = _files.Hold(_card, _project, first.Id))
+        {
+            IDisposable two = _files.Hold(_card, _project, first.Id);
+            _clock.UtcNow += TimeSpan.FromMinutes(1);
+            await AddAsync();
+            two.Dispose();
+            two.Dispose();
+            Assert.True(Directory.Exists(folder));
+        }
+
+        await Eventually.TrueAsync(() => !Directory.Exists(folder));
+        Assert.Single(Directory.GetDirectories(Path.GetDirectoryName(folder)!));
     }
 
     [Fact]

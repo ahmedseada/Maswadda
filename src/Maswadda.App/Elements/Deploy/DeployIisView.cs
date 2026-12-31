@@ -165,7 +165,7 @@ public sealed class DeployIisView : ObservableObject
 
             if (!row.IsOurs)
             {
-                menu.Add("iis.folder", "Folder…", Command(() => ChangeFolderAsync(row), "Folder", row), ActionGroups.Element, 1, toolTip: row.Folder); // a Deploy card's own folder is a version's
+                menu.Add("iis.folder", "Folder…", Command(() => ChangeFolderAsync(row), "Folder", row), ActionGroups.Element, 1, toolTip: row.Folder); // the folder of a Deploy card's project is its own to choose
             }
 
             menu.Add("iis.pool", "Application Pool…", Command(() => ChangePoolAsync(row), "Application Pool", row), ActionGroups.Element, 2, toolTip: row.Pool);
@@ -314,9 +314,9 @@ public sealed class DeployIisView : ObservableObject
 
     private async Task RemoveAsync(InstalledProject installed)
     {
-        if (_card.Runs?.Iis is { } iis && await _card.ConfirmAsync($"Remove “{installed.Name}” from IIS?", "It stops answering, and its files and versions on this computer's IIS are deleted. The published files in its card stay.", "Remove from IIS", DialogTone.Danger))
+        if (_card.Runs?.Iis is { } iis && await _card.ConfirmAsync($"Remove “{installed.Name}” from IIS?", "It stops answering, and its files and its backup on this computer's IIS are deleted. The published files in its card stay.", "Remove from IIS", DialogTone.Danger))
         {
-            await _card.ActAsync(DeployReach.OfProject(installed.ProjectId, installed.Target.Pool), () => iis.RemoveAsync(installed.ProjectId));
+            await _card.ActAsync(DeployReach.OfProject(installed.ProjectId, installed.LivePool, installed.Target.Pool), () => iis.RemoveAsync(installed.ProjectId));
         }
     }
 

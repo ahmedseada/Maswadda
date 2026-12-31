@@ -22,7 +22,7 @@ public sealed class DeployCoreTests
         [new("DefaultAppPool", IisRunState.Started, IisIdentity.ApplicationPool, "", ["Default Web Site/"], false), new("shop", IisRunState.Started, IisIdentity.ServiceAccount, @"CORP\svc", ["Default Web Site/shop"], true)]);
 
     [Fact]
-    public void ThreeVersionsStay_ByDate_AndAProjectWithTheSameSource_KeepsWhatItIs()
+    public void TheNewestVersionStays_ByDate_AndAProjectWithTheSameSource_KeepsWhatItIs()
     {
         var core = new DeployElementCore();
         var target = new DeployTarget("Default Web Site", "/shop", 80, "", "shop");
@@ -33,7 +33,7 @@ public sealed class DeployCoreTests
         core.AddVersion(first, Version(3));
         DeployProject project = Assert.Single(DeployElementCore.Load(core.Save()).Data.Projects);
         Assert.Equal((first.Id, "My Shop", target, "staging"), (project.Id, project.Name, project.Target, project.Environment));
-        Assert.Equal([4, 3, 2], project.Versions.Select(v => v.PublishedAt.Day));
+        Assert.Equal([4], project.Versions.Select(v => v.PublishedAt.Day));
     }
 
     [Fact]
@@ -47,6 +47,11 @@ public sealed class DeployCoreTests
         Assert.NotEqual(core.Data.Projects[0].Id, copy.Projects[0].Id);
         Assert.Equal((card, core.Data.Projects[0].Id), (copy.CopyOf!.Card, copy.CopyOf.OldProjectOf[copy.Projects[0].Id]));
         Assert.Equal(core.Data.Projects[0].Versions, copy.Projects[0].Versions);
+
+        // A card from before can have more of them. It loads as it is, and its copy has the newest.
+        var old = new DeployElementCore(new DeployElementData { Projects = [core.Data.Projects[0] with { Versions = [Version(4), Version(3), Version(2)] }] });
+        Assert.Equal(3, DeployElementCore.Load(old.Save()).Data.Projects[0].Versions.Count);
+        Assert.Equal([Version(4)], DeployElementCore.Load(DeployElementCore.TextOfCopy(card, old.Save())).Data.Projects[0].Versions);
 
         string exported = DeployElementCore.TextForExport(core.Save());
         Assert.DoesNotContain("Work", exported, StringComparison.Ordinal);

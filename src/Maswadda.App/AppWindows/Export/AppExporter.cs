@@ -127,7 +127,7 @@ public sealed class AppExporter(
         return new ExportedVariables(all, [.. names], [.. secrets]);
     }
 
-    /// <summary>The published files of the Deploy cards. A version without its files is taken off the exported card, too.</summary>
+    /// <summary>The newest published files of each project of the Deploy cards. The exported card has no other version, also when this one still has.</summary>
     private DeployedFiles DeployedOf(IReadOnlyList<CanvasItem> cards, CancellationToken ct)
     {
         List<ExportFile> all = [];
@@ -136,13 +136,14 @@ public sealed class AppExporter(
         foreach (CanvasItem card in cards.Where(c => c.ItemType == CanvasItemType.Deploy))
         {
             DeployElementCore core = DeployElementCore.Load(card.TextContent);
-            foreach ((DeployProject project, DeployVersion version) in core.Data.Projects.SelectMany(p => p.Versions.Select(v => (p, v))).ToList())
+            foreach (DeployProject project in core.Data.Projects.ToList())
             {
                 ct.ThrowIfCancellationRequested();
-                string? folder = FolderOf(card.Id, project.Id, version.Id);
-                if (folder is null || !Path.GetFullPath(folder).StartsWith(data, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(folder))
+                (DeployVersion Version, string Folder)? newest = project.Versions.OrderByDescending(v => v.PublishedAt).Select(v => (v, FolderOf(card.Id, project.Id, v.Id)))
+                    .Where(v => v.Item2 is { } there && Path.GetFullPath(there).StartsWith(data, StringComparison.OrdinalIgnoreCase) && Directory.Exists(there)).Select(v => ((DeployVersion, string)?)(v.v, v.Item2!)).FirstOrDefault();
+                core.Put(project with { Versions = newest is { } kept ? [kept.Version] : [] });
+                if (newest?.Folder is not { } folder)
                 {
-                    core.RemoveVersion(project.Id, version.Id);
                     continue;
                 }
 

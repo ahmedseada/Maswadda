@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Maswadda.Application.Deploy;
 
 /// <param name="Source">The folder or project file.</param>
@@ -28,6 +30,9 @@ public interface IDeployFiles
 
     /// <summary>Takes what <paramref name="write"/> puts into a new folder as the newest version; nothing stays after a failure or a cancel.</summary>
     Task<DeployVersion> AddAsync(Guid cardId, Guid projectId, string environment, Func<string, CancellationToken, Task> write, CancellationToken ct = default);
+
+    /// <summary>While somebody reads the files of a version, a newer one does not delete them. They go when this is disposed.</summary>
+    IDisposable Hold(Guid cardId, Guid projectId, string versionId);
 
     Task DeleteAsync(Guid cardId, Guid projectId, string versionId, CancellationToken ct = default);
 
@@ -83,8 +88,23 @@ public sealed record IisAccount(IisIdentity Identity, string UserName = "", stri
 public sealed record DeployRequest(Guid ProjectId, string Name, DeployKind Kind, DeployVersion Version, string From, DeployTarget Target, IReadOnlyList<VariableChange>? Variables = null);
 
 /// <summary>What a computer's IIS holds of one project, written by the helper, so that a newer copy of the card finds it again.</summary>
-/// <param name="Versions">What is still installed there, newest first; at most the live one and two before it.</param>
-public sealed record InstalledProject(Guid ProjectId, string Name, DeployKind Kind, DeployTarget Target, string LiveVersion, IReadOnlyList<DeployVersion> Versions);
+/// <param name="Versions">What is still installed there, newest first: the live one and the backup. A computer with an older helper can have one more.</param>
+/// <param name="Backup">The last working version, which can go back; null when there is none.</param>
+/// <param name="WasThere">The one of the versions that no Deploy card made: what was at the place before Maswadda. Its files are never changed.</param>
+/// <param name="TheirPool">The application pool that <paramref name="WasThere"/> ran in, and goes back to.</param>
+public sealed record InstalledProject(Guid ProjectId, string Name, DeployKind Kind, DeployTarget Target, string LiveVersion, IReadOnlyList<DeployVersion> Versions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Backup = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WasThere = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TheirPool = null)
+{
+    /// <summary>The application pool that runs it now. <see cref="Target"/> has that of the next deploy.</summary>
+    [JsonIgnore]
+    public string LivePool => PoolOf(LiveVersion);
+
+    public bool IsTheirs(string version) => WasThere == version;
+
+    public string PoolOf(string version) => IsTheirs(version) && TheirPool is { } pool ? pool : Target.Pool;
+}
 
 public enum DeployLogSource
 {
@@ -113,13 +133,16 @@ public interface IIisManager
 
     Task<IReadOnlyList<InstalledProject>> GetInstalledAsync(CancellationToken ct = default);
 
-    /// <summary>Copies the version, makes what is missing (site, applications on the way, pool), switches to it, and deletes versions that are too old.</summary>
+    /// <summary>
+    /// Copies the version, makes what is missing (site, applications on the way, pool) and switches to it. What IIS has at the place until then
+    /// is kept as the backup, the only one: the last version that worked.
+    /// </summary>
     Task<DeployStatus> DeployAsync(DeployRequest request, IProgress<string>? steps = null, CancellationToken ct = default);
 
-    /// <summary>Switches to a version that is still installed.</summary>
+    /// <summary>Puts the backup back. What ran until then becomes the backup, unless it did not work.</summary>
     Task<DeployStatus> SwitchAsync(Guid projectId, string versionId, CancellationToken ct = default);
 
-    /// <summary>Deletes an old installed version. The live one and the newest one are refused.</summary>
+    /// <summary>Deletes the backup. The live version is refused.</summary>
     Task DeleteVersionAsync(Guid projectId, string versionId, CancellationToken ct = default);
 
     /// <summary>Takes the project out of IIS with its files. A site, folder or pool that something else uses stays.</summary>

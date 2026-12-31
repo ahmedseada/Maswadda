@@ -236,6 +236,13 @@ internal sealed class FakeRights : IRights
 
     public void LetReadFile(string file, IReadOnlyCollection<SecurityIdentifier> readers) => Readers[file] = [.. readers.Select(r => r.Value)];
 
+    /// <summary>Copy and original, of files that were there before.</summary>
+    public Dictionary<string, string> AsThere { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void LetReadToo(string folder, IReadOnlyCollection<SecurityIdentifier> readers) => Readers[folder] = [.. Readers.GetValueOrDefault(folder, []), .. readers.Select(r => r.Value)];
+
+    public void LetAsThere(string original, string copy, bool isRoot) => AsThere[copy] = original;
+
     public void LetLog(string folder, IReadOnlyCollection<SecurityIdentifier> writers) => Writers[folder] = [.. writers.Select(r => r.Value)];
 }
 
@@ -270,6 +277,9 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
 {
     /// <summary>What an app says that runs.</summary>
     public ProbeAnswer Answer { get; set; } = new(200);
+
+    /// <summary>What the version in a folder says; null for <see cref="Answer"/>.</summary>
+    public Func<string, ProbeAnswer?> AnswerOf { get; set; } = _ => null;
 
     /// <summary>What a .NET app prints when it starts.</summary>
     public string Output { get; set; } = "info: Now listening on: http://localhost:5000\n";
@@ -308,6 +318,10 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
         if (Find(binding, address) is { } found && iis.Request(found.Site, found.Path) is { } worker && worker.FolderOf(found.Site, found.Path) is { } folder)
         {
             StartApp(folder, worker.Worker.Id);
+            if (AnswerOf(folder) is { } its)
+            {
+                return its;
+            }
         }
 
         if (_ends)
@@ -430,6 +444,8 @@ internal sealed class IisWorkbench : IDisposable
 
     public IisWork Work { get; private set; }
 
+    public long FreeSpace { get; set; } = long.MaxValue;
+
     /// <summary>As after a restart of the helper: only the files and IIS know anything.</summary>
     public void Restart() => Work = NewWork();
 
@@ -465,5 +481,5 @@ internal sealed class IisWorkbench : IDisposable
 
     public void Dispose() => Directory.Delete(Root, recursive: true);
 
-    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, new FakeCaller(), Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer);
+    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, new FakeCaller(), Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer, _ => FreeSpace);
 }

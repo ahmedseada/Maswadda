@@ -16,7 +16,7 @@ internal enum ClearPlace
     /// <summary>What builds left in the folders of the projects.</summary>
     Source,
 
-    /// <summary>The versions on the card.</summary>
+    /// <summary>The published files on the card.</summary>
     Card
 }
 
@@ -48,7 +48,7 @@ public sealed partial class DeployElementViewModel
         return new ActionList()
             .Add(Choice("folder", "From the Publish Folder…", ClearPlace.PublishFolder, 0, "The copies that Maswadda put there. A folder that you changed stays."))
             .Add(Choice("source", "From the Source Folders…", ClearPlace.Source, 1, "What builds left there, such as bin\\…\\publish and dist. It goes to the Recycle Bin, and the source stays."))
-            .Add(Choice("card", "From This Card…", ClearPlace.Card, 2, "The stored versions. The one that IIS runs stays.")).Build();
+            .Add(Choice("card", "From This Card…", ClearPlace.Card, 2, "The published files that the card keeps. Those of the live version stay, and so does the backup in IIS.")).Build();
 
         ActionDescriptor Choice(string id, string label, ClearPlace place, int order, string tip) => new($"deploy.clear.{id}", label, Act(() => ClearAsync(place, [.. rows]), "Clear Published"))
         {
@@ -73,7 +73,7 @@ public sealed partial class DeployElementViewModel
         {
             ClearPlace.PublishFolder => Runs?.Folder is null ? "This Maswadda has no part that fills publish folders" : rows.All(r => r.FolderPath.Length == 0) ? "There is no publish folder" : null,
             ClearPlace.Source => Outputs is null ? "This Maswadda has no part that finds build output" : rows.All(r => !r.HasSource) ? "It was added published, so there is no source" : null,
-            _ => rows.All(r => r.Project.Versions.Count == 0) ? "There is no version on this card" : rows.SelectMany(r => r.Project.Versions.Select(r.WhyNotDeleted)).ToArray() is var why && why.All(w => w is not null) ? why[0] : null
+            _ => rows.All(r => r.Project.Versions.Count == 0) ? "There are no published files on this card" : rows.SelectMany(r => r.Project.Versions.Select(r.WhyNotDeleted)).ToArray() is var why && why.All(w => w is not null) ? why[0] : null
         };
 
     private ISourceOutputs? Outputs => GetAppService<ISourceOutputs>();
@@ -244,7 +244,7 @@ public sealed partial class DeployElementViewModel
                 steps.Add(new ClearStep(row.Project, $"{row.Name}: {Several(go.Length, "version", "versions")}", go.Length, go.Sum(v => v.Bytes),
                     async ct =>
                     {
-                        await DeleteVersionsAsync(row.Project, [.. go.Select(v => v.Id)], isInIis: false, ct).ConfigureAwait(false);
+                        await DeleteVersionsAsync(row.Project, [.. go.Select(v => v.Id)], ct).ConfigureAwait(false);
                         return true;
                     }));
             }
@@ -254,8 +254,7 @@ public sealed partial class DeployElementViewModel
     }
 
     /// <summary>Deletes the files of versions and takes them off the card in one undo step; also those before one that failed.</summary>
-    /// <param name="isInIis">IIS has them too, and they go there as well.</param>
-    internal async Task DeleteVersionsAsync(DeployProject project, IReadOnlyList<string> versions, bool isInIis, CancellationToken ct = default)
+    internal async Task DeleteVersionsAsync(DeployProject project, IReadOnlyList<string> versions, CancellationToken ct = default)
     {
         if (Runs is not { } runs)
         {
@@ -268,11 +267,6 @@ public sealed partial class DeployElementViewModel
             foreach (string version in versions)
             {
                 ct.ThrowIfCancellationRequested();
-                if (isInIis && runs.Iis is { } iis)
-                {
-                    await iis.DeleteVersionAsync(project.Id, version, CancellationToken.None).ConfigureAwait(false);
-                }
-
                 if (runs.Files is { } files)
                 {
                     await files.DeleteAsync(Id, project.Id, version, CancellationToken.None).ConfigureAwait(false);
@@ -292,9 +286,9 @@ public sealed partial class DeployElementViewModel
 
     private static (string Title, string Note, string Yes) QuestionFor(ClearPlace place, IReadOnlyList<ClearStep> steps) => place switch
     {
-        ClearPlace.PublishFolder => ($"Delete {Several(steps.Count, "publish folder", "publish folders")}?", "This can't be undone. The versions on the card stay, and IIS is not touched.", "Delete"),
-        ClearPlace.Source => ($"Put {Several(steps.Count, "build folder", "build folders")} into the Recycle Bin?", "Only what builds made goes. The source, the versions on the card and IIS are not touched.", "Move to Recycle Bin"),
-        _ => ($"Delete {Several(steps.Sum(s => s.Count), "version", "versions")} from this card?", "This can't be undone. IIS and the publish folder are not touched. To deploy again, publish first.", "Delete")
+        ClearPlace.PublishFolder => ($"Delete {Several(steps.Count, "publish folder", "publish folders")}?", "This can't be undone. The published files on the card stay, and IIS is not touched.", "Delete"),
+        ClearPlace.Source => ($"Put {Several(steps.Count, "build folder", "build folders")} into the Recycle Bin?", "Only what builds made goes. The source, the published files on the card and IIS are not touched.", "Move to Recycle Bin"),
+        _ => ($"Delete {Several(steps.Sum(s => s.Count), "version", "versions")} from this card?", "This can't be undone. IIS with its backup and the publish folder are not touched. To deploy again, publish first.", "Delete")
     };
 
     private static string Sum(ClearPlace place, IReadOnlyList<ClearStep> cleared) =>

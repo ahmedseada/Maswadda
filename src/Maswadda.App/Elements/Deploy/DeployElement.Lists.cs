@@ -298,7 +298,7 @@ public sealed partial class DeployElementViewModel
         });
         if (list is not null)
         {
-            Notice = $"{row.Name} is in “{ElementCore.Lists.First(l => l.Id == to).Name}” too, without its versions and its place.";
+            Notice = $"{row.Name} is in “{ElementCore.Lists.First(l => l.Id == to).Name}” too, without its published files and its place.";
         }
     }
 
@@ -384,7 +384,7 @@ public sealed partial class DeployElementViewModel
         string live = twin.Versions.FirstOrDefault(v => v.Id == twin.LiveVersion) is { } version ? $"the version of {version.PublishedAt.ToLocalTime():d MMM yyyy, HH:mm}" : "a version that is not known";
         string folder = FolderOf(project) is { } to ? $"\n\nThe files in {to.Path} count as those of the project before, so choose another publish folder or name afterwards." : string.Empty;
         if (!await ConfirmAsync($"Use “{twin.Name}” for {row.Name}?",
-            $"It is at {AddressOf(twin.Target)}, and {live} is live. From now on {row.Name} on this card is that project: it starts, stops and replaces it. Don't use the other card for it any more, because it would change the same project.\n\nNothing changes in IIS now. The card keeps its own versions, and Ctrl+Z takes it back.{folder}", "Use This One"))
+            $"It is at {AddressOf(twin.Target)}, and {live} is live. From now on {row.Name} on this card is that project: it starts, stops and replaces it. Don't use the other card for it any more, because it would change the same project.\n\nNothing changes in IIS now. The card keeps its own published files, and Ctrl+Z takes it back.{folder}", "Use This One"))
         {
             return;
         }

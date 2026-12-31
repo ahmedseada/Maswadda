@@ -71,7 +71,7 @@ Published projects, where each one goes in IIS, and how it is there.
 - **The files are in the card,** so an exported copy brings them to the server.
 - **Place:** a website of its own, or any path under any website; a pool of its own or a shared one; a service account.
 - **State:** asked from IIS and the project, never stored. A newer copy of the card finds what is installed.
-- **Versions:** the live one and the two before it. Older ones go by date.
+- **Versions:** the newest publish on the card; in IIS the live one and one backup, the last working version.
 - **IIS view:** websites and pools, with start, stop, recycle, create, delete, addresses, folder, pool and account.
 - **Later:** nginx. Only planned, not started: see [DEPLOY-TO-NGINX-PLAN.md](DEPLOY-TO-NGINX-PLAN.md).
 

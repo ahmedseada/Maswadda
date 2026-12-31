@@ -127,7 +127,7 @@ public sealed partial class DeployCardTests
         Assert.Equal((null, true), (row.Warnings, File.Exists(Path.Combine(there, "shop.dll"))));
 
         await RunAsync(row.PublishCommand);
-        Assert.Equal((null, 2), (row.Warnings, row.Project.Versions.Count));
+        Assert.Equal((null, 2), (row.Warnings, _publisher.Requests.Count));
 
         await RunAsync(row.CommitNameCommand, "Web shop");
         Assert.Equal(("Web shop", null), (row.Name, card.Notice));
@@ -198,12 +198,12 @@ public sealed partial class DeployCardTests
         await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
         _published.Fails = new DeployException("shop.dll is in use by another program.");
         await RunAsync(row.PublishCommand);
-        Assert.Equal((2, (string?)null), (row.Project.Versions.Count, row.Reason));
+        Assert.Equal((1, 1, (string?)null), (_publisher.Requests.Count, row.Project.Versions.Count, row.Reason));
         Assert.Equal($"The version is on the card, but not in {Path.Combine(Out, "shop")}. shop.dll is in use by another program.", row.Warnings);
 
         // Deploying after it does not hide that.
         await RunAsync(row.PublishAndDeployCommand);
-        Assert.Equal(("Running", 3), (row.StateText, row.Project.Versions.Count));
+        Assert.Equal(("Running", 2), (row.StateText, _publisher.Requests.Count));
         Assert.Contains("in use", row.Warnings, StringComparison.Ordinal);
         await RunAsync(row.CopyToFolderCommand);
         Assert.Contains("in use", row.Reason, StringComparison.Ordinal);
@@ -413,10 +413,11 @@ public sealed partial class DeployCardTests
         Assert.Equal(["Shop backend", "work api"], Directory.GetDirectories(Out).Select(Path.GetFileName).Order());
 
         _published.Fails = new IOException("The disk is full.");
+        string last = card.Rows[0].Newest!.Id;
         PublishRun run = await PublishAsync("Host", Source("shop"));
         Assert.Equal(PublishState.Done, run.State);
         Assert.Contains("The disk is full.", run.Reason, StringComparison.Ordinal);
-        Assert.Equal(3, card.Rows[0].Project.Versions.Count);
+        Assert.NotEqual(last, Assert.Single(card.Rows[0].Project.Versions).Id);
 
         async Task<PublishRun> PublishAsync(string name, string source)
         {

@@ -35,8 +35,8 @@ public sealed record DeployElementData
 /// </summary>
 public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
 {
-    /// <summary>The newest one and two to go back to.</summary>
-    public const int KeptVersions = 3;
+    /// <summary>Only the newest publish. What there is to go back to is the backup in IIS.</summary>
+    public const int KeptVersions = 1;
 
     private const string FirstList = "Projects";
 
@@ -65,8 +65,8 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
         source.Length == 0 ? null : Shown.FirstOrDefault(p => string.Equals(TrimEnd(p.Source), TrimEnd(source), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Adds a version. A project that is there, by its id or its source, keeps its id, name, place and other versions; otherwise
-    /// <paramref name="project"/> is added. Only the newest versions stay.
+    /// Adds a version. A project that is there, by its id or its source, keeps its id, name and place; otherwise
+    /// <paramref name="project"/> is added. Only the newest version stays.
     /// </summary>
     public void AddVersion(DeployProject project, DeployVersion version)
     {
@@ -129,7 +129,7 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
     }
 
     /// <summary>
-    /// The project is the one that IIS has under another id from now on: it keeps its own name and versions and gets the place there.
+    /// The project is the one that IIS has under another id from now on: it keeps its own name and version and gets the place there.
     /// </summary>
     public void TakeOver(Guid project, InstalledProject installed)
     {
@@ -225,7 +225,7 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
 
     /// <summary>
     /// The text of a copied card. Its projects are new ones, so that IIS never takes the copy's for the first card's, and the files are
-    /// copied by whoever finds <see cref="DeployElementData.CopyOf"/>. It has no publish folders: two cards would fill the same ones.
+    /// copied by whoever finds <see cref="DeployElementData.CopyOf"/>: only those of the newest version. It has no publish folders: two cards would fill the same ones.
     /// </summary>
     public static string? TextOfCopy(Guid card, string? stored)
     {
@@ -235,7 +235,7 @@ public sealed class DeployElementCore : ElementCoreBase<DeployElementData>
             return stored;
         }
 
-        DeployProject[] projects = [.. WithoutFolders(data).Projects.Select(p => p with { Id = Guid.NewGuid() })];
+        DeployProject[] projects = [.. WithoutFolders(data).Projects.Select(p => p with { Id = Guid.NewGuid(), Versions = [.. p.Versions.OrderByDescending(v => v.PublishedAt).Take(KeptVersions)] })];
         return new DeployElementCore(WithoutFolders(data) with
         {
             Projects = projects,

@@ -238,8 +238,13 @@ public sealed class AppExporterTests : IAsyncLifetime
             await System.IO.File.WriteAllTextAsync(Path.Combine(folder, "shop.dll"), "program", ct);
             await System.IO.File.WriteAllTextAsync(Path.Combine(folder, "shop.runtimeconfig.json"), "{}", ct);
         });
-        var gone = new DeployVersion("20200101-000000-000", DateTimeOffset.UnixEpoch, "", 1, 1);
-        card.UpdateText(new DeployElementCore(new DeployElementData { Projects = [project with { Versions = [version, gone] }], CopyOf = new DeployCopy(Guid.NewGuid(), new Dictionary<Guid, Guid>()) }).Save(), _h.Clock.UtcNow);
+
+        // A card from before can hold older versions, with their files. They do not go along, and stay here.
+        var older = new DeployVersion("20200101-000000-000", DateTimeOffset.UnixEpoch, "", 1, 1);
+        Directory.CreateDirectory(files.FolderOf(card.Id, project.Id, older.Id));
+        await System.IO.File.WriteAllTextAsync(Path.Combine(files.FolderOf(card.Id, project.Id, older.Id), "old.dll"), "an older program");
+        var gone = new DeployVersion("20990101-000000-000", new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero), "", 1, 1);
+        card.UpdateText(new DeployElementCore(new DeployElementData { Projects = [project with { Versions = [gone, version, older] }], CopyOf = new DeployCopy(Guid.NewGuid(), new Dictionary<Guid, Guid>()) }).Save(), _h.Clock.UtcNow);
         await _h.Items.SaveAsync(card);
 
         AppExporter exporter = ActivatorUtilities.CreateInstance<AppExporter>(_h.Services, _h.Workspace, (IDateTimeProvider)_h.Clock, (Func<ProgramFiles>)StandIns, (Func<string, string?>)(_ => null), (IDeployFiles)files);
@@ -255,6 +260,8 @@ public sealed class AppExporterTests : IAsyncLifetime
         await using ServiceProvider there = new ServiceCollection().AddMaswaddaInfrastructure(new MaswaddaStorageOptions { DataDirectory = app.DataDirectory }).BuildServiceProvider();
         await there.InitializeMaswaddaStorageAsync();
         CanvasItem exported = Assert.Single(await there.GetRequiredService<ICanvasItemRepository>().GetByBoardIdAsync(plan.Pad.Board.Id));
+        Assert.True(Directory.Exists(files.FolderOf(card.Id, project.Id, older.Id)));
+        Assert.DoesNotContain(Directory.EnumerateFiles(made, "*", SearchOption.AllDirectories), f => Path.GetFileName(f) == "old.dll");
         DeployElementData held = DeployElementCore.Load(exported.TextContent).Data;
         Assert.Equal((project.Id, "", project.Target, null), (held.Projects[0].Id, held.Projects[0].Source, held.Projects[0].Target, held.CopyOf));
         Assert.Equal(version, Assert.Single(held.Projects[0].Versions));

@@ -47,6 +47,11 @@ internal sealed partial class IisWork
         StoredIis now = iis.Read();
         string folder = LiveFolder(entry, now);
         entry = entry with { Project = entry.Project with { LiveVersion = Live(entry, now)! } };
+        if (entry.IsTheirs(entry.Project.LiveVersion))
+        {
+            throw new DeployException("What runs now was there before Maswadda, and its files stay as they are. Deploy the project first.");
+        }
+
         StoredApplication application = now.Site(entry.Project.Target.Site)!.At(entry.Project.Target.Path)!;
         bool ran = (await StatusAsync([projectId], ct).ConfigureAwait(false))[projectId].State is DeployState.Running or DeployState.Deployed;
         ct.ThrowIfCancellationRequested();
@@ -58,8 +63,8 @@ internal sealed partial class IisWork
         DeployStatus status = await WriteAsync(wanted).ConfigureAwait(false);
         if (!ran || status.State != DeployState.FailedToStart)
         {
-            // Versions to go back to get theirs when they go live. Until then they keep no secret that was replaced.
-            foreach (string other in entry.Folders.Values.Select(f => Path.Combine(ProjectOf(entry), f)).Where(f => !Names.Same(f, folder)))
+            // The backup gets them when it goes live. Until then it keeps no secret that was replaced.
+            foreach (string other in entry.Folders.Keys.Where(v => !entry.IsTheirs(v)).Select(v => FolderOf(entry, v)).Where(f => !Names.Same(f, folder)))
             {
                 Carry(folder, other, _ => { });
             }
@@ -163,7 +168,18 @@ internal sealed partial class IisWork
     {
         try
         {
-            string folder = FolderOf(entry, Live(entry, now) ?? entry.Project.LiveVersion);
+            string last = Live(entry, now) ?? entry.Project.LiveVersion;
+            if (entry.IsTheirs(last))
+            {
+                if (entry.Project.Versions.FirstOrDefault(v => !entry.IsTheirs(v.Id))?.Id is not { } ours)
+                {
+                    return [];
+                }
+
+                last = ours;
+            }
+
+            string folder = FolderOf(entry, last);
             return File.Exists(Path.Combine(folder, "web.config")) ? WebConfig.SetVariablesOf(folder) : [];
         }
         catch (Exception ex) when (ex is DeployException or IOException or UnauthorizedAccessException or KeyNotFoundException)

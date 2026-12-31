@@ -168,7 +168,10 @@ internal sealed class IisStore : IIisStore
     private static IisBinding Of(Binding binding) => BindingOf(binding.Protocol, binding.BindingInformation);
 
     private static StoredSite Of(Site site, bool runs) => new(site.Name, site.Id, runs ? StateOf(() => site.State) : IisRunState.Stopped, [.. site.Bindings.Select(Of)],
-        [.. site.Applications.Select(a => new StoredApplication(a.Path, a.ApplicationPoolName, Path.TrimEndingDirectorySeparator(Environment.ExpandEnvironmentVariables(a.VirtualDirectories["/"]?.PhysicalPath ?? string.Empty))))]);
+        [.. site.Applications.Select(a => new StoredApplication(a.Path, a.ApplicationPoolName, FolderOf(a.VirtualDirectories["/"])))],
+        [.. site.Applications.SelectMany(a => a.VirtualDirectories.Where(v => v.Path != "/")).Select(FolderOf)]);
+
+    private static string FolderOf(VirtualDirectory? directory) => Path.TrimEndingDirectorySeparator(Environment.ExpandEnvironmentVariables(directory?.PhysicalPath ?? string.Empty));
 
     private static StoredPool Of(ApplicationPool pool, bool runs) => new(pool.Name, runs ? StateOf(() => pool.State) : IisRunState.Stopped, pool.ProcessModel.IdentityType switch
     {

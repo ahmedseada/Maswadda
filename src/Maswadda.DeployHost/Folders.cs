@@ -17,6 +17,13 @@ internal interface IRights
 
     void LetReadFile(string file, IReadOnlyCollection<SecurityIdentifier> readers);
 
+    /// <summary>These may read it too; nobody loses anything.</summary>
+    void LetReadToo(string folder, IReadOnlyCollection<SecurityIdentifier> readers);
+
+    /// <summary>Who may do what in a copy is as it is in the original. Administrators may always do everything.</summary>
+    /// <param name="isRoot">It takes nothing from the folder above it, and gets what the original has from there.</param>
+    void LetAsThere(string original, string copy, bool isRoot);
+
     /// <summary>Exactly these may write files here, besides administrators. They can make no folders, and so no links to elsewhere.</summary>
     void LetLog(string folder, IReadOnlyCollection<SecurityIdentifier> writers);
 }
@@ -84,6 +91,49 @@ internal sealed class WindowsRights : IRights
         new FileInfo(file).SetAccessControl(rules);
     }
 
+    public void LetReadToo(string folder, IReadOnlyCollection<SecurityIdentifier> readers)
+    {
+        var info = new DirectoryInfo(folder);
+        DirectorySecurity rules = info.GetAccessControl(AccessControlSections.Access);
+        foreach (SecurityIdentifier reader in readers)
+        {
+            rules.AddAccessRule(new FileSystemAccessRule(reader, FileSystemRights.ReadAndExecute, All, PropagationFlags.None, AccessControlType.Allow));
+        }
+
+        info.SetAccessControl(rules);
+    }
+
+    public void LetAsThere(string original, string copy, bool isRoot)
+    {
+        bool isFolder = Directory.Exists(original);
+        FileSystemSecurity there = isFolder ? new DirectoryInfo(original).GetAccessControl(AccessControlSections.Access) : new FileInfo(original).GetAccessControl(AccessControlSections.Access);
+        FileSystemAccessRule[] given = [.. there.GetAccessRules(includeExplicit: true, includeInherited: isRoot, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()];
+        if (!isRoot && given.Length == 0 && !there.AreAccessRulesProtected)
+        {
+            return; // it has everything from the folder above, as in most cases
+        }
+
+        bool isAlone = isRoot || there.AreAccessRulesProtected;
+        InheritanceFlags flags = isFolder ? All : InheritanceFlags.None;
+        FileSystemSecurity rules = isFolder ? new DirectorySecurity() : new FileSecurity();
+        rules.SetAccessRuleProtection(isAlone, preserveInheritance: false);
+        rules.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, flags, PropagationFlags.None, AccessControlType.Allow));
+        rules.AddAccessRule(new FileSystemAccessRule(System, FileSystemRights.FullControl, flags, PropagationFlags.None, AccessControlType.Allow));
+        foreach (FileSystemAccessRule rule in given.Where(r => !(r.IdentityReference == Admins || r.IdentityReference == System)))
+        {
+            rules.AddAccessRule(rule);
+        }
+
+        if (isFolder)
+        {
+            new DirectoryInfo(copy).SetAccessControl((DirectorySecurity)rules);
+        }
+        else
+        {
+            new FileInfo(copy).SetAccessControl((FileSecurity)rules);
+        }
+    }
+
     public void LetLog(string folder, IReadOnlyCollection<SecurityIdentifier> writers) => new DirectoryInfo(folder).SetAccessControl(ForLogs(writers));
 
     internal static DirectorySecurity ForVersion(IReadOnlyCollection<SecurityIdentifier> readers)
@@ -133,72 +183,40 @@ internal sealed record DeployPlaces(string Installed, string List)
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Maswadda", "Deploy"));
 }
 
-internal static class VersionCopy
+/// <param name="Relative">Folders are before what is in them.</param>
+internal readonly record struct CopyEntry(string Relative, bool IsFolder, long Bytes, DateTime Written);
+
+/// <summary>What is to be copied, read once.</summary>
+internal sealed class CopyList(string from, IReadOnlyList<CopyEntry> entries, int links = 0)
 {
     /// <summary>The longest path that IIS and older programs can open.</summary>
     private const int LongestPath = 259;
 
-    public static async Task RunAsync(string from, string to, IAsCaller caller, Action<string> step, CancellationToken ct)
+    public IReadOnlyList<CopyEntry> Entries => entries;
+
+    public int Files { get; } = entries.Count(e => !e.IsFolder);
+
+    public long Bytes { get; } = entries.Sum(e => e.Bytes);
+
+    /// <summary>Links to other places that were left out.</summary>
+    public int Links => links;
+
+    /// <summary>The newest date of a file, which is the date of the whole.</summary>
+    public DateTime Newest { get; } = entries.Where(e => !e.IsFolder).Select(e => e.Written).DefaultIfEmpty().Max();
+
+    /// <param name="without">Folders to leave out, with everything in them; null when all belongs to it and a link is an error.</param>
+    public static CopyList Of(string from, IReadOnlyCollection<string>? without, CancellationToken ct)
     {
-        List<(string Relative, bool IsFolder, long Bytes)> all;
-        try
-        {
-            all = caller.Run(() => List(from, ct));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new DeployException("The files of this version cannot be read.", ex);
-        }
-
-        if (!all.Any(e => !e.IsFolder))
-        {
-            throw new DeployException("This version has no files. Publish it again.");
-        }
-
-        if (all.MaxBy(e => e.Relative.Length).Relative is { } longest && to.Length + 1 + longest.Length > LongestPath)
-        {
-            throw new DeployException($"The path of this file is too long for IIS: {longest}");
-        }
-
-        long total = Math.Max(1, all.Sum(e => e.Bytes)), done = 0;
-        int said = 0;
-        foreach ((string relative, bool isFolder, long bytes) in all)
-        {
-            ct.ThrowIfCancellationRequested();
-            string target = Path.Combine(to, relative);
-            if (isFolder)
-            {
-                Directory.CreateDirectory(target);
-                continue;
-            }
-
-            await using (FileStream source = caller.Run(() => new FileStream(Path.Combine(from, relative), FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan)))
-            await using (var copy = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
-            {
-                await source.CopyToAsync(copy, ct).ConfigureAwait(false);
-            }
-
-            done += bytes;
-            if (done * 10 / total > said)
-            {
-                said = (int)(done * 10 / total);
-                step($"Copying the files, {said * 10}%");
-            }
-        }
-    }
-
-    /// <summary>Folders before what is in them.</summary>
-    private static List<(string, bool, long)> List(string from, CancellationToken ct)
-    {
-        List<(string, bool, long)> all = [];
         var root = new DirectoryInfo(from);
         if (!root.Exists)
         {
             throw new DeployException("The files of this version are not there any more. Publish it again.");
         }
 
+        List<CopyEntry> all = [];
+        int links = 0;
         Add(root);
-        return all;
+        return new CopyList(from, all, links);
 
         void Add(DirectoryInfo folder)
         {
@@ -207,11 +225,21 @@ internal static class VersionCopy
             {
                 if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget is not null)
                 {
-                    throw new DeployException($"“{entry.Name}” is a link to another place. A version may hold only files of its own.");
+                    if (without is null)
+                    {
+                        throw new DeployException($"“{entry.Name}” is a link to another place. A version may hold only files of its own.");
+                    }
+
+                    links++;
+                    continue;
                 }
 
-                string relative = Path.GetRelativePath(from, entry.FullName);
-                all.Add((relative, entry is DirectoryInfo, (entry as FileInfo)?.Length ?? 0));
+                if (entry is DirectoryInfo && without?.Any(w => Names.Same(w, entry.FullName)) == true)
+                {
+                    continue;
+                }
+
+                all.Add(new CopyEntry(Path.GetRelativePath(from, entry.FullName), entry is DirectoryInfo, (entry as FileInfo)?.Length ?? 0, entry.LastWriteTimeUtc));
                 if (entry is DirectoryInfo inner)
                 {
                     Add(inner);
@@ -219,4 +247,74 @@ internal static class VersionCopy
             }
         }
     }
+
+    /// <summary>The first path that is too long in this folder; null when IIS can open all.</summary>
+    public string? TooLongIn(string to) => entries.Count > 0 && entries.MaxBy(e => e.Relative.Length).Relative is { } longest && to.Length + 1 + longest.Length > LongestPath ? longest : null;
+
+    /// <param name="open">Opens a file of the source; null when it is not there any more and may be left out.</param>
+    /// <param name="what">"Copying the files"</param>
+    /// <param name="keepsDates">Each file keeps the date it has.</param>
+    public async Task CopyAsync(string to, Func<string, FileStream?> open, string what, bool keepsDates, Action<string> step, CancellationToken ct)
+    {
+        long total = Math.Max(1, Bytes), done = 0;
+        int said = 0;
+        foreach (CopyEntry entry in entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            string target = Path.Combine(to, entry.Relative);
+            if (entry.IsFolder)
+            {
+                Directory.CreateDirectory(target);
+                continue;
+            }
+
+            FileStream? source = open(Path.Combine(from, entry.Relative));
+            if (source is null)
+            {
+                continue;
+            }
+
+            await using (source)
+            await using (var copy = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+            {
+                await source.CopyToAsync(copy, ct).ConfigureAwait(false);
+            }
+
+            if (keepsDates)
+            {
+                File.SetLastWriteTimeUtc(target, entry.Written);
+            }
+
+            done += entry.Bytes;
+            if (Math.Min(done, total) * 10 / total > said)
+            {
+                said = (int)(Math.Min(done, total) * 10 / total);
+                step($"{what}, {said * 10}%");
+            }
+        }
+    }
+}
+
+/// <summary>The published files, as the user who asked can read them.</summary>
+internal static class VersionCopy
+{
+    public static CopyList Read(string from, string to, IAsCaller caller, CancellationToken ct)
+    {
+        CopyList all;
+        try
+        {
+            all = caller.Run(() => CopyList.Of(from, without: null, ct));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DeployException("The files of this version cannot be read.", ex);
+        }
+
+        return all.Files == 0 ? throw new DeployException("This version has no files. Publish it again.")
+            : all.TooLongIn(to) is { } longest ? throw new DeployException($"The path of this file is too long for IIS: {longest}")
+            : all;
+    }
+
+    public static Task RunAsync(CopyList all, string to, IAsCaller caller, Action<string> step, CancellationToken ct) =>
+        all.CopyAsync(to, file => caller.Run(() => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan)), "Copying the files", keepsDates: false, step, ct);
 }

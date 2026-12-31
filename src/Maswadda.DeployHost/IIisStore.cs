@@ -6,7 +6,8 @@ namespace Maswadda.DeployHost;
 /// <param name="Folder">As IIS has it, with variables such as %SystemDrive% filled in.</param>
 internal sealed record StoredApplication(string Path, string Pool, string Folder);
 
-internal sealed record StoredSite(string Name, long Id, IisRunState State, IReadOnlyList<IisBinding> Bindings, IReadOnlyList<StoredApplication> Applications)
+/// <param name="Shown">The folders of its virtual directories, which IIS shows from another place than that of the application.</param>
+internal sealed record StoredSite(string Name, long Id, IisRunState State, IReadOnlyList<IisBinding> Bindings, IReadOnlyList<StoredApplication> Applications, IReadOnlyList<string>? Shown = null)
 {
     public StoredApplication? At(string path) => Applications.FirstOrDefault(a => Names.Same(a.Path, path));
 }

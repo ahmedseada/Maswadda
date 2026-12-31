@@ -96,7 +96,7 @@ internal sealed record DeployReach(IReadOnlyList<string> Sites, IReadOnlyList<st
 
     public bool HasPool(string pool) => Pools.Any(p => IisPlaces.Same(p, pool));
 
-    public bool Has(InstalledProject project) => Projects.Contains(project.ProjectId) || HasSite(project.Target.Site) || HasPool(project.Target.Pool);
+    public bool Has(InstalledProject project) => Projects.Contains(project.ProjectId) || HasSite(project.Target.Site) || HasPool(project.LivePool);
 }
 
 /// <summary>What the user wants done with a project.</summary>
@@ -575,6 +575,7 @@ public sealed class DeployRuns : IDisposable
             {
                 IPublishFolder folder = Folder ?? throw new DeployException("This Maswadda has no part that fills publish folders.");
                 string from = FolderOf(card, project, version) is { } files && Directory.Exists(files) ? files : throw new DeployException("Its files are not on this PC any more.");
+                using IDisposable held = Files!.Hold(card, project, version);
                 steps.Report($"Copying to {to.Path}…");
                 await folder.PutAsync(from, to.Root, to.Name, project, found.Source, steps, ct).ConfigureAwait(false);
                 return null;
@@ -837,6 +838,7 @@ public sealed class DeployRuns : IDisposable
             string making = Path.Combine(Path.GetDirectoryName(to)!, $"{Copying}{Guid.NewGuid():N}");
             try
             {
+                using IDisposable held = Files!.Hold(oldCard, oldProject, version.Id);
                 await CopyFolderAsync(from, making, CancellationToken.None).ConfigureAwait(false);
                 Directory.Move(making, to);
                 _there[(card, project, version.Id)] = true;

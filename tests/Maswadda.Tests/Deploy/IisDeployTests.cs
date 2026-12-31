@@ -136,42 +136,6 @@ public sealed class IisDeployTests : IDisposable
     }
 
     [Fact]
-    public async Task Versions_TheLiveAndTwoBefore_StayByDate()
-    {
-        Guid id = Guid.NewGuid();
-        var target = new DeployTarget("Shop", "/", 8080, "", "P");
-        for (int i = 1; i <= 5; i++)
-        {
-            await _b.DeployAsync(_b.Request(_b.Net("App"), target, id, $"v{i}", i));
-        }
-
-        Assert.Equal(["v5", "v4", "v3"], Versions(id));
-        Assert.Equal(3, Directory.EnumerateDirectories(Path.GetDirectoryName(_b.LiveFolder("Shop", "/"))!, "v*").Count());
-
-        DeployStatus back = await _b.Work.SwitchAsync(id, "v3", CancellationToken.None);
-        Assert.Equal(("v3", DeployState.Running), (back.LiveVersion, back.State));
-        Assert.EndsWith("v3", _b.LiveFolder("Shop", "/"), StringComparison.Ordinal);
-
-        Assert.Throws<DeployException>(() => _b.Work.DeleteVersion(id, "v3"));
-        Assert.Throws<DeployException>(() => _b.Work.DeleteVersion(id, "v5"));
-        _b.Work.DeleteVersion(id, "v4");
-        Assert.Equal(["v5", "v3"], Versions(id));
-        await Assert.ThrowsAsync<DeployException>(() => _b.Work.SwitchAsync(id, "v4", CancellationToken.None));
-
-        // The live one is old, and stays all the same.
-        await _b.DeployAsync(_b.Request(_b.Net("App"), target, id, "v6", 6));
-        await _b.Work.SwitchAsync(id, "v3", CancellationToken.None);
-        Assert.Equal(["v6", "v5", "v3"], Versions(id));
-
-        // The same version again never goes over the one that runs.
-        string running = _b.LiveFolder("Shop", "/");
-        await _b.DeployAsync(_b.Request(_b.Net("App"), target, id, "v3", 3));
-        Assert.NotEqual(running, _b.LiveFolder("Shop", "/"));
-        Assert.False(Directory.Exists(running));
-        Assert.Equal("v3", (await StatusAsync(id)).LiveVersion);
-    }
-
-    [Fact]
     public async Task WhatARemovedAppStillHeld_GoesWithTheNextDeploy()
     {
         DeployRequest first = _b.Request(_b.Net("App"), new DeployTarget("Shop", "/a", 8080, "", "P"));

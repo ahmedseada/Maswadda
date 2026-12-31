@@ -84,6 +84,11 @@ internal sealed partial class IisWork
     /// <param name="place">Whom to ask, which also starts a pool that waits for its first request.</param>
     private async Task<Outcome> SettleAsync(Handover handover, InstalledEntry? entry, (IisBinding Binding, Uri Address)? place, Action<string> step, CancellationToken ct)
     {
+        if (entry?.IsTheirs(entry.Project.LiveVersion) == true)
+        {
+            entry = null; // they show nothing of ours, and nothing is put into them to find out
+        }
+
         List<Worker> old = [.. handover.Old];
         DateTimeOffset start = clock.GetUtcNow(), round = start;
         DateTimeOffset? answersFrom = null;

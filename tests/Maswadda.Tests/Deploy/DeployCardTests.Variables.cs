@@ -168,7 +168,7 @@ public sealed partial class DeployCardTests
         await DoAsync();
         Assert.Empty(_askedFor);
         Assert.Equal("typed", _iis.Deployed.Skip(done).Single(d => d.Name == "shop").Variables!.Single(v => v.Name == "SHOP_DB").Value);
-        Assert.Equal(how is "both" or "question for one" ? 1 : how == "question" ? 2 : 0, _publisher.Requests.Count);
+        Assert.Equal(how is "both" or "question for one" or "version" ? 1 : how == "question" ? 2 : 0, _publisher.Requests.Count);
 
         async Task DoAsync()
         {
@@ -187,8 +187,9 @@ public sealed partial class DeployCardTests
                     await RunAsync(row.PlaceCommand);
                     break;
                 case "version":
-                    await RunAsync(row.VersionsCommand);
-                    await RunAsync(card.Versions!.Versions[1].UseCommand);
+                    await RunAsync(row.PublishCommand);
+                    await RunAsync(row.BackupCommand);
+                    await RunAsync(card.Backup!.Rows.Single(r => r.ActText == "Deploy").ActCommand!);
                     break;
                 default:
                     await card.AskAsync(how == "question" ? card.Rows : [row], DeployAct.PublishAndDeploy);

@@ -42,7 +42,7 @@ internal sealed class DeployVariableCard(Guid id, Guid list, Func<DeployElementC
         ExceptionDispatchInfo? problem = null;
         try
         {
-            await runs.ChangeAsync(DeployReach.OfProject(project, runs.InstalledOf(project)?.Target.Pool), async () =>
+            await runs.ChangeAsync(DeployReach.OfProject(project, runs.InstalledOf(project)?.LivePool), async () =>
             {
                 try
                 {

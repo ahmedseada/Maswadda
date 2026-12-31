@@ -42,7 +42,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         RestartCommand = Command(() => card.RestartAsync(this), () => WhyNotInIis is null, "Restart");
         UpdateCommand = Command(() => card.UpdateFromFolderAsync(Project), () => WhyNotNow is null, "New Version from a Folder");
         PlaceCommand = Command(() => _installed is null ? card.ChoosePlaceAsync(this) : card.DeployAsync(this, askPlace: true), () => WhyNotPlace is null, "Place");
-        AccountCommand = Command(() => card.ChangeAccountAsync(_installed!.Target.Pool), () => WhyNotInIis is null, "Account");
+        AccountCommand = Command(() => card.ChangeAccountAsync(_installed!.LivePool), () => WhyNotInIis is null, "Account");
         SourceCommand = Command(() => card.ChangeSourceAsync(this), () => WhyNotNow is null, "Project Folder");
         VariablesCommand = Command(() => card.ShowVariablesAsync(Project.Id), () => WhyNotVariables is null, "Environment Variables");
         CopyToFolderCommand = Command(() => card.CopyToFolderAsync(this), () => WhyNotCopied is null, "Copy to the Publish Folder");
@@ -61,7 +61,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         OpenCommand = new RelayCommand(() => card.Open(AddressThere), () => AddressThere.Length > 0);
         CopyCommand = new RelayCommand(() => card.Copy(AddressThere, "The address"), () => AddressThere.Length > 0);
         LogCommand = new RelayCommand(() => card.ShowLog(this), () => card.CanUse);
-        VersionsCommand = new RelayCommand(() => card.ShowVersions(this), () => card.CanUse);
+        BackupCommand = new RelayCommand(() => card.ShowBackup(this), () => card.CanUse);
         OpenReasonCommand = new RelayCommand(() => card.Open(DeployTexts.AddressIn(Reason) ?? string.Empty));
         ReasonCommand = new RelayCommand(() => ShowsReason = !ShowsReason);
     }
@@ -150,7 +150,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public ICommand LogCommand { get; }
 
-    public ICommand VersionsCommand { get; }
+    public ICommand BackupCommand { get; }
 
     /// <summary>Shows or hides why it failed.</summary>
     public ICommand ReasonCommand { get; }
@@ -221,7 +221,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     public string DetailTip => IsBusy || HasNew || Address.Length == 0 ? Detail : Address;
 
     /// <summary>IIS runs an older version than the card has.</summary>
-    public bool HasNew => _installed is not null && Newest is { } newest && newest.Id != Live && _installed.Versions.All(v => v.PublishedAt < newest.PublishedAt);
+    public bool HasNew => _installed is not null && Newest is { } newest && newest.Id != Live && _installed.Versions.All(v => _installed.IsTheirs(v.Id) || v.PublishedAt < newest.PublishedAt);
 
     public DeployVersion? Newest => Project.Versions.FirstOrDefault(v => _card.Runs?.IsGone(_card.Id, Project.Id, v.Id) != true);
 
@@ -369,7 +369,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     /// <summary>The whole name, when the row is too narrow for it, and where it comes from.</summary>
     public string NameTip => HasSource ? $"{Name}\n{Project.Source}" : Name;
 
-    public string AccountTip => WhyNotInIis ?? $"Whom the application pool {_installed!.Target.Pool} runs as";
+    public string AccountTip => WhyNotInIis ?? $"Whom the application pool {_installed!.LivePool} runs as";
 
     private async Task LookAsync(IDeployPublisher publisher, string source)
     {
@@ -397,7 +397,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     /// <summary>The date of a version: to the minute, and as exactly as it takes to tell it from the project's other versions.</summary>
     internal string DateOf(DeployVersion version)
     {
-        DeployVersion[] others = [.. Versions.Where(v => v.Id != version.Id)];
+        DeployVersion[] others = [.. Versions.Where(v => v.PublishedAt != version.PublishedAt)];
         string date = string.Empty;
         foreach (string format in new[] { "d MMM yyyy, HH:mm", "d MMM yyyy, HH:mm:ss", "d MMM yyyy, HH:mm:ss.fff" })
         {
@@ -448,7 +448,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         menu.Add("deploy.restart", "Restart", RestartCommand, ActionGroups.Element, 1, toolTip: WhyNotInIis ?? "Recycles its application pool");
         menu.Add("deploy.open", "Open in the Browser", OpenCommand, ActionGroups.Element, 2, toolTip: AddressThere.Length > 0 ? AddressThere : OpenTip);
         menu.Add("deploy.log", "Log", LogCommand, ActionGroups.Element, 3);
-        menu.Add("deploy.versions", "Versions", VersionsCommand, ActionGroups.Element, 4, toolTip: "Goes back to an older one, or deletes it");
+        menu.Add("deploy.backup", "Backup", BackupCommand, ActionGroups.Element, 4, toolTip: "The last working version, to restore or delete");
         menu.Add("deploy.setup", IsExpanded ? "Close Setup" : "Set Up", ToggleSetupCommand, ActionGroups.Edit, 0, iconKey: "IconSettings", toolTip: "Name, environment, publish folder, place and account");
         menu.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Edit, 0, toolTip: VariablesTip);
         menu.Add(new ActionDescriptor("deploy.rename", "Rename", RenameCommand) { Group = ActionGroups.Edit, Order = 1, IconKey = "IconEdit", ToolTip = "Its publish folder too. IIS keeps its names." });
@@ -468,7 +468,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
             {
                 menu.Add(new ActionDescriptor("deploy.copyTo", "Copy to List")
                 {
-                    Group = ActionGroups.Edit, Order = 8, ToolTip = "Without its versions and its place",
+                    Group = ActionGroups.Edit, Order = 8, ToolTip = "Without its published files and its place",
                     Children = [.. lists.Select((l, i) => new ActionDescriptor($"deploy.copyTo.{l.Id}", l.Name, Command(() => _card.DuplicateAsync(this, l.Id), () => _card.CanUse, "Copy to List")) { Order = i })]
                 });
             }
@@ -497,7 +497,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         OnPropertyChanged(string.Empty);
         foreach (ICommand command in new[]
         {
-            AskCommand, RepublishCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, LogCommand, VersionsCommand, ReasonCommand, PlaceCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
+            AskCommand, RepublishCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, LogCommand, BackupCommand, ReasonCommand, PlaceCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
         })
         {
             (command as RelayCommand)?.NotifyCanExecuteChanged();

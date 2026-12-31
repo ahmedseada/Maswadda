@@ -107,6 +107,9 @@ internal sealed class PretendIis : IIisManager
         return Readiness.Connected ? [.. _installed.Values] : throw new DeployException("The helper is gone.");
     }
 
+    /// <summary>What IIS has at the place of the first deploy, when no Deploy card made it.</summary>
+    public DeployVersion? WasThere { get; set; }
+
     public async Task<DeployStatus> DeployAsync(DeployRequest request, IProgress<string>? steps = null, CancellationToken ct = default)
     {
         steps?.Report("Copying the files…");
@@ -151,8 +154,11 @@ internal sealed class PretendIis : IIisManager
             }
         }
 
+        // What was there becomes the only backup: the version that ran, or what no card made.
+        DeployVersion? backup = isMove ? null : before is not null ? before.Versions.First(v => v.Id == before.LiveVersion) : WasThere;
+        backup = backup?.Id == request.Version.Id ? backup with { Id = backup.Id + ".before" } : backup;
         _installed[request.ProjectId] = new(request.ProjectId, request.Name, request.Kind, request.Target, request.Version.Id,
-            [.. (isMove ? [] : before?.Versions ?? []).Where(v => v.Id != request.Version.Id).Append(request.Version).OrderByDescending(v => v.PublishedAt).Take(3)]);
+            [.. new[] { request.Version, backup }.OfType<DeployVersion>().OrderByDescending(v => v.PublishedAt)], backup?.Id, backup is not null && backup.Id == WasThere?.Id ? backup.Id : null, WasThere is null ? null : "Theirs");
         IisSite site = Sites.First(s => s.Name == request.Target.Site);
         return _states[request.ProjectId] = new(DeployState.Running, null, request.Version.Id, new Uri(IisPlaces.AddressOf(site.Bindings, request.Target.Path)));
     }
@@ -160,19 +166,19 @@ internal sealed class PretendIis : IIisManager
     public Task<DeployStatus> SwitchAsync(Guid projectId, string versionId, CancellationToken ct = default)
     {
         Note($"switch {versionId}");
-        _installed[projectId] = _installed[projectId] with { LiveVersion = versionId };
+        _installed[projectId] = _installed[projectId] with { LiveVersion = versionId, Backup = _installed[projectId].LiveVersion };
         return Task.FromResult(_states[projectId] = _states[projectId] with { LiveVersion = versionId });
     }
 
     public Task DeleteVersionAsync(Guid projectId, string versionId, CancellationToken ct = default)
     {
         InstalledProject project = _installed[projectId];
-        if (project.LiveVersion == versionId || project.Versions[0].Id == versionId)
+        if (project.LiveVersion == versionId)
         {
-            throw new DeployException("The live version and the newest one stay.");
+            throw new DeployException("The live version stays.");
         }
 
-        _installed[projectId] = project with { Versions = [.. project.Versions.Where(v => v.Id != versionId)] };
+        _installed[projectId] = project with { Backup = null, Versions = [.. project.Versions.Where(v => v.Id != versionId)] };
         return Do($"delete version {versionId}");
     }
 
@@ -362,13 +368,21 @@ internal sealed class PretendFiles(string data) : IDeployFiles
         }
 
         FileInfo[] files = [.. new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories)];
-        foreach (string old in Directory.EnumerateDirectories(Path.GetDirectoryName(folder)!).OrderDescending(StringComparer.Ordinal).Skip(3).ToList())
+        foreach (string old in Directory.EnumerateDirectories(Path.GetDirectoryName(folder)!).OrderDescending(StringComparer.Ordinal).Skip(1).ToList())
         {
             Directory.Delete(old, recursive: true);
         }
 
         return new DeployVersion(IdOf(at), at, environment, files.Sum(f => f.Length), files.Length);
     }
+
+    public IDisposable Hold(Guid cardId, Guid projectId, string versionId)
+    {
+        Held.Enqueue(versionId);
+        return new MemoryStream();
+    }
+
+    public System.Collections.Concurrent.ConcurrentQueue<string> Held { get; } = [];
 
     public Task DeleteAsync(Guid cardId, Guid projectId, string versionId, CancellationToken ct = default) => DeleteFolder(FolderOf(cardId, projectId, versionId));
 

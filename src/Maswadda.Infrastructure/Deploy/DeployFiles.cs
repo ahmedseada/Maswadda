@@ -8,11 +8,11 @@ namespace Maswadda.Infrastructure.Deploy;
 
 /// <summary>
 /// <c>Deploy/&lt;card&gt;/&lt;project&gt;/&lt;version&gt;</c> in the data folder. A version gets its name as the last step, so a folder with
-/// such a name is always whole. The three newest stay.
+/// such a name is always whole. Only the newest stays; what there is to go back to is in IIS.
 /// </summary>
 public sealed class DeployFiles(MaswaddaStorageOptions options, IDateTimeProvider clock) : IDeployFiles
 {
-    public const int Kept = 3;
+    public const int Kept = 1;
 
     /// <summary>In UTC, so that the names sort by date.</summary>
     private const string IdFormat = "yyyyMMdd-HHmmss-fff";
@@ -21,6 +21,9 @@ public sealed class DeployFiles(MaswaddaStorageOptions options, IDateTimeProvide
     private const string Unfinished = ".part-";
 
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _gates = new();
+
+    /// <summary>The folders that are being read, how often, and whether each one is to go afterwards.</summary>
+    private readonly Dictionary<string, (int Readers, bool Goes)> _held = new(StringComparer.OrdinalIgnoreCase);
 
     private string Root => Path.Combine(options.DataDirectory, "Deploy");
 
@@ -55,7 +58,7 @@ public sealed class DeployFiles(MaswaddaStorageOptions options, IDateTimeProvide
                 await MoveAsync(making, Path.Combine(project, id), ct).ConfigureAwait(false);
                 foreach (string old in Versions(project).Skip(Kept))
                 {
-                    TryDelete(Path.Combine(project, old));
+                    DeleteOld(Path.Combine(project, old));
                 }
 
                 return new DeployVersion(id, at, environment, bytes, files);
@@ -71,6 +74,36 @@ public sealed class DeployFiles(MaswaddaStorageOptions options, IDateTimeProvide
                 DeleteWhenEmpty(Path.GetDirectoryName(project)!);
             }
         }, ct);
+    }
+
+    public IDisposable Hold(Guid cardId, Guid projectId, string versionId)
+    {
+        string folder = FolderOf(cardId, projectId, versionId);
+        lock (_held)
+        {
+            _held[folder] = _held.GetValueOrDefault(folder) is var held ? (held.Readers + 1, held.Goes) : default;
+        }
+
+        return new Holding(() =>
+        {
+            bool goes;
+            lock (_held)
+            {
+                (int readers, goes) = _held[folder];
+                if (readers > 1)
+                {
+                    _held[folder] = (readers - 1, goes);
+                    return;
+                }
+
+                _held.Remove(folder);
+            }
+
+            if (goes)
+            {
+                _ = Task.Run(() => TryDelete(folder));
+            }
+        });
     }
 
     public Task DeleteAsync(Guid cardId, Guid projectId, string versionId, CancellationToken ct = default)
@@ -125,6 +158,20 @@ public sealed class DeployFiles(MaswaddaStorageOptions options, IDateTimeProvide
 
         TryDelete(gone);
         return Task.FromResult(true);
+    }
+
+    private void DeleteOld(string folder)
+    {
+        lock (_held)
+        {
+            if (_held.TryGetValue(folder, out (int Readers, bool Goes) held))
+            {
+                _held[folder] = held with { Goes = true };
+                return;
+            }
+        }
+
+        TryDelete(folder);
     }
 
     /// <summary>A virus scanner can hold a new file for a moment.</summary>
@@ -208,5 +255,12 @@ public sealed class DeployFiles(MaswaddaStorageOptions options, IDateTimeProvide
         {
             // Not empty any more.
         }
+    }
+
+    private sealed class Holding(Action end) : IDisposable
+    {
+        private Action? _end = end;
+
+        public void Dispose() => Interlocked.Exchange(ref _end, null)?.Invoke();
     }
 }

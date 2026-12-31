@@ -33,7 +33,7 @@ public sealed partial class DeployCardTests
         Assert.Equal((false, "It is being published"), (shop.RepublishCommand.CanExecute(null), shop.RepublishTip));
         _publisher.Gate.SetResult();
         await Task.WhenAll(first, second);
-        Assert.Equal((false, 0, "staging", 1, 2, "Republish"), (card.HasAsk, _dialogs.Asked.Count, _publisher.Requests[0].Environment, shop.Project.Versions.Count, api.Project.Versions.Count, shop.RepublishTip));
+        Assert.Equal((false, 0, "staging", 1, 2, "Republish"), (card.HasAsk, _dialogs.Asked.Count, _publisher.Requests[0].Environment, shop.Project.Versions.Count, _publisher.Requests.Count, shop.RepublishTip));
         Assert.True(File.Exists(Path.Combine(Out, "shop", "shop.dll")));
         Assert.Empty(_iis.Taken());
 
@@ -43,7 +43,7 @@ public sealed partial class DeployCardTests
         Assert.Equal(("Publish failed", true), (shop.StateText, shop.RepublishCommand.CanExecute(null)));
         _publisher.Fails = null;
         await RunAsync(shop.RepublishCommand);
-        Assert.Equal((2, null), (shop.Project.Versions.Count, shop.Reason));
+        Assert.Equal((4, null), (_publisher.Requests.Count, shop.Reason));
     }
 
     [Fact]
@@ -223,13 +223,13 @@ public sealed partial class DeployCardTests
         await ClickAsync(0, "Publish");
         await Eventually.TrueAsync(() => shop.Project.Versions.Count == 1 && !shop.IsBusy);
         await ClickAsync(0, "Republish");
-        await Eventually.TrueAsync(() => shop.Project.Versions.Count == 2 && !shop.IsBusy);
+        await Eventually.TrueAsync(() => _publisher.Requests.Count == 2 && !shop.IsBusy);
         Assert.Equal((false, 0), (card.HasAsk, _dialogs.Asked.Count));
 
         // One project from its row, then all from the button of the card.
         await PickAsync(1, "Clear Published", then: "From This Card…");
         await Eventually.TrueAsync(() => card.Rows[1].Project.Versions.Count == 0 && !card.Rows[1].IsBusy);
-        Assert.Equal((2, "Not published"), (shop.Project.Versions.Count, card.Rows[1].StateText));
+        Assert.Equal((1, "Not published"), (shop.Project.Versions.Count, card.Rows[1].StateText));
         await ClickInCardAsync("Clear published");
         await ChooseAsync("From This Card…");
         await Eventually.TrueAsync(() => shop.Project.Versions.Count == 0 && !shop.IsBusy && card.Notice is not null);
@@ -250,7 +250,7 @@ public sealed partial class DeployCardTests
             Assert.All(places, (p, i) => Assert.True(p.Width > 14 && whole.Contains(p) && places.Skip(i + 1).All(o => Rect.Intersect(p, o) is { Width: < 1 } or { IsEmpty: true }), $"{NameOf(bottom[i])} at {width}: {p} in {whole}"));
             Assert.All(new[] { 0, 1 }, i => Assert.True(NameOf(i).ActualWidth >= 60, $"{width}: {NameOf(i).ActualWidth}"));
             await ClickAsync(bottom[2]);
-            Assert.Equal(["From the Publish Folder…", "From the Source Folders…", "- From This Card…: There is no version on this card"], TakeMenu());
+            Assert.Equal(["From the Publish Folder…", "From the Source Folders…", "- From This Card…: There are no published files on this card"], TakeMenu());
             CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), $"clear-{width}-{direction}", 1.5);
         }
     });

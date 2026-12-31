@@ -404,7 +404,7 @@ read, only when the list is opened, and only its names.
   files. Never open a `.env` file. A mode is offered only when the build script can take it: a build for the wrong environment must not
   happen without a word. `DeployPublisher` runs the project's own build and copies only the website that this build wrote; an older one is
   refused. It never installs packages.
-- `PublishRuns` holds the publishes, so one goes on while another pad is open. `DeployFiles` keeps the three newest versions of a project.
+- `PublishRuns` holds the publishes, so one goes on while another pad is open. `DeployFiles` keeps the newest version of a project; one that somebody reads (`Hold`) goes afterwards.
   The Deploy card is reached only through `IDeployCards`; without one registered there is no Publish. The Deploy card's name and publish
   folder count, not those of the service (`CopyToFolderAsync`).
 
@@ -533,9 +533,13 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
 - "Clear published" (`DeployElement.Clearing.cs`) looks first, asks once, and runs as work of the project (`RunAsync` with `isClearing`), so it
   never meets a publish. `IPublishFolder.RemoveAsync` deletes only what `PublishMark` knows. `ISourceOutputs` finds build output by `PublishPlan`
   and looks again before `IRecycleBin` takes it; what git keeps is source. `DeployRow.WhyNotDeleted` and `DeleteVersionsAsync` are the one way
-  to delete versions, here and in the Versions view. Tests use `PretendBin`: nothing of a test goes into the user's Recycle Bin.
+  to delete published files of the card. Tests use `PretendBin`: nothing of a test goes into the user's Recycle Bin.
 - "Republish" and "Publish" in a row's menu are `PublishAllAsync` of one row, so they wait in the same line.
 - A row that is busy hides its buttons, so it has its own Log button beside "Cancel". `DeployLogView` shows the lines of a run without waiting for IIS.
+- The card and its files hold the newest version only. What there is to go back to is in IIS: `IisWork.Backup.cs` in the helper keeps the last
+  working version at each deploy, a folder of ours as it is and anything else as a copy with the same rights. Files that were there before
+  (`InstalledProject.WasThere`) are never written to and run in `TheirPool`, so ask `LivePool` for the pool that runs a project now;
+  `Target.Pool` is that of the next deploy. `DeployBackupView` shows it.
 - `DeployNames` makes the names. A rename also renames the folder in the publish folder, never anything in IIS.
 - A disabled action has its reason in a `WhyNot…` of `DeployRow`, and buttons and menu both show it. Give a new action one too.
 - The lines of the Deploy and Environment cards are `CardLinePanel`s. Delete is for the line with the keyboard and never for the card; the

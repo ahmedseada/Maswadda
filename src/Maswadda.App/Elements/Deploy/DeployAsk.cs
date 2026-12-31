@@ -234,9 +234,9 @@ public sealed class DeployAsk : ObservableObject
 
     internal static string TipOf(DeployAct act) => act switch
     {
-        DeployAct.Publish => "Builds a new version and keeps it on the card. IIS is not touched.",
-        DeployAct.Deploy => "Puts the newest version on IIS. Nothing is built.",
-        _ => "Builds a new version and puts it on IIS"
+        DeployAct.Publish => "Builds a new version, which replaces the one on the card. IIS is not touched.",
+        DeployAct.Deploy => "Puts the newest version on IIS and keeps what is there now as the backup. Nothing is built.",
+        _ => "Builds a new version, puts it on IIS and keeps what is there now as the backup"
     };
 
     internal static string TextOf(DeployAct act) => act switch
