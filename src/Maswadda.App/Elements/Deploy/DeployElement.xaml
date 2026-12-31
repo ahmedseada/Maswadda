@@ -431,7 +431,7 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- Before something is added, published or deployed. The button says what it does. -->
+    <!-- Before something is published or deployed. The button says what it does. -->
     <DataTemplate x:Key="DeployAskTemplate">
         <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="8,6" Margin="0,6,0,0">
             <Border.InputBindings>
@@ -458,7 +458,6 @@
                     <Button Content="{Binding ActText}" Command="{Binding AcceptCommand}" ToolTip="{Binding ActTip}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,4,0,0"/>
                     <Button Content="▾" elements:ElementBehaviors.ActionsMenuOnClick="{Binding ActChoices}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,4,6,0" ToolTip="Publish, deploy or both" AutomationProperties.Name="What the button does"
                             Visibility="{Binding HasActs, Converter={StaticResource BoolToVisibility}}"/>
-                    <Button Content="Only add" Command="{Binding OnlyAddCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,4,6,0" ToolTip="Puts it on the card and builds nothing" Visibility="{Binding CanOnlyAdd, Converter={StaticResource BoolToVisibility}}"/>
                     <Button Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,4,0,0"/>
                 </WrapPanel>
             </StackPanel>
@@ -485,6 +484,13 @@
                     <DockPanel Visibility="{Binding ShowsProjects, Converter={StaticResource BoolToVisibility}}">
                         <Button DockPanel.Dock="Right" Content="IIS" Command="{Binding ShowIisCommand}" Style="{StaticResource ElementInlineButtonStyle}" VerticalAlignment="Top" Margin="2,0,0,4" ToolTip="Websites and application pools of this computer"/>
                         <WrapPanel>
+                            <Button Command="{Binding PublishAllCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,4" ToolTip="{x:Static elements:DeployElementViewModel.PublishAllText}" AutomationProperties.Name="Publish all"
+                                    Visibility="{Binding HasSources, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconEnvironmentPublish}" Style="{StaticResource DeployGlyphStyle}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="Publish all"/>
+                                </StackPanel>
+                            </Button>
                             <Button Command="{Binding AskAllCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,4" ToolTip="{x:Static elements:DeployElementViewModel.AskAllText}" AutomationProperties.Name="Publish or deploy">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconDeployUp}" Style="{StaticResource DeployGlyphStyle}" Margin="0,0,6,0"/>
@@ -522,6 +528,7 @@
                     <ContentControl Content="{Binding Ask}" ContentTemplate="{StaticResource DeployAskTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding HasAsk, Converter={StaticResource BoolToVisibility}}"/>
                     <DockPanel Margin="0,5,0,0">
                         <Button DockPanel.Dock="Left" Content="+ Add project" elements:ElementBehaviors.ActionsMenuOnClick="{Binding AddChoices}" IsEnabled="{Binding CanUse}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" ToolTip="Or drop it here, or paste it. Adding publishes nothing."/>
+                        <Button DockPanel.Dock="Left" Content="Scan variables" Command="{Binding VariablesCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" Margin="4,0,0,0" ToolTip="{Binding ScanTip}" ToolTipService.ShowOnDisabled="True"/>
                         <Button elements:ElementBehaviors.ActionsMenuOnClick="{Binding PublishFolderChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" HorizontalAlignment="Right" ToolTip="{x:Static elements:DeployElementViewModel.PublishFolderTip}" AutomationProperties.Name="Publish folder"
                                 Visibility="{Binding HasPublishFolder, Converter={StaticResource BoolToVisibility}}">
                             <DockPanel>

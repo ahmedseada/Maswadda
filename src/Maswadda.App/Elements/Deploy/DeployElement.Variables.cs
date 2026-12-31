@@ -5,23 +5,24 @@ using Maswadda.Application.Elements;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>The environment variables of the card: their window, and what a publish and a deploy take along.</summary>
+/// <summary>The environment variables of the card: their window, which scans only when the user opens it, and what a publish and a deploy take along.</summary>
 public sealed partial class DeployElementViewModel
 {
-    /// <summary>A short look is over before anybody reads that it goes on.</summary>
-    private static readonly TimeSpan SayAfter = TimeSpan.FromMilliseconds(400);
-
     private bool _showsVariables;
-    private bool _asksVariables;
 
-    /// <summary>The variables of all projects of the list.</summary>
+    /// <summary>Scans the published projects of the list and shows their variables.</summary>
     public ICommand VariablesCommand { get; private set; } = null!;
 
     /// <summary>Null when the window can be opened.</summary>
     internal string? WhyNotVariables => !CanUse ? "The card can't be changed now"
         : Variables is null ? "This Maswadda has no part that keeps environment variables"
-        : _showsVariables || _asksVariables ? "A window with the variables of this card is open"
+        : _showsVariables ? "A window with the variables of this card is open"
         : null;
+
+    /// <summary>Null when there is something to scan: the names are in the published files.</summary>
+    internal string? WhyNotScan => WhyNotVariables ?? (Rows.Any(r => r.Newest is not null) ? null : "Publish an app first: its published files are scanned");
+
+    public string ScanTip => WhyNotScan ?? "Looks into the published apps of this list for the environment variables that they read, and lists them with their values";
 
     protected override bool HasOwnContent => !ElementCore.IsCleared;
 
@@ -30,7 +31,7 @@ public sealed partial class DeployElementViewModel
     protected override void ResetContent(DateTimeOffset now) => Model.UpdateText(DeployElementCore.Cleared(), now);
 
     private void MakeVariablesCommand() =>
-        VariablesCommand = new AsyncRelayCommand(() => ShowVariablesAsync(null), () => WhyNotVariables is null && Rows.Count > 0, ex => Report("Environment Variables", ex));
+        VariablesCommand = new AsyncRelayCommand(() => ShowVariablesAsync(null), () => WhyNotScan is null, ex => Report("Environment Variables", ex));
 
     /// <param name="project">Null for all projects of the list.</param>
     internal async Task ShowVariablesAsync(Guid? project)
@@ -49,48 +50,6 @@ public sealed partial class DeployElementViewModel
         finally
         {
             _showsVariables = false;
-            NotifyVariables();
-        }
-    }
-
-    /// <summary>
-    /// Asks for what the projects need and do not have, once for all of them and before anything is published or changed in IIS.
-    /// </summary>
-    /// <returns>False when the user cancelled, so that nothing is done.</returns>
-    private async Task<bool> AskVariablesAsync(params IReadOnlyList<DeployProject> projects)
-    {
-        if (projects.Count == 0 || Variables is not { } variables || Runs is not { } runs)
-        {
-            return true;
-        }
-
-        if (_asksVariables)
-        {
-            Notice = "Another deploy waits in the window with the environment variables. Answer it first.";
-            return false;
-        }
-
-        const string Waits = "The environment variables come first…";
-        _asksVariables = true;
-        NotifyVariables();
-        try
-        {
-            Task<IReadOnlyDictionary<Guid, IReadOnlyList<VariableChange>>?> asked = variables.BeforeDeployAsync(CardOf(projects[0].List, runs), [.. projects.Select(p => p.Id)]);
-            if (await Task.WhenAny(asked, Task.Delay(SayAfter)) != asked)
-            {
-                Notice = Waits;
-            }
-
-            return await asked is not null && !IsDisposed && CanUse;
-        }
-        finally
-        {
-            _asksVariables = false;
-            if (Notice == Waits)
-            {
-                Notice = null;
-            }
-
             NotifyVariables();
         }
     }
@@ -116,6 +75,7 @@ public sealed partial class DeployElementViewModel
             return;
         }
 
+        Notify(nameof(ScanTip));
         RaiseCanExecute(VariablesCommand);
         foreach (DeployRow row in Rows)
         {

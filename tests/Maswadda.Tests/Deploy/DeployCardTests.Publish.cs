@@ -20,32 +20,63 @@ public sealed partial class DeployCardTests
     private string Out => Path.Combine(_folder, "out");
 
     [Fact]
-    public async Task Adding_AsksFirst_AndCancelLeavesNothing()
+    public async Task Adding_PutsThemOnTheCard_AndAsksAndBuildsNothing()
     {
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop") });
-        Assert.Equal(("Publish", true, "Only in this card", true), (card.Ask!.ActText, card.Ask.CanOnlyAdd, card.Ask.WhereText, card.HasAsk));
-        await RunAsync(card.Ask.CancelCommand);
-        Assert.Equal((false, 0, 0), (card.HasAsk, card.Rows.Count, _publisher.Requests.Count));
+        Assert.Equal((false, "shop", "Not published"), (card.HasAsk, Assert.Single(card.Rows).Name, card.Rows[0].StateText));
 
-        // A second drop joins the open question; one project is offered once.
-        await RunAsync(card.DropCommand, new[] { Source("shop") });
+        // What is there already is not added again, and what is no project is said.
         await RunAsync(card.DropCommand, new[] { Source("store"), Source("shop"), Path.Combine(_folder, "nothing") });
-        Assert.Equal(["shop", "store"], card.Ask!.Items.Select(i => i.Name));
+        Assert.Equal((false, "shop store"), (card.HasAsk, string.Join(' ', card.Rows.Select(r => r.Name))));
         Assert.Contains("Already here: shop", card.Notice, StringComparison.Ordinal);
-        card.Ask.Items[1].IsChecked = false;
-        await RunAsync(card.Ask.OnlyAddCommand);
-        Assert.Equal("shop", Assert.Single(card.Rows).Name);
         Assert.Empty(_publisher.Requests);
         Assert.Empty(_iis.Taken());
 
         // The first publish asks with which environment and where to; the next one does not.
         await RunAsync(card.Rows[0].PublishCommand);
-        Assert.Equal((false, false, "Publish"), (card.Ask!.IsAdding, card.Ask.CanOnlyAdd, card.Ask.ActText));
-        await RunAsync(card.Ask.AcceptCommand);
+        Assert.Equal(("Publish", "Only in this card"), (card.Ask!.ActText, card.Ask.WhereText));
+        await RunAsync(card.Ask.CancelCommand);
+        Assert.Empty(_publisher.Requests);
+        await RunAsync(card.Rows[0].PublishCommand);
+        await RunAsync(card.Ask!.AcceptCommand);
         Assert.Single(_publisher.Requests);
         await RunAsync(card.Rows[0].PublishCommand);
         Assert.Equal((false, 2), (card.HasAsk, _publisher.Requests.Count));
+    }
+
+    [Fact]
+    public async Task PublishAll_TakesOneAfterAnother_AndAFailureOrACancelStopsOnlyThatOne()
+    {
+        DeployElementViewModel card = await AddAsync();
+        Assert.Equal((false, false), (card.HasSources, card.PublishAllCommand.CanExecute(null)));
+        await RunAsync(card.DropCommand, new[] { Source("a"), Source("b"), Source("c") });
+        Assert.Equal((true, true), (card.HasSources, card.PublishAllCommand.CanExecute(null)));
+        _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task all = RunAsync(card.PublishAllCommand);
+        await Eventually.TrueAsync(() => _publisher.Requests.Count == 1 && card.Rows[1].StateText == "Waiting" && card.Rows[2].StateText == "Waiting");
+        Assert.False(card.HasAsk);
+
+        // One that waits can be taken out of the line, and one more can join it.
+        await RunAsync(card.Rows[1].CancelCommand);
+        await Eventually.TrueAsync(() => !card.Rows[1].IsBusy);
+        await RunAsync(card.DropCommand, new[] { Source("d") });
+        Task more = RunAsync(card.PublishAllCommand);
+        await Eventually.TrueAsync(() => card.Rows[3].StateText == "Waiting");
+        Assert.Single(_publisher.Requests);
+        _publisher.Gate.SetResult();
+        await Task.WhenAll(all, more);
+        Assert.Equal(["a", "c"], _publisher.Requests.Take(2).Select(r => Path.GetFileName(r.Source)));
+        Assert.Equal(["a", "b", "c", "d"], _publisher.Requests.Select(r => Path.GetFileName(r.Source)).Order());
+        Assert.All(card.Rows, r => Assert.Equal((false, 1), (r.IsBusy, r.Project.Versions.Count)));
+
+        // A build that fails is said on its row, and the next one is built all the same.
+        _publisher.Gate = null;
+        _publisher.Fails = new DeployException("It does not build.");
+        await RunAsync(card.PublishAllCommand);
+        Assert.Equal(8, _publisher.Requests.Count);
+        Assert.All(card.Rows, r => Assert.Equal("It does not build.", r.Reason));
+        Assert.Empty(_iis.Taken());
     }
 
     [Fact]
@@ -53,6 +84,7 @@ public sealed partial class DeployCardTests
     {
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop"), Source("store") });
+        await card.AskAsync(card.Rows, DeployAct.Publish);
         await RunAsync(card.Ask!.ActChoices.Single(a => a.Id == "deploy.act.PublishAndDeploy").Command!);
         Assert.Equal("Publish and deploy", card.Ask.ActText);
         Assert.Empty(_publisher.Requests);
@@ -86,6 +118,7 @@ public sealed partial class DeployCardTests
         _published.Real = new PublishFolder(new MaswaddaStorageOptions { DataDirectory = Path.Combine(_folder, "data") });
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop") });
+        await card.AskAsync(card.Rows, DeployAct.Publish);
         _creation.Folder = Out;
         await RunAsync(Choice(card.Ask!.WhereChoices, "deploy.where.all"));
         await RunAsync(card.Ask!.AcceptCommand);
@@ -115,6 +148,7 @@ public sealed partial class DeployCardTests
     {
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop"), Source("store") });
+        await card.AskAsync(card.Rows, DeployAct.Publish);
         _creation.Folder = Out;
         await RunAsync(Choice(card.Ask!.WhereChoices, "deploy.where.all"));
         Assert.Equal([Path.Combine(Out, "shop"), Path.Combine(Out, "store")], card.Ask!.Items.Select(i => i.FolderText));
@@ -190,20 +224,19 @@ public sealed partial class DeployCardTests
     }
 
     [Fact]
-    public async Task AFolderThatCantBeUsed_IsSaidInTheQuestion_AndNothingIsAdded()
+    public async Task AFolderThatCantBeUsed_IsSaidInTheQuestion_AndNothingIsBuilt()
     {
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("shop") });
+        await card.AskAsync(card.Rows, DeployAct.Publish);
         _creation.Folder = Out;
         await RunAsync(Choice(card.Ask!.WhereChoices, "deploy.where.own"));
         Assert.Equal(Out, card.Ask!.WhereText);
         _published.Problem = "Other files are in this folder.";
         await RunAsync(card.Ask.AcceptCommand);
-        Assert.Equal(("Other files are in this folder.", 0, 0), (card.Ask!.Items[0].Problem, card.Rows.Count, _publisher.Requests.Count));
+        Assert.Equal(("Other files are in this folder.", 0, 0), (card.Ask!.Items[0].Problem, card.Rows[0].Project.Versions.Count, _publisher.Requests.Count));
 
-        // Only adding fills no folder, so it does not matter yet.
-        await RunAsync(card.Ask.OnlyAddCommand);
-        Assert.Single(card.Rows);
+        await RunAsync(card.Ask.CancelCommand);
         await RunAsync(Choice(card.PublishFolderChoices, "deploy.folder.choose"));
         Assert.Equal((false, "Other files are in this folder."), (card.HasPublishFolder, card.Notice));
     }
@@ -213,10 +246,11 @@ public sealed partial class DeployCardTests
     {
         DeployElementViewModel card = await AddAsync();
         await RunAsync(card.DropCommand, new[] { Source("Dalil", "src", "Host"), Source("Khtat", "src", "Host"), Source("Khtat", "src", "Api") });
-        Assert.Equal(["Dalil Host", "Khtat Host", "Khtat Api"], card.Ask!.Items.Select(i => i.Name));
+        Assert.Equal(["Dalil Host", "Khtat Host", "Khtat Api"], card.Rows.Select(r => r.Name));
+        await card.AskAsync(card.Rows, DeployAct.Publish);
         _creation.Folder = Out;
-        await RunAsync(Choice(card.Ask.WhereChoices, "deploy.where.all"));
-        card.Ask.Items[1].Name = "Dalil: Host";
+        await RunAsync(Choice(card.Ask!.WhereChoices, "deploy.where.all"));
+        card.Ask!.Items[1].Name = "Dalil: Host";
         card.Ask.Items[0].Name = "Dalil- Host"; // another name with the same folder
         await RunAsync(card.Ask.AcceptCommand);
         Assert.Equal([true, true, false], card.Ask!.Items.Select(i => i.Problem.Contains("same folder", StringComparison.Ordinal)));
@@ -226,7 +260,7 @@ public sealed partial class DeployCardTests
         card.Ask.Items[1].Name = " ";
         await RunAsync(card.Ask.AcceptCommand);
         Assert.Contains("needs a name", card.Ask!.Items[1].Problem, StringComparison.Ordinal);
-        Assert.Empty(card.Rows);
+        Assert.Empty(_publisher.Requests);
         (card.Ask.Items[0].Name, card.Ask.Items[1].Name) = ("Dalil Host", "Khtat Host");
         await RunAsync(card.Ask.AcceptCommand);
         Assert.Equal(["Dalil Host", "Khtat Api", "Khtat Host"], Directory.GetDirectories(Out).Select(Path.GetFileName).Order());
@@ -319,8 +353,7 @@ public sealed partial class DeployCardTests
 
         _h.Clipboard.NextPayload = new ClipboardPayload(ClipboardPayloadKind.Text, $"{Source("d")}\r\n\"{Source("e")}\"");
         await RunAsync(card.PasteCommand);
-        Assert.Equal(["d", "e"], card.Ask!.Items.Select(i => i.Name));
-        await RunAsync(card.Ask.CancelCommand);
+        Assert.Equal(["d", "e"], card.Rows.TakeLast(2).Select(r => r.Name));
         _h.Clipboard.NextPayload = new ClipboardPayload(ClipboardPayloadKind.Text, "only words");
         Assert.False(await card.PasteAsync()); // for the pad
         await RunAsync(card.PasteCommand);
@@ -412,8 +445,7 @@ public sealed partial class DeployCardTests
         await EnvironmentTestKit.WaitAsync(() => kit.Card.Rows.Count(r => r.CanPublish) == 2);
         DeployElementViewModel card = await AddAsync();
         await card.AddFromAsync(kit.Card);
-        Assert.Equal([("Host", "production"), ("Api of the shop", "production")], card.Ask!.Items.Select(i => (i.Name, i.Environment)));
-        await RunAsync(card.Ask.OnlyAddCommand);
+        Assert.Equal([("Host", "production"), ("Api of the shop", "production")], card.Rows.Select(r => (r.Name, r.Project.Environment)));
         Assert.Equal([shop, api], card.Rows.Select(r => r.Project.Source));
         Assert.Empty(_publisher.Requests);
         await card.AddFromAsync(kit.Card);

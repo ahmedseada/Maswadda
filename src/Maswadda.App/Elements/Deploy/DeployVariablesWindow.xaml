@@ -158,16 +158,15 @@
                        Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
             <TextBlock Text="{Binding Said}" Style="{StaticResource Hint}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite" Visibility="{Binding Said, Converter={StaticResource NullToVisibility}}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="{Binding CloseLabel, Mode=OneTime}" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="76"/>
-                <Button Content="Deploy Without" Command="{Binding WithoutCommand}" Margin="8,0,0,0" ToolTip="Deploys with what is set so far, and does not ask for these again" Visibility="{Binding IsBeforeDeploy, Converter={StaticResource BoolToVisibility}}"/>
-                <Button x:Name="SetAll" Content="{Binding SetAllLabel, Mode=OneTime}" Command="{Binding SetAllCommand}" MinWidth="84" Margin="8,0,0,0"/>
+                <Button Content="Close" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="76"/>
+                <Button Content="Set All" Command="{Binding SetAllCommand}" MinWidth="84" Margin="8,0,0,0"/>
             </StackPanel>
         </StackPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel>
                 <controls:Skeleton IsLoading="{Binding IsLoading}" Count="4"/>
-                <TextBlock Text="No environment variable was found in the code." Margin="0,0,0,8" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="No environment variable was found in the published files." Margin="0,0,0,8" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"/>
                 <ItemsControl ItemsSource="{Binding Rows}" IsEnabled="{Binding IsEditable}" Focusable="False" AutomationProperties.Name="Environment variables">
                     <ItemsControl.Style>
                         <Style TargetType="ItemsControl">

@@ -16,11 +16,6 @@ public partial class DeployVariablesWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         DataObject.AddPastingHandler(this, OnPasting);
-        if (viewModel.IsBeforeDeploy)
-        {
-            SetAll.Style = (Style)FindResource("PrimaryAccentButtonStyle");
-        }
-
         viewModel.CloseRequested += (_, _) => Close();
         Loaded += OnLoaded;
         Closed += (_, _) => viewModel.Close();

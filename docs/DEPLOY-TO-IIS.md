@@ -7,8 +7,10 @@ and it does the same there.
 
 1. Add a Deploy card and drop project folders or project files on it, paste them, or choose **+ Add project**. You can also take the
    projects of an Environment card. The card finds out what each one is; a folder that is published already is taken as it is.
-2. The card asks before it builds anything: the names, the environment and where the files go. Then choose **Publish** or **Only add**.
-   The arrow beside Publish offers "Publish and deploy". Nothing goes to IIS unless the button says so.
+   They are on the card at once. Adding builds nothing.
+2. **Publish all** builds every project of the list, one after another, with the environment and publish folder of each one. Those that wait say
+   "Waiting", and Cancel takes one out. **Deploy…** asks first: which projects, their names and environments, where the files go, and whether to
+   publish, deploy or both. The first publish of a single project asks the same. Nothing goes to IIS unless the button says so.
 
    Or choose **Publish** in an Environment card: the project goes into the Deploy card of the pad.
 3. Right-click the card, then **App > Export as App…**. The window says how big the published files are and which settings in them
@@ -70,18 +72,19 @@ what else is in that pool first.
 
 ## Environment variables
 
-Right-click the card, then **Card Options**, **Environment Variables…**. For one project, right-click that project, or open its setup and
-choose **Variables…**. The window looks for the environment
-variables that the projects read and lists them. Each has a name, a box with its value and **Set**. What needs a value stands on top.
+Choose **Scan variables** at the bottom of the card. It works once a project of the list is published, and it scans only when you click it. For one
+project, right-click that project, or open its setup and choose **Variables…**. The window lists the environment variables that the published
+apps read. Each has a name, a box with its value and **Set**. What needs a value stands on top.
 
-- It looks in the programs and libraries of the published files, in the source when it is on this PC, and for names such as `%NAME%` in
-  settings files. Settings themselves, such as connection strings in `appsettings.json`, are not listed. A name that an app puts together
-  while it runs can't be found: add it below the list. You can paste `NAME=value` lines or a whole `.env` file.
+- It looks in the published files: in the app's program, in those of its own shared projects, and for names such as `%NAME%` in settings files.
+  So it works on a server too. After a new publish, scan again. Settings themselves, such as connection strings in `appsettings.json`, are not
+  listed, and packages from others are not looked into. Angular and npm projects have their variables only while they are built, so theirs are
+  read from the project. A name that an app puts together while it runs can't be found: add it below the list. You can paste `NAME=value`
+  lines or a whole `.env` file.
+- Some code asks only for Windows' own variables. A value for "These apps" does not reach it, so such a name is offered for **This computer**.
 - A value that is not set yet comes from this PC: your user variable, then the system variable, then `launchSettings.json`. It is only a
   suggestion until you choose **Set**.
-- **Deploy** opens the window by itself when a project needs a variable that has no value yet: once for all chosen projects, and before the
-  first one is published. **Deploy Without** goes on, and the same names are not asked for again. **Cancel** stops the deploy: nothing is
-  built, and nothing changes in IIS.
+- **Deploy** never opens the window. It takes along what is set.
 
 | Set for | Where it goes | When an app has it |
 |---|---|---|

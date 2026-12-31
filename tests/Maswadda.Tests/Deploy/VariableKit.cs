@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json;
 using Maswadda.Application.Deploy;
 using Maswadda.Infrastructure.Deploy;
@@ -112,6 +114,47 @@ internal sealed class PretendIisVariables(PretendComputer windows) : IIisVariabl
     private Dictionary<string, VariableChange> Of(Guid project) => Installed.TryGetValue(project, out Dictionary<string, VariableChange>? all) ? all : Installed[project] = new(StringComparer.OrdinalIgnoreCase);
 }
 
+/// <summary>A source that says which names its program will ask for. The publish of the tests writes that program, so nothing is built.</summary>
+internal static class ReadsFile
+{
+    private const string Name = "reads.json";
+
+    public static void Write(string folder, params string[] names) => File.WriteAllText(Path.Combine(folder, Name), JsonSerializer.Serialize(names));
+
+    /// <summary>A real program that asks for these, by default as most code does: whoever sets them.</summary>
+    public static void WriteProgram(string published, IEnumerable<string> names, EnvironmentVariableTarget? target = null)
+    {
+        var assembly = new PersistedAssemblyBuilder(new AssemblyName("shop"), typeof(object).Assembly);
+        TypeBuilder type = assembly.DefineDynamicModule("shop").DefineType("Shop.Program", TypeAttributes.Public);
+        ILGenerator code = type.DefineMethod("Read", MethodAttributes.Public | MethodAttributes.Static, typeof(void), Type.EmptyTypes).GetILGenerator();
+        foreach (string name in names)
+        {
+            code.Emit(OpCodes.Ldstr, name);
+            if (target is { } only)
+            {
+                code.Emit(OpCodes.Ldc_I4, (int)only);
+            }
+
+            code.Emit(OpCodes.Call, typeof(Environment).GetMethod(nameof(Environment.GetEnvironmentVariable), target is null ? [typeof(string)] : [typeof(string), typeof(EnvironmentVariableTarget)])!);
+            code.Emit(OpCodes.Pop);
+        }
+
+        code.Emit(OpCodes.Ret);
+        type.CreateType();
+        File.WriteAllText(Path.Combine(published, "shop.runtimeconfig.json"), "{}");
+        assembly.Save(Path.Combine(published, "shop.dll"));
+    }
+
+    /// <summary>What a publish does; nothing when the source asks for nothing.</summary>
+    public static void Copy(string source, string published)
+    {
+        if (source.Length > 0 && Path.Combine(source, Name) is var file && File.Exists(file))
+        {
+            WriteProgram(published, JsonSerializer.Deserialize<string[]>(File.ReadAllText(file))!);
+        }
+    }
+}
+
 /// <summary>A Deploy card with small apps in a folder of the test. Their code is only read.</summary>
 internal sealed class VariableBench : IDisposable, IVariableCard
 {
@@ -163,21 +206,23 @@ internal sealed class VariableBench : IDisposable, IVariableCard
 
     public Task<VariableResult> ChangeAsync(Guid project, Func<CancellationToken, Task<VariableResult>> change, CancellationToken ct) => change(ct);
 
-    /// <param name="reads">The names its code asks for.</param>
+    /// <param name="reads">The names that it asks for once it is published.</param>
     public Guid App(string name, bool isDeployed, params string[] reads) => App(name, isDeployed, null, reads);
 
     public Guid App(string name, bool isDeployed, IReadOnlyDictionary<string, string>? launch, params string[] reads)
     {
         string folder = Directory.CreateDirectory(Path.Combine(_root, name.Replace(' ', '-'))).FullName;
         File.WriteAllText(Path.Combine(folder, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
-        File.WriteAllText(Path.Combine(folder, "Program.cs"), string.Join('\n', reads.Select(r => $"_ = Environment.GetEnvironmentVariable(\"{r}\");")));
+        string published = Directory.CreateDirectory(folder + "-published").FullName;
+        ReadsFile.Write(folder, reads);
+        ReadsFile.Copy(folder, published);
         if (launch is not null)
         {
             Directory.CreateDirectory(Path.Combine(folder, "Properties"));
             File.WriteAllText(Path.Combine(folder, "Properties", "launchSettings.json"), JsonSerializer.Serialize(new { profiles = new { http = new { commandName = "Project", environmentVariables = launch } } }));
         }
 
-        return Add(new VariableProject(Guid.NewGuid(), name, DeployKind.AspNetCore, folder, null, "Release", isDeployed, new IisPool(name, IisRunState.Started, IisIdentity.ApplicationPool, "", [], true)));
+        return Add(new VariableProject(Guid.NewGuid(), name, DeployKind.AspNetCore, folder, published, "Release", isDeployed, new IisPool(name, IisRunState.Started, IisIdentity.ApplicationPool, "", [], true)));
     }
 
     public Guid Add(VariableProject project)

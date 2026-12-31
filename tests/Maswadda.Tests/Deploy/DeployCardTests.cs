@@ -163,7 +163,8 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         _publisher.Choices = _publisher.Choices with { Environments = ["production", "staging"] };
         _creation.Folder = Path.Combine(_folder, "work", "shop");
         await RunAsync(card.AddFolderCommand);
-        Assert.Equal((0, 0), (card.Rows.Count, _publisher.Requests.Count)); // the question comes first
+        Assert.Equal((false, 0, "production"), (card.HasAsk, _publisher.Requests.Count, Assert.Single(card.Rows).Project.Environment)); // only added
+        await card.AskAsync(card.Rows, DeployAct.Publish);
         card.Ask!.Items[0].Environment = "staging";
         await RunAsync(card.Ask.AcceptCommand);
         Assert.False(card.HasAsk);
@@ -738,7 +739,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         async Task OnlyAddAsync()
         {
             await RunAsync(card.AddFolderCommand);
-            await RunAsync(card.Ask!.OnlyAddCommand);
+            Assert.False(card.HasAsk);
         }
 
         // The first time the card asks.
@@ -757,8 +758,6 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         DeployElementViewModel card = await AddAsync();
         _creation.Folder = site;
         await RunAsync(card.AddFolderCommand);
-        Assert.Equal(("Add", false, false), (card.Ask!.ActText, card.Ask.CanOnlyAdd, card.Ask.HasWhere));
-        await RunAsync(card.Ask.AcceptCommand);
         DeployRow row = Assert.Single(card.Rows);
         Assert.Equal((DeployKind.Static, "", 1), (row.Project.Kind, row.Project.Source, row.Project.Versions.Count));
         Assert.NotEmpty(Directory.GetFiles(_files.FolderOf(card.Id, row.Project.Id, row.Newest!.Id)));
@@ -766,7 +765,6 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Equal(2, Assert.Single(card.Rows).Project.Versions.Count);
 
         await RunAsync(card.DropCommand, new[] { Path.Combine(_folder, "work", "api") });
-        await RunAsync(card.Ask!.OnlyAddCommand);
         Assert.Equal(("work api", 0), (card.Rows[^1].Name, card.Rows[^1].Project.Versions.Count));
         Assert.Empty(_publisher.Requests);
         await RunAsync(card.DropCommand, new[] { Path.Combine(_folder, "nothing.txt") });
@@ -878,7 +876,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     public async Task TheMenu_HasWhatTheRowHides_AndNothingForASpectator()
     {
         DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
-        Assert.Equal(["deploy.add", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.variables"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
+        Assert.Equal(["deploy.add", "deploy.publishAll", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.variables"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
         Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.log", "deploy.versions", "deploy.setup", "deploy.variables", "deploy.rename", "deploy.place", "deploy.folder", "deploy.openFolder",
             "deploy.copyPath", "deploy.copy", "deploy.duplicate", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
         await RunAsync(card.Rows[0].DeployCommand);
@@ -1053,8 +1051,11 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
             shop.Title = "Company server";
             shop.UpdateSizeFromResize(480, 340, _h.Clock.UtcNow);
             await RunAsync(shop.DropCommand, new[] { Source("shop") });
+            await PictureAsync(shop, "added", theme);
+            await shop.AskAsync(shop.Rows, DeployAct.Publish);
             await PictureAsync(shop, "question", theme);
             await RunAsync(shop.DropCommand, new[] { Source("store"), Source("reports") });
+            await shop.AskAsync(shop.Rows, DeployAct.Publish);
             await PictureAsync(shop, "question-several", theme);
             await RunAsync(shop.Ask!.AcceptCommand);
             _creation.Folder = Out;
@@ -1119,6 +1120,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         {
             string folder = Directory.CreateDirectory(_files.FolderOf(item.Id, project.Id, version.Id)).FullName;
             await File.WriteAllTextAsync(Path.Combine(folder, "shop.dll"), "program");
+            ReadsFile.Copy(project.Source, folder);
         }
 
         await _h.Items.SaveAsync(item);

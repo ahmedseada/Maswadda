@@ -38,7 +38,7 @@ public sealed partial class DeployCardTests
         Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Log", true, "Log"), ("Versions", true, "Versions"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
         Assert.Equal(
         [
-            "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", "Log", "Versions", "Set Up", "Environment Variables…", "Rename",
+            "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", "Log", "Versions", "Set Up", "- Environment Variables…: It has no version yet. Publish it first: its published files are scanned.", "Rename",
             "Choose Place…", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Remove from This Card…"
         ], await MenuAsync(0));
 
@@ -388,16 +388,17 @@ public sealed partial class DeployCardTests
         (_creation.Folder, _creation.File) = (Source("third"), Source("fourth"));
         await ClickInCardAsync("+ Add project");
         await ChooseAsync("Folder…");
-        await Eventually.TrueAsync(() => card.HasAsk);
+        await Eventually.TrueAsync(() => card.Rows.Count == 3);
         await ClickInCardAsync("+ Add project");
         await ChooseAsync("Project File…");
-        await Eventually.TrueAsync(() => card.Ask!.Items.Count == 2);
-        await ClickInCardAsync("Only add");
         await Eventually.TrueAsync(() => card.Rows.Count == 4);
-        Assert.Single(_publisher.Requests);
+        Assert.Equal((false, 1), (card.HasAsk, _publisher.Requests.Count));
         _creation.Folder = Out;
         await PickAsync(3, "Publish Folder", then: "A folder of its own…");
         await Eventually.TrueAsync(() => card.Rows[3].FolderPath == Out);
+        await ClickInCardAsync("Publish all");
+        await Eventually.TrueAsync(() => _publisher.Requests.Count == 5 && card.Rows.All(r => !r.IsBusy && r.Newest is not null));
+        Assert.False(card.HasAsk);
     });
 
     /// <summary>With the card selected, as it is after a click: Delete is for the line, and never reaches the card.</summary>

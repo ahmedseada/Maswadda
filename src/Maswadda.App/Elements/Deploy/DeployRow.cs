@@ -43,7 +43,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         PlaceCommand = Command(() => _installed is null ? card.ChoosePlaceAsync(this) : card.DeployAsync(this, askPlace: true), () => WhyNotPlace is null, "Place");
         AccountCommand = Command(() => card.ChangeAccountAsync(_installed!.Target.Pool), () => WhyNotInIis is null, "Account");
         SourceCommand = Command(() => card.ChangeSourceAsync(this), () => WhyNotNow is null, "Project Folder");
-        VariablesCommand = Command(() => card.ShowVariablesAsync(Project.Id), () => card.WhyNotVariables is null, "Environment Variables");
+        VariablesCommand = Command(() => card.ShowVariablesAsync(Project.Id), () => WhyNotVariables is null, "Environment Variables");
         CopyToFolderCommand = Command(() => card.CopyToFolderAsync(this), () => WhyNotCopied is null, "Copy to the Publish Folder");
         OpenFolderCommand = Command(() => card.OpenFolderAsync(DeployNames.FolderOfSource(Project.Source)), () => HasSource, "Open Folder");
         CopyPathCommand = new RelayCommand(() => card.Copy(Project.Source, "The path"), () => HasSource);
@@ -163,14 +163,16 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     /// <summary>The last publish or deploy failed; what was there before goes on.</summary>
     private bool HasFailed => _run is { IsOver: true, Error: not null };
 
-    public string StateText => HasFailed ? _run!.State == DeployState.Publishing ? "Publish failed" : "Deploy failed"
+    public string StateText => IsBusy && _run!.IsWaiting ? "Waiting"
+        : HasFailed ? _run!.State == DeployState.Publishing ? "Publish failed" : "Deploy failed"
         : State is DeployState.NotDeployed && Project.Versions.Count == 0 ? "Not published"
         : State is { } state ? DeployStates.WordFor(state)
         : Project.Versions.Count == 0 ? "Not published"
         : "Not checked";
 
     /// <summary>The whole of it: what it does now, or what could not be known.</summary>
-    public string StateHint => IsBusy && _run!.Text.Length > 0 ? _run.Text
+    public string StateHint => IsBusy && _run!.IsWaiting ? "Waits until the publishes before it are done"
+        : IsBusy && _run!.Text.Length > 0 ? _run.Text
         : HasFailed ? Reason!
         : State is null && !_isConnected && Project.Versions.Count > 0 ? "Connect to IIS to see its state"
         : Reason ?? TwinText ?? StateText;
@@ -240,7 +242,10 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public string? WhyNotRemoved => WhyNotNow;
 
-    public string VariablesTip => _card.WhyNotVariables ?? "What it reads from the environment, and the values it gets";
+    /// <summary>The names stand in the published files; those of pages are fixed at the build, so they are needed before it.</summary>
+    private string? WhyNotVariables => _card.WhyNotVariables ?? (Project.Kind == DeployKind.AspNetCore && Newest is null ? "It has no version yet. Publish it first: its published files are scanned." : null);
+
+    public string VariablesTip => WhyNotVariables ?? "What it reads from the environment, and the values it gets";
 
     public string RemoveTip => WhyNotRemoved ?? "Remove from this card";
 
@@ -251,7 +256,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     /// <summary>Nothing can be published or deployed of it; null when something can.</summary>
     internal string? WhyNotDeploy => WhyNotChanged ?? (Newest is null && !HasSource ? "It has no published files on this PC. Add a new version from a folder." : null);
 
-    private string? WhyNotPublish => WhyNotNow ?? (HasSource ? null : "It was added published, so there is nothing to build");
+    internal string? WhyNotPublish => WhyNotNow ?? (HasSource ? null : "It was added published, so there is nothing to build");
 
     internal string? WhyNotNewest => WhyNotDeploy ?? (Newest is null ? "It has no version yet. Publish it first."
         : IsNewestLive ? "The newest version is live already" : null);

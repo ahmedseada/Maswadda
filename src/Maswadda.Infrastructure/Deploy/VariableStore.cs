@@ -115,7 +115,6 @@ public sealed class VariableStore(MaswaddaStorageOptions options) : IVariableSto
     {
         Card = Whole(all.Card),
         Projects = Whole(all.Projects),
-        Asked = (all.Asked ?? new Dictionary<Guid, IReadOnlyList<string>>()).Where(a => a.Value is not null).ToDictionary(),
         Suggested = [.. (all.Suggested ?? []).Where(s => s is { Name: not null, Where: not null } && VariableRules.ProblemOfName(s.Name) is null)],
         SameAs = all.SameAs ?? new Dictionary<Guid, Guid>()
     };
