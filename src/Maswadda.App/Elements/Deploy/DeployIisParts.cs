@@ -135,16 +135,40 @@ public sealed class DeployMenuButton : Button
     }
 
     /// <returns>False when there is nothing in it.</returns>
-    internal static bool Show(IDeployMenu row, UIElement under)
+    internal static bool Show(IDeployMenu row, UIElement under) => Show(row.BuildMenu(), under);
+
+    internal static bool Show(IReadOnlyList<ActionDescriptor> actions, UIElement under, PlacementMode placement = PlacementMode.Bottom)
     {
-        if (row.BuildMenu() is not { Count: > 0 } actions)
+        if (actions.Count == 0)
         {
             return false;
         }
 
-        var menu = new ContextMenu { PlacementTarget = under, Placement = PlacementMode.Bottom };
+        var menu = new ContextMenu { PlacementTarget = under, Placement = placement };
         ActionMenuBuilder.Populate(menu, actions);
+        VisualTreeQueries.FindAncestor<DeployAppList>(under)?.HoldWhile(menu);
         menu.IsOpen = true;
         return true;
+    }
+}
+
+/// <summary>The tick above a column. With some of them ticked, a click ticks all.</summary>
+public sealed class DeployAllBox : CheckBox
+{
+    public DeployAllBox() => SetResourceReference(StyleProperty, typeof(CheckBox));
+
+    protected override void OnToggle() => SetCurrentValue(IsCheckedProperty, IsChecked != true);
+}
+
+/// <summary>A button for one action; an action with more under it opens them as a menu.</summary>
+public sealed class DeployActionButton : Button
+{
+    protected override void OnClick()
+    {
+        base.OnClick();
+        if (DataContext is ActionDescriptor { HasChildren: true } action)
+        {
+            DeployMenuButton.Show(action.ResolveChildren(), this);
+        }
     }
 }

@@ -13,18 +13,18 @@ using Maswadda.Domain.Enums;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>Projects with their published files, and where each one goes in IIS.</summary>
+/// <summary>Apps with their published files, and where each one goes in IIS.</summary>
 public sealed class DeployElementDefinition : ElementDefinition
 {
     public override CanvasItemType Type => CanvasItemType.Deploy;
     public override string DisplayName => "Deploy";
     public override IReadOnlyList<string> OtherNames => ["iis", "publish", "website", "application pool", "app pool", "server", "release", "rollback", "نشر", "خادم ويب", "موقع"];
-    public override string Description => "Puts published projects on IIS, shows how they are, and goes back to the last working version";
+    public override string Description => "Publishes apps, puts them on IIS, shows how they are, and goes back to the last working version";
     public override string BadgeColor => "#0369A1";
     public override string IconKey => "IconElementDeploy";
     public override ElementCategory Category => ElementCategory.Tools;
     public override int SliderOrder => 20;
-    public override Size DefaultSize => new(480, 260);
+    public override Size DefaultSize => new(480, 380);
     public override ElementCapabilities Capabilities => ElementCapabilities.Direction;
     public override string? ResourceDictionaryPath => "Elements/Deploy/DeployElement.xaml";
 
@@ -36,7 +36,7 @@ public sealed class DeployElementDefinition : ElementDefinition
 }
 
 /// <summary>
-/// The projects of the card. What is long or shared by cards is in <see cref="DeployRuns"/>. Only a click of the user of this computer
+/// The apps of the card, each as a pipeline from its source to IIS. What is long or shared by cards is in <see cref="DeployRuns"/>. Only a click of the user of this computer
 /// publishes, deploys or changes IIS: loading, pasting, undo, copying, agents, hooks and guests never do.
 /// </summary>
 public sealed partial class DeployElementViewModel : CoreElementViewModel<DeployElementCore>, IPasteTarget
@@ -52,20 +52,27 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     private Guid _shownList;
     private DeployIisView? _iis;
     private DeployLogView? _log;
-    private DeployBackupView? _backup;
 
     public DeployElementViewModel(ElementDefinition definition, CanvasItem model, ElementServices services)
         : base(definition, model, services)
     {
         ConnectCommand = new AsyncRelayCommand(() => ConnectAsync(waitsForAll: true), () => CanUse && !_isBusy, ex => Report("Connect to IIS", ex));
-        RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), onError: ex => Report("State of the Projects", ex));
-        WatchCommand = new AsyncRelayCommand(() => RefreshAsync(isWatch: true), onError: ex => Report("State of the Projects", ex));
+        RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), onError: ex => Report("State of the Apps", ex));
+        WatchCommand = new AsyncRelayCommand(() => RefreshAsync(isWatch: true), onError: ex => Report("State of the Apps", ex));
         OpenNoticeCommand = new RelayCommand(() => Open(NoticeAddress ?? string.Empty));
         DeployAllCommand = new AsyncRelayCommand(DeployEverythingAsync, () => CanUse && !_isBusy && Rows.Any(r => r.WhyNotNewest is null), ex => Report("Deploy All", ex));
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(Width) or nameof(IsCollapsed))
+            {
+                Notify(nameof(CountShown));
+            }
+        };
+        MakeAppCommands();
         MakeAddCommands();
         MakeListCommands();
         MakeVariablesCommand();
-        ShowProjectsCommand = new RelayCommand(() => ShowPart(null));
+        ShowAppsCommand = new RelayCommand(() => ShowPart(null));
         ShowIisCommand = new RelayCommand(ShowIis, () => CanUse, ex => Report("IIS", ex));
         OpenIisPageCommand = new RelayCommand(() => Open(IisPage));
         OpenBundlePageCommand = new RelayCommand(() => Open(HostingBundlePage));
@@ -84,11 +91,6 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         if (Runs is { } runs)
         {
             runs.Changed += OnRunsChanged;
-            if (IsOwn)
-            {
-                _isRegistered = true;
-                runs.Open(this);
-            }
         }
     }
 
@@ -111,7 +113,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     /// <summary>Takes dropped folders and project files.</summary>
     public ICommand DropCommand { get; private set; } = null!;
 
-    public ICommand ShowProjectsCommand { get; }
+    public ICommand ShowAppsCommand { get; }
 
     public ICommand ShowIisCommand { get; }
 
@@ -126,7 +128,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
 
     public bool IsEmpty => Rows.Count == 0;
 
-    /// <summary>The websites and pools of this computer instead of the projects.</summary>
+    /// <summary>The websites and pools of this computer instead of the apps.</summary>
     public DeployIisView? Iis
     {
         get => _iis;
@@ -139,27 +141,19 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         private set => SetProperty(ref _log, value);
     }
 
-    public DeployBackupView? Backup
-    {
-        get => _backup;
-        private set => SetProperty(ref _backup, value);
-    }
-
     public bool ShowsIis => Iis is not null;
 
     public bool ShowsLog => Log is not null;
 
-    public bool ShowsBackup => Backup is not null;
+    public bool ShowsApps => !ShowsIis && !ShowsLog && !ShowsUpdate;
 
-    public bool ShowsProjects => !ShowsIis && !ShowsLog && !ShowsBackup;
-
-    /// <summary>The switch between the projects and IIS is there. An empty card has only its hint.</summary>
-    public bool ShowsTop => !ShowsLog && !ShowsBackup && (!IsEmpty || ShowsIis);
+    /// <summary>The line with "Update". An empty card has only its example.</summary>
+    public bool ShowsTop => ShowsApps && !IsEmpty;
 
     /// <summary>The list is in the header; a card without a frame has none.</summary>
-    public bool ShowsChooser => IsFrameless && ShowsProjects;
+    public bool ShowsChooser => IsFrameless && ShowsApps;
 
-    public bool ShowsHint => IsEmpty && ShowsProjects && !HasAsk;
+    public bool ShowsHint => IsEmpty && ShowsApps;
 
     public string? Notice
     {
@@ -180,7 +174,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     public bool IsConnected => Runs?.IsConnected == true;
 
     /// <summary>The quiet line with "Connect".</summary>
-    public bool ShowsConnect => CanConnect && Runs!.Readiness is not null && (Rows.Count > 0 || ShowsIis) && !ShowsBackup;
+    public bool ShowsConnect => CanConnect && Runs!.Readiness is not null && (Rows.Count > 0 || ShowsIis);
 
     /// <summary>Nobody connected yet, and IIS is on this PC or nobody looked so far.</summary>
     internal bool CanConnect => CanUse && Runs?.Iis is not null && (Runs.Readiness is null or { Installed: true, Connected: false });
@@ -201,13 +195,36 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     internal override string? EndsWhenDeleted => ElementCore.Data.Projects.Count == 0 ? null
         : "IIS is not touched: what is deployed stays there and goes on. The card's published files go when Maswadda starts the next time, so undo still brings them back.";
 
-    protected override string ContentName => Counted(ElementCore.Data.Projects.Count, "project", "projects");
+    protected override string ContentName => Counted(ElementCore.Data.Projects.Count, "app", "apps");
 
     protected override string? ClearNote => "IIS is not touched: what is deployed stays there and goes on.";
 
     internal DeployElementData Data => ElementCore.Data;
 
     private bool IsOwn => Host is BoardViewModel { IsGuestPad: false };
+
+    /// <summary>What may be done depends on the pad, and the apps were drawn before the card was on it.</summary>
+    public override IElementHost? Host
+    {
+        get => base.Host;
+        set
+        {
+            base.Host = value;
+            if (value is null)
+            {
+                return;
+            }
+
+            // From here on a publish that ends changes this card and not only what is stored, so it takes nothing back that was changed meanwhile.
+            if (IsOwn && !_isRegistered && Runs is { } runs)
+            {
+                _isRegistered = true;
+                runs.Open(this);
+            }
+
+            NotifyAll();
+        }
+    }
 
     protected override void StopWork()
     {
@@ -217,7 +234,6 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
 
         _clearing?.Cancel();
-        Ask = null;
         ShowPart(null);
         base.StopWork();
     }
@@ -227,7 +243,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         DeployProject[] projects = [.. ElementCore.Shown];
         if (_shownList != CurrentList.Id)
         {
-            (_shownList, Ask) = (CurrentList.Id, null); // the question was about the other list
+            _shownList = CurrentList.Id;
+            Update = null; // it was about the other list
         }
 
         foreach (DeployRow gone in Rows.Where(r => projects.All(p => p.Id != r.Project.Id)).ToList())
@@ -253,7 +270,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             _ = runs.CopyFilesAsync(Id, ElementCore.Data);
         }
 
-        if ((Log is { } log && !Rows.Contains(log.Row)) || (Backup is { } backup && !Rows.Contains(backup.Row)))
+        if (Log is { } log && !Rows.Contains(log.Row))
         {
             ShowPart(null);
         }
@@ -264,6 +281,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     protected override void OnDisposing()
     {
         ShowPart(null);
+        _stopLooking.Cancel();
         if (Runs is { } runs)
         {
             runs.Changed -= OnRunsChanged;
@@ -383,6 +401,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     /// <param name="isWatch">Only a look: it asks the projects themselves when IIS changed or a minute is over.</param>
     internal async Task RefreshAsync(bool isWatch = false)
     {
+        LookForChanges(isAsked: !isWatch);
         if (!CanUse || Runs is not { } runs || (isWatch && _refreshing.CurrentCount == 0))
         {
             return;
@@ -410,7 +429,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         if (!_isLookWaiting)
         {
             _isLookWaiting = true;
-            _ = Guard("State of the Projects", () => RefreshAsync());
+            _ = Guard("State of the Apps", () => RefreshAsync());
         }
     }
 
@@ -430,8 +449,11 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             else if (Rows.FirstOrDefault(r => r.Project.Id == project) is { } row)
             {
                 row.Update(row.Project, Runs);
-                Backup?.Update();
                 NotifyRows();
+                if (!row.IsBusy)
+                {
+                    LookForChanges(isAsked: false); // a new version was published
+                }
             }
         });
     }
@@ -442,13 +464,6 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     {
         ShowPart(null);
         Log = new DeployLogView(this, row);
-        NotifyParts();
-    }
-
-    internal void ShowBackup(DeployRow row)
-    {
-        ShowPart(null);
-        Backup = new DeployBackupView(this, row);
         NotifyParts();
     }
 
@@ -465,7 +480,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     {
         Log?.Dispose();
         Iis?.Leave();
-        (Log, Backup, Iis) = (null, null, iis);
+        (Log, Iis, _update) = (null, iis, null);
+        Notify(nameof(Update));
         NotifyParts();
     }
 
@@ -481,7 +497,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
     }
 
-    private void NotifyParts() => Notify(nameof(ShowsIis), nameof(ShowsLog), nameof(ShowsBackup), nameof(ShowsProjects), nameof(ShowsTop), nameof(ShowsHint), nameof(ShowsChooser), nameof(ShowsConnect), nameof(NeedsIis));
+    private void NotifyParts() => Notify(nameof(ShowsIis), nameof(ShowsLog), nameof(ShowsUpdate), nameof(ShowsApps), nameof(ShowsTop), nameof(ShowsHint), nameof(ShowsChooser), nameof(ShowsConnect), nameof(NeedsIis), nameof(Note));
 
     private void NotifyAll()
     {
@@ -490,20 +506,19 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             row.Update(ElementCore.Find(row.Project.Id) ?? row.Project, Runs);
         }
 
-        Backup?.Update();
         Iis?.Update();
         Notify(nameof(IsEmpty), nameof(ShowsTop), nameof(ShowsHint), nameof(IsConnected), nameof(ShowsConnect), nameof(NeedsIis), nameof(NeedsBundle), nameof(CanUse),
-            nameof(ListName), nameof(ListChoices), nameof(AddChoices), nameof(HasPublishFolder), nameof(PublishFolderText), nameof(PublishFolderChoices));
+            nameof(ListName), nameof(ListChoices), nameof(AddChoices));
         NotifyRows();
         RaiseCanExecute(ConnectCommand, AddFolderCommand, AddFileCommand, PasteCommand, ShowIisCommand);
     }
 
-    /// <summary>What depends on how the projects are.</summary>
+    /// <summary>What depends on how the apps are.</summary>
     private void NotifyRows()
     {
-        Notify(nameof(CountText), nameof(HasInstalled), nameof(HasUp), nameof(HasSources), nameof(ScanTip));
-        NotifyClearing();
-        RaiseCanExecute(DeployAllCommand, PublishAllCommand, AskAllCommand, StartAllCommand, StopAllCommand, VariablesCommand);
+        Notify(nameof(CountText), nameof(CountShown), nameof(HasInstalled), nameof(HasUp), nameof(HasSources));
+        NotifyApps();
+        RaiseCanExecute(DeployAllCommand, PublishAllCommand, AskAllCommand, UpdateCommand, StartAllCommand, StopAllCommand, VariablesCommand);
     }
 
     private void SetBusy(bool isBusy)
@@ -523,7 +538,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     {
         if (Runs is not { Files: { } files, Publisher: { } publisher } runs)
         {
-            Notice = "This Maswadda has no part that publishes projects. Add a published folder.";
+            Notice = "This Maswadda has no part that publishes apps. Add a published folder.";
             return false;
         }
 
@@ -552,11 +567,22 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
 
     internal void Say(string text) => Notice = text;
 
-    internal async Task RemoveAsync(DeployRow row)
+    /// <summary>One of several chosen apps stands for all of them.</summary>
+    internal Task RemoveAsync(DeployRow row) => RemoveAsync(row.IsSelected && Apps.Chosen is { Count: > 1 } chosen ? chosen : [row]);
+
+    private async Task RemoveAsync(IReadOnlyList<DeployRow> rows)
     {
-        if (await ConfirmAsync($"Remove “{row.Name}” from this card?", "Its published files go with it. IIS and the publish folder are not touched: what is deployed stays there and goes on. Ctrl+Z brings it back.", "Remove"))
+        bool isOne = rows.Count == 1;
+        if (await ConfirmAsync($"Remove {(isOne ? $"“{rows[0].Name}”" : $"{rows.Count} apps")} from this card?",
+            $"{(isOne ? string.Empty : $"{string.Join(", ", rows.Select(r => r.Name))}\n\n")}{(isOne ? "Its" : "Their")} published files go with {(isOne ? "it" : "them")}. IIS and the publish folder are not touched: what is deployed stays there and goes on. Ctrl+Z brings {(isOne ? "it" : "them")} back.", "Remove"))
         {
-            await ApplyAsync(core => core.Remove(row.Project.Id));
+            await ApplyAsync(core =>
+            {
+                foreach (DeployRow row in rows.Where(r => r.WhyNotRemoved is null))
+                {
+                    core.Remove(row.Project.Id);
+                }
+            });
         }
     }
 
@@ -591,8 +617,9 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return;
         }
 
-        if (publishes && !await PublishAsync(row.Project))
+        if (publishes)
         {
+            await DeployAfterAsync(row, PublishAsync(row.Project), place, Runs?.Picture?.Sites ?? [], []);
             return;
         }
 
@@ -609,119 +636,13 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     private static bool IsSamePlace(DeployTarget now, DeployTarget next) =>
         IisPlaces.Same(now.Site, next.Site) && IisPlaces.Same(now.Path, next.Path) && (now.Path != "/" || (now.Port == next.Port && IisPlaces.Same(now.HostName, next.HostName)));
 
-    /// <summary>All that the list has published. When IIS has some of it already, the question on the card says which.</summary>
+    /// <summary>All that the list has published. For a single one there is no list to show, so its own question comes.</summary>
     private async Task DeployEverythingAsync()
     {
         if (await ConnectAsync() && Rows.Where(r => r.WhyNotNewest is null).ToList() is { Count: > 0 } rows)
         {
-            await (rows.Count > 1 && rows.Any(r => r.IsNewestLive) ? AskAsync(rows, DeployAct.Deploy) : DeployAllAsync(rows, publishes: false));
+            await (rows is [var only] ? DeployAsync(only) : AskAsync(rows, DeployUpdateStart.Deploys));
         }
-    }
-
-    /// <summary>The helper takes a limited number of questions at the same time.</summary>
-    private const int MostDeploys = 8;
-
-    /// <param name="publishes">Each one with a source gets a new version first.</param>
-    private async Task DeployAllAsync(IReadOnlyList<DeployRow> rows, bool publishes)
-    {
-        if (rows is [var only])
-        {
-            await DeployAsync(only, publishes && only.Project.Source.Length > 0); // its place is asked, or known from before
-            return;
-        }
-
-        if (rows.Count == 0 || !await ConnectAsync())
-        {
-            return;
-        }
-
-        IisPicture picture = await Task.Run(() => Runs!.Iis!.ReadAsync());
-        List<(DeployProject Project, DeployPlace Place)> all = [];
-        List<string> direct = [];
-        DeployRow[] free = [.. rows.Where(r => !r.IsBusy && (IsPublished(r) || r.Newest is not null))], live = [.. free.Where(r => !IsPublished(r) && r.IsNewestLive)];
-        foreach (DeployRow row in free)
-        {
-            if (!IsReady(row.Project))
-            {
-                return;
-            }
-
-            // A place the card knows needs no window, unless a password belongs to it or something else is there on this computer.
-            DeployPlace? place = KnownPlace(row, row.Project, picture) ?? await AskPlaceAsync(row, false, picture);
-            if (place is null)
-            {
-                return;
-            }
-
-            if (place.Account is { } account)
-            {
-                // The next project can share the pool that this one is going to make.
-                picture = picture with { Pools = [.. picture.Pools, new IisPool(place.Target.Pool, IisRunState.Stopped, account.Identity, account.UserName, [], Ours: true)] };
-            }
-
-            all.Add((row.Project, place));
-            direct.Add($"{row.Name}: {place.Target.Site}{(place.Target.Path == "/" ? string.Empty : place.Target.Path)}{(live.Contains(row) ? ", again" : string.Empty)}");
-        }
-
-        string[] lost = await Task.WhenAll(live.Select(async r => DeployTexts.Lost(await ChangedFilesAsync(r.Project.Id), r.Name)));
-        string[] notes =
-        [
-            string.Join('\n', direct), .. lost.Where(l => l.Length > 0),
-            live.Length < all.Count ? "What is there now is kept as the backup." : string.Empty,
-            live.Length > 0 ? $"{(live.Length == all.Count ? "IIS has these versions" : "What is deployed again is in IIS")} already. It gets clean folders, and its backup stays as it is." : string.Empty
-        ];
-        string act = live.Length == all.Count ? DeployAsk.Again : DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy);
-        if (all.Count == 0 || !await ConfirmAsync($"{act} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", string.Join("\n\n", notes.Where(n => n.Length > 0)), live.Length == all.Count ? DeployAsk.Again : "Deploy", DialogTone.Info))
-        {
-            return;
-        }
-
-        // Each goes to IIS as soon as it is ready, whatever becomes of the others: the row of one that failed says why.
-        using var places = new SemaphoreSlim(MostDeploys);
-        List<string> left = [];
-        List<(DeployProject Project, DeployPlace Place, Task<bool> Done)> begun = [];
-        foreach ((DeployProject project, DeployPlace place) in all)
-        {
-            // One before it makes the pool or the website that this one is going to use too.
-            var before = begun.Where(b => (b.Place.Account is not null && IisPlaces.Same(b.Place.Target.Pool, place.Target.Pool))
-                || (IisPlaces.Same(b.Place.Target.Site, place.Target.Site) && picture.Sites.All(s => !IisPlaces.Same(s.Name, place.Target.Site)))).Select(b => (b.Project.Name, b.Done)).ToList();
-            begun.Add((project, place, PublishAndPutAsync(project, place, before)));
-        }
-
-        await Task.WhenAll(begun.Select(b => b.Done));
-        if (left.Count > 0)
-        {
-            Notice = string.Join(' ', left); // at the end: the others clear it when they begin
-        }
-
-        async Task<bool> PublishAndPutAsync(DeployProject project, DeployPlace place, List<(string Name, Task<bool> Done)> before)
-        {
-            if (publishes && project.Source.Length > 0 && !await PublishAsync(project))
-            {
-                return false;
-            }
-
-            foreach ((string name, Task<bool> done) in before)
-            {
-                if (!await done)
-                {
-                    left.Add($"{project.Name} was not deployed: {name} did not get into IIS, and both use {place.Target.Site} in the pool {place.Target.Pool}.");
-                    return false;
-                }
-            }
-
-            await places.WaitAsync();
-            try
-            {
-                return !IsDisposed && ElementCore.Find(project.Id) is { } now && NewestOf(now) is { } version && await PutAsync(now, version, place);
-            }
-            finally
-            {
-                places.Release();
-            }
-        }
-
-        bool IsPublished(DeployRow row) => publishes && row.Project.Source.Length > 0;
     }
 
     /// <summary>What an ASP.NET Core project needs on this computer is there.</summary>
@@ -766,7 +687,17 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return null;
         }
 
-        return IsDisposed || !CanUse ? null : place;
+        if (IsDisposed || !CanUse)
+        {
+            return null;
+        }
+
+        if (place?.Folder is { } wish)
+        {
+            await TakeFolderAsync(project.Id, wish);
+        }
+
+        return place;
     }
 
     /// <summary>The place that the card has for a project, when nothing of it has to be asked on this computer.</summary>
@@ -782,6 +713,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             IsNewer = row.Installed is not null && project.Versions.All(v => v.Id != row.Live || Runs.IsGone(Id, project.Id, v.Id))
         };
         question.Account.Checks = LoginCheck;
+        question.Folder = FolderBoxOf(row, saves: false, () => question.Target);
         return question;
     }
 
@@ -984,7 +916,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     internal async Task RemoveFromIisAsync(DeployRow row)
     {
         if (Runs?.Iis is { } iis && await ConfirmAsync($"Remove “{row.Name}” from IIS?",
-            $"{row.Address}\n\nIt stops answering, and its files on this computer's IIS are deleted, with the backup there. What was at this place before it comes back. The card keeps the project and its published files.", "Remove from IIS", DialogTone.Danger))
+            $"{row.Address}\n\nIt stops answering, and its files on this computer's IIS are deleted, with the backup there. What was at this place before it comes back. The card keeps the app and its published files.", "Remove from IIS", DialogTone.Danger))
         {
             await ActAsync(DeployReach.OfProject(row.Project.Id, row.Installed?.LivePool, row.Installed?.Target.Pool), () => iis.RemoveAsync(row.Project.Id));
         }
@@ -1048,37 +980,49 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return;
         }
 
-        const ActionPlacement Menu = ActionPlacement.ContextMenu;
-        actions.Add(new ActionDescriptor("deploy.add", "Add a Project") { Group = ActionGroups.Element, Placement = Menu, IconKey = "IconPlus", LazyChildren = () => AddChoices });
+        actions.Add(new ActionDescriptor("deploy.add", "Add an App") { Group = ActionGroups.Element, Order = -1, Placement = ActionPlacement.ContextMenu, IconKey = "IconPlus", LazyChildren = () => AddChoices });
         if (Rows.Count > 0)
         {
-            if (HasSources)
-            {
-                actions.Add("deploy.publishAll", "Publish All", PublishAllCommand, ActionGroups.Element, 0, Menu, toolTip: PublishAllText, iconKey: "IconEnvironmentPublish");
-            }
-
-            actions.Add("deploy.ask", "Publish or Deploy…", AskAllCommand, ActionGroups.Element, 1, Menu, toolTip: AskAllText, iconKey: "IconDeployUp");
-            actions.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Element, 8, Menu, toolTip: WhyNotScan ?? "What the projects of this list read from the environment. A value here is for all of them.", iconKey: "IconSettings");
-            actions.Add("deploy.all", "Deploy All…", DeployAllCommand, ActionGroups.Element, 2, Menu, toolTip: "Every project with a version. What IIS has already is deployed again only when you tick it.");
+            AddUpdateActions(actions, ActionPlacement.ContextMenu);
         }
 
+        AddCardActions(actions, ActionPlacement.ContextMenu);
+        actions.Add("deploy.iis", ShowsIis ? "Show Apps" : "Show IIS", ShowsIis ? ShowAppsCommand : ShowIisCommand, ActionGroups.Element, 5, ActionPlacement.ContextMenu, toolTip: "Websites and application pools of this computer");
+    }
+
+    private void AddUpdateActions(ActionList actions, ActionPlacement placement)
+    {
+        if (HasSources)
+        {
+            actions.Add("deploy.publishAll", "Publish All", PublishAllCommand, ActionGroups.Element, 0, placement, toolTip: PublishAllText, iconKey: "IconEnvironmentPublish");
+        }
+
+        actions.Add("deploy.ask", "Publish or Deploy…", AskAllCommand, ActionGroups.Element, 1, placement, toolTip: AskAllText, iconKey: "IconDeployUp");
+        actions.Add("deploy.all", "Deploy All…", DeployAllCommand, ActionGroups.Element, 2, placement, toolTip: "Every app with a version. What IIS has already is deployed again only when you tick it.");
+    }
+
+    /// <summary>What the menu of the card and the "…" on it share.</summary>
+    private ActionList AddCardActions(ActionList actions, ActionPlacement placement)
+    {
         if (HasInstalled)
         {
-            actions.Add("deploy.startAll", "Start All", StartAllCommand, ActionGroups.Element, 3, Menu, iconKey: "IconPlay");
-            actions.Add("deploy.stopAll", "Stop All", StopAllCommand, ActionGroups.Element, 4, Menu, toolTip: StopAllText);
+            actions.Add("deploy.startAll", "Start All", StartAllCommand, ActionGroups.Element, 3, placement, iconKey: "IconPlay");
+            actions.Add("deploy.stopAll", "Stop All", StopAllCommand, ActionGroups.Element, 4, placement, toolTip: StopAllText);
         }
 
-        actions.Add(new ActionDescriptor("deploy.folder", "Publish Folder") { Group = ActionGroups.Element, Order = 7, Placement = Menu, IconKey = "IconFolder", ToolTip = PublishFolderTip, LazyChildren = () => PublishFolderChoices });
         if (Rows.Count > 0 || ShowsIis)
         {
-            actions.Add("deploy.refresh", "Refresh", RefreshCommand, ActionGroups.Element, 6, Menu, toolTip: "Asks IIS and the projects how they are now");
+            actions.Add("deploy.refresh", "Refresh", RefreshCommand, ActionGroups.Element, 6, placement, toolTip: "Asks IIS and the apps how they are now");
         }
 
+        actions.Add(new ActionDescriptor("deploy.folder", "Publish Folder") { Group = ActionGroups.Element, Order = 7, Placement = placement, IconKey = "IconFolder", ToolTip = PublishFolderTip, LazyChildren = () => PublishFolderChoices });
+        actions.Add(new ActionDescriptor("deploy.iisFolder", "Folder in IIS") { Group = ActionGroups.Element, Order = 7, Placement = placement, IconKey = "IconFolder", IsEnabled = CanUse, ToolTip = IisFolderTip, LazyChildren = () => IisFolderChoices });
         if (Rows.Count > 0)
         {
-            actions.Add(new ActionDescriptor("deploy.clear", "Clear Published") { Group = ActionGroups.Element, Order = 9, Placement = Menu, IconKey = "IconTrash", IsEnabled = CanClearPublished, ToolTip = ClearTip, LazyChildren = () => ClearChoices });
+            actions.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Element, 8, placement, toolTip: ScanTip, iconKey: "IconSettings");
+            actions.Add(new ActionDescriptor("deploy.clear", "Clear Published") { Group = ActionGroups.Element, Order = 9, Placement = placement, IconKey = "IconTrash", IsEnabled = CanClearPublished, ToolTip = ClearTip, LazyChildren = () => ClearChoices });
         }
 
-        actions.Add("deploy.iis", ShowsIis ? "Show Projects" : "Show IIS", ShowsIis ? ShowProjectsCommand : ShowIisCommand, ActionGroups.Element, 5, Menu, toolTip: "Websites and application pools of this computer");
+        return actions;
     }
 }

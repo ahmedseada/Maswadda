@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
@@ -11,7 +12,8 @@ namespace Maswadda.App.Elements;
 /// <summary>Where a project goes.</summary>
 /// <param name="Account">Whom its pool runs as, with the password of the moment; null leaves the pool as it is or as IIS makes one.</param>
 /// <param name="Replaces">What is there now and no Deploy card made: the user says yes to it by name first.</param>
-public sealed record DeployPlace(DeployTarget Target, IisAccount? Account, string? Replaces = null);
+/// <param name="Folder">Another folder in IIS; null when the user changed nothing about it.</param>
+public sealed record DeployPlace(DeployTarget Target, IisAccount? Account, string? Replaces = null, DeployFolderWish? Folder = null);
 
 /// <summary>What the small IIS window was filled in with.</summary>
 public sealed record DeployForm(string Name, string Pool, IReadOnlyList<IisBinding> Bindings, IisAccount? Account);
@@ -198,9 +200,9 @@ public sealed class DeployPlaceViewModel : ObservableObject
     /// <summary>The card has no files of the live version, so its newest one goes to the new place.</summary>
     public bool IsNewer { get; init; }
 
-    public string Title => $"{(IsChoice ? "Place of" : IsAgain ? DeployAsk.Again : _isThere ? "Move" : "Deploy")} {Project}";
+    public string Title => $"{(IsChoice ? "Place of" : IsAgain || !_isThere ? "Deploy" : "Move")} {Project}{(IsAgain ? " again" : string.Empty)}";
 
-    public string OkText => IsChoice ? "Save" : IsAgain ? DeployAsk.Again : _isThere ? "Move" : "Deploy";
+    public string OkText => IsChoice ? "Save" : IsAgain ? "Deploy again" : _isThere ? "Move" : "Deploy";
 
     /// <summary>What it does to what is there now.</summary>
     public string MoveText => IsChoice ? "Nothing is deployed now. The password of a service account is asked at the deploy."
@@ -208,7 +210,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         : _isThere ? $"It leaves its old place in IIS once it is at the new one, and the backup there goes.{(IsNewer ? " The card has no files of the live version, so its newest publish goes there." : string.Empty)} Only another pool copies no files."
         : string.Empty;
 
-    /// <summary>What a redeploy cleans away; empty when nothing is lost.</summary>
+    /// <summary>What deploying it again cleans away; empty when nothing is lost.</summary>
     public string LostText { get; private set; } = string.Empty;
 
     /// <summary>Null when it reads none.</summary>
@@ -342,18 +344,31 @@ public sealed class DeployPlaceViewModel : ObservableObject
     public bool Accept(string password)
     {
         ArgumentNullException.ThrowIfNull(password);
-        Problem = FindProblem() ?? IisPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0 || IsChoice) : null);
+        Problem = FindProblem() ?? (Folder?.Problem is null ? null : "Choose another folder, or the usual one.") ?? IisPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0 || IsChoice) : null);
         if (Problem is not null)
         {
             return false;
         }
 
-        IisBinding? first = SiteNow?.Bindings.Count > 0 ? SiteNow.Bindings[0] : null;
-        DeployTarget target = IsOwnSite
-            ? new DeployTarget(SiteText, "/", IisPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
-            : new DeployTarget(SiteText, IisPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
-        Answer = new DeployPlace(target, IsNewPool ? Account.With(password) : null, Replaces);
+        Answer = new DeployPlace(Chosen, IsNewPool ? Account.With(password) : null, Replaces, Folder?.Wish);
         return true;
+    }
+
+    /// <summary>The folder that IIS runs it from.</summary>
+    public DeployIisFolderBox? Folder { get; set; }
+
+    /// <summary>The place that is chosen now; null while it is none.</summary>
+    internal DeployTarget? Target => FindProblem() is null ? Chosen : null;
+
+    private DeployTarget Chosen
+    {
+        get
+        {
+            IisBinding? first = SiteNow?.Bindings.Count > 0 ? SiteNow.Bindings[0] : null;
+            return IsOwnSite
+                ? new DeployTarget(SiteText, "/", IisPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
+                : new DeployTarget(SiteText, IisPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
+        }
     }
 
     private string? FindProblem()
@@ -365,7 +380,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
             return IisPlaces.ProblemOfName(SiteName, "The website")
                 ?? (IisPlaces.PortFrom(Port) is not { } port ? "A port is a number from 1 to 65535."
                 : !IisPlaces.IsHostName(HostName) ? "A host name looks like shop.example.com."
-                : FindOther() is { } taken ? $"“{taken.Name}” of another project is already at this place. Choose another name for the website."
+                : FindOther() is { } taken ? $"“{taken.Name}” of another app is already at this place. Choose another name for the website."
                 : SiteNow is { } same && !IisPlaces.Same(same.Name, except) ? $"There is a website “{same.Name}” already. Choose another name, or a path under it."
                 : IisPlaces.SiteAt(_picture, port, HostName, except) is { } there ? $"“{there.Name}” already answers there. Choose another port or host name."
                 : null);
@@ -392,6 +407,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
             _kind = kind;
             Problem = null;
             OnPropertyChanged(string.Empty);
+            _ = Folder?.LookAsync(MomentAfter);
         }
     }
 
@@ -402,8 +418,12 @@ public sealed class DeployPlaceViewModel : ObservableObject
             field = value ?? string.Empty;
             Problem = null;
             OnPropertyChanged(string.Empty);
+            _ = Folder?.LookAsync(MomentAfter);
         }
     }
+
+    /// <summary>In milliseconds: another place has another usual folder.</summary>
+    private const int MomentAfter = 350;
 }
 
 public enum DeployFormKind
@@ -600,6 +620,15 @@ internal static partial class DeployTexts
         return !changed.IsKnown ? $"Files that somebody changed or added {where} since the deploy will be deleted."
             : changed.Count == 0 ? string.Empty
             : $"{(changed.Count == 1 ? "1 published file was" : $"{changed.Count} published files were")} changed {where} since the deploy and will be as published again: {string.Join(", ", changed.Some)}{(changed.Count > changed.Some.Count ? "…" : string.Empty)}";
+    }
+
+    /// <summary>A day as people say it: "Today, 15:10", "20 Dec", or with its year when that is another one.</summary>
+    /// <param name="withTime">Two versions of the same day are told apart.</param>
+    public static string Day(DateTimeOffset at, bool withTime = false)
+    {
+        DateTime there = at.ToLocalTime().DateTime, now = DateTime.Now;
+        return there.Date == now.Date ? $"Today, {there.ToString("HH:mm", CultureInfo.CurrentCulture)}"
+            : there.ToString($"d MMM{(there.Year == now.Year ? string.Empty : " yyyy")}{(withTime ? ", HH:mm" : string.Empty)}", CultureInfo.CurrentCulture);
     }
 
     public static string? LinkText(string? address) => address is null ? null : $"Open {new Uri(address).Host}";

@@ -137,19 +137,13 @@ public abstract class CardLinePanel : DockPanel
             return;
         }
 
-        if (list.Items.Count > 0)
-        {
-            Focus(list, Math.Clamp(at, 0, list.Items.Count - 1));
-        }
+        // The one after it, or else the one before it. A list can have a heading between its lines, which takes no keyboard.
+        at = Math.Clamp(at, 0, list.Items.Count);
+        _ = Enumerable.Range(at, list.Items.Count - at).Concat(Enumerable.Range(0, at).Reverse()).Any(i => Focus(list, i));
     }
 
-    private static void Focus(ItemsControl list, int at)
-    {
-        if (list.ItemContainerGenerator.ContainerFromIndex(at) is { } line)
-        {
-            FolderTreePanel.Find<Button>(line, b => AutomationProperties.GetHelpText(b) == "Opens the setup")?.Focus();
-        }
-    }
+    private static bool Focus(ItemsControl list, int at) =>
+        list.ItemContainerGenerator.ContainerFromIndex(at) is { } line && FolderTreePanel.Find<Button>(line, b => AutomationProperties.GetHelpText(b) == "Opens the setup")?.Focus() == true;
 
     /// <summary>The next new line gets the keyboard: the button that brings it back may go away with it.</summary>
     internal static void FocusNew(ItemsControl list)

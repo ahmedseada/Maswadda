@@ -160,6 +160,7 @@ public static class DependencyInjection
         // Publishing for Deploy cards; the cards themselves (IDeployCards) are in the app.
         services.AddSingleton<Application.Deploy.IDeployPublisher>(_ => new Deploy.DeployPublisher());
         services.AddSingleton<Application.Deploy.IDeployFiles, Deploy.DeployFiles>();
+        services.AddSingleton<Application.Deploy.ISourceChanges, Deploy.SourceChangeFinder>();
         if (OperatingSystem.IsWindows())
         {
             services.AddSingleton<Application.Deploy.IRecycleBin, Deploy.WindowsRecycleBin>();

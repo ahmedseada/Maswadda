@@ -14,7 +14,7 @@ namespace Maswadda.Tests.Deploy;
 public sealed partial class DeployCardTests
 {
     [Fact]
-    public async Task WhatIsLive_IsDeployedAgain_ThroughTheSameQuestion_AndItsBackupStays()
+    public async Task WhatIsLive_IsDeployedAgain_AfterAQuestion_AndItsBackupStays()
     {
         DeployElementViewModel card = await AddAsync(Project("shop", versions: 1, source: Source("shop")));
         DeployRow row = card.Rows[0];
@@ -25,25 +25,26 @@ public sealed partial class DeployCardTests
         _windows.Places.Clear();
         _iis.Changed = new ChangedFiles(true, 5, ["appsettings.json", "a.txt", "b.txt"]);
 
-        Assert.Equal(("Publish or redeploy", "Publish or redeploy… IIS has this version already."), (row.AskName, row.AskText));
+        Assert.StartsWith("IIS has this version already", row.DeployWay.Tip, StringComparison.Ordinal);
         await RunAsync(row.DeployCommand);
         DeployPlaceViewModel question = Assert.Single(_windows.Places);
-        Assert.Equal(("Redeploy shop", "Redeploy", "shop", "8080", "shop", true), (question.Title, question.OkText, question.SiteName, question.Port, question.Pool, question.CanChangeAccount));
+        Assert.Equal(("Deploy shop again", "Deploy again", "shop", "8080", "shop", true), (question.Title, question.OkText, question.SiteName, question.Port, question.Pool, question.CanChangeAccount));
         Assert.Equal("5 published files were changed there since the deploy and will be as published again: appsettings.json, a.txt, b.txt…", question.LostText);
         Assert.NotNull(question.VariablesCommand);
         Assert.Equal(["deploy shop shop/"], _iis.Taken());
         Assert.Equal((live, backup), (row.Live, row.Installed!.Backup));
 
-        // The button of the row opens the question on the card first, because it could publish too.
-        await RunAsync(row.AskCommand);
-        await RunAsync(card.Ask!.ActChoices.Single(a => a.Label == "Deploy").Command!);
-        Assert.Equal("Redeploy", card.Ask.ActText);
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Equal(["deploy shop shop/"], _iis.Taken());
-
-        // The backup view has it too.
-        await RunAsync(row.BackupCommand);
-        await RunAsync(card.Backup!.Rows.Single(r => r.ActText == "Redeploy").ActCommand!);
+        // The update has it too. It names the files that would be lost, and asks once more before it loses them.
+        await card.AskAsync([row], DeployUpdateStart.Deploys);
+        Assert.Equal(("Deploy again", true), (card.Update!.DoText, card.Update.Items[0].IsWarning));
+        Assert.Contains("will be deleted: appsettings.json", card.Update.Items[0].Why, StringComparison.Ordinal);
+        _dialogs.Asked.Clear();
+        _dialogs.Accept = false;
+        await RunAsync(card.Update.AcceptCommand);
+        Assert.Contains("appsettings.json", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        Assert.Equal((true, 0), (card.ShowsUpdate, _iis.Taken().Length));
+        _dialogs.Accept = true;
+        await RunAsync(card.Update.AcceptCommand);
         Assert.Equal(["deploy shop shop/"], _iis.Taken());
 
         // Never blocked because of the version, also after one that failed. What runs stays.
@@ -84,27 +85,32 @@ public sealed partial class DeployCardTests
         await RunAsync(card.Rows[1].DeployCommand);
         _iis.Taken();
         await RunAsync(card.DeployAllCommand);
-        DeployAsk ask = card.Ask!;
-        Assert.Equal([false, false, true], ask.Items.Select(i => i.IsChecked));
-        Assert.Equal((true, false, "Deploy"), (ask.HasAgain, ask.IsAgainTicked, ask.ActText));
-        ask.Items[0].IsChecked = true;
-        Assert.Null(ask.IsAgainTicked);
-        ask.IsAgainTicked = true;
-        Assert.All(ask.Items, i => Assert.True(i.IsChecked));
+        DeployUpdate update = card.Update!;
+        Assert.Equal([false, false, true], update.Items.Select(i => i.Deploys));
+        Assert.Equal((null, "Deploy 1"), (update.DeploysAll, update.DoText));
+        update.DeploysAll = true;
+        Assert.All(update.Items, i => Assert.True(i.Deploys));
+        Assert.Equal("Deploy 3", update.DoText);
         _dialogs.Asked.Clear();
         _iis.Changed = new ChangedFiles(true, 1, ["appsettings.json"]);
-        await RunAsync(ask.AcceptCommand);
+        await RunAsync(update.CancelCommand);
+        await RunAsync(card.DeployAllCommand);
+        update = card.Update!;
+        update.DeploysAll = true;
+        Assert.Equal([true, true, false], update.Items.Select(i => i.IsWarning));
+        await RunAsync(update.AcceptCommand);
         string said = Assert.Single(_dialogs.Asked);
-        Assert.Contains("shop: shop, again\napi: api, again\nweb: web", said, StringComparison.Ordinal);
-        Assert.Contains("1 published file was changed in api since the deploy and will be as published again: appsettings.json", said, StringComparison.Ordinal);
+        Assert.Contains("Deploy 2 apps again?", said, StringComparison.Ordinal);
+        Assert.Contains("api: 1 published file was changed there since the deploy and will be as published again: appsettings.json", said, StringComparison.Ordinal);
         Assert.Equal(["deploy api api/", "deploy shop shop/", "deploy web web/"], _iis.Taken().Order());
 
-        // All are live: the question still opens, with all of them ticked.
+        // All are live: it still opens, with all of them ticked. Nothing is lost, so its button is enough.
+        _iis.Changed = new ChangedFiles(true, 0, []);
         await RunAsync(card.DeployAllCommand);
-        Assert.Equal((true, "Redeploy"), (card.Ask!.IsAgainTicked, card.Ask.ActText));
+        Assert.Equal((true, "Deploy 3 again"), (card.Update!.DeploysAll, card.Update.DoText));
         _dialogs.Asked.Clear();
-        await RunAsync(card.Ask.AcceptCommand);
-        Assert.Contains("Redeploy 3 projects?", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
+        await RunAsync(card.Update.AcceptCommand);
+        Assert.Empty(_dialogs.Asked);
         Assert.Equal(3, _iis.Taken().Length);
     }
 
@@ -120,13 +126,13 @@ public sealed partial class DeployCardTests
             await RunAsync(card.Rows[1].DeployCommand);
             await RunAsync(card.DeployAllCommand);
             await SaveAsync("1-some-are-live", 330);
-            await RunAsync(card.Ask!.CancelCommand);
+            await RunAsync(card.Update!.CancelCommand);
             await RunAsync(card.Rows[2].DeployCommand);
             await RunAsync(card.DeployAllCommand);
             await SaveAsync("2-all-are-live", 330);
-            await RunAsync(card.Ask!.CancelCommand);
-            await RunAsync(card.Rows[0].ToggleSetupCommand);
-            await SaveAsync("3-setup-with-pool", 380);
+            await RunAsync(card.Update!.CancelCommand);
+            await RunAsync(card.Rows[0].LiveStopCommand);
+            await SaveAsync("3-sheet-with-pool", 380);
             await RemoveCardsAsync();
 
             async Task SaveAsync(string name, double height)
@@ -156,9 +162,9 @@ public sealed partial class DeployCardTests
         DeployElementViewModel card = await AddAsync(project);
         DeployRow row = card.Rows[0];
         await RunAsync(card.ConnectCommand);
-        Assert.Equal(("Redeploy", true), (row.AskName, row.AskCommand.CanExecute(null)));
-        await RunAsync(row.AskCommand);
-        Assert.Equal(("Redeploy shop", true, "/shop"), (Assert.Single(_windows.Places).Title, _windows.Places[0].IsDefaultSite, _windows.Places[0].Path));
+        Assert.Equal((DeployWayState.Quiet, false), (row.DeployWay.State, row.HasSource)); // nothing waits, and it begins at Published
+        await RunAsync(row.DeployWay.Command);
+        Assert.Equal(("Deploy shop again", true, "/shop"), (Assert.Single(_windows.Places).Title, _windows.Places[0].IsDefaultSite, _windows.Places[0].Path));
         Assert.Equal(["deploy shop Default Web Site/shop"], _iis.Taken());
 
         _dialogs.Pick = "DefaultAppPool";

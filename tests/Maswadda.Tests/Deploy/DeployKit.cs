@@ -448,6 +448,9 @@ internal sealed class PretendPublisher : IDeployPublisher
 
     public Exception? Fails { get; set; }
 
+    /// <summary>Only the project in the folder with this name does not build.</summary>
+    public string? FailsFor { get; set; }
+
     /// <summary>What a publish says that it waits for, until <see cref="Turn"/>.</summary>
     public Func<PublishRequest, string?> Waits { get; set; } = _ => null;
 
@@ -493,6 +496,11 @@ internal sealed class PretendPublisher : IDeployPublisher
             throw Fails;
         }
 
+        if (FailsFor is not null && Path.GetFileName(request.Source) == FailsFor)
+        {
+            throw new DeployException("It does not build.");
+        }
+
         if (Writes is not null)
         {
             foreach (FileSystemInfo entry in new DirectoryInfo(Writes).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
@@ -513,6 +521,28 @@ internal sealed class PretendPublisher : IDeployPublisher
 
         await File.WriteAllTextAsync(Path.Combine(request.Destination, "shop.dll"), "program", ct);
         ReadsFile.Copy(request.Source, request.Destination);
+    }
+}
+
+/// <summary>What was changed in a source since its publish; not known until a test says it.</summary>
+internal sealed class PretendChanges : ISourceChanges
+{
+    public ConcurrentDictionary<string, SourceChanges> Of { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public ConcurrentQueue<(string Source, DateTimeOffset Since)> Asked { get; } = [];
+
+    /// <summary>When set, a look waits for it.</summary>
+    public TaskCompletionSource? Gate { get; set; }
+
+    public async Task<SourceChanges?> FindAsync(string source, DateTimeOffset since, CancellationToken ct = default)
+    {
+        Asked.Enqueue((source, since));
+        if (Gate is not null)
+        {
+            await Gate.Task.WaitAsync(ct);
+        }
+
+        return Of.GetValueOrDefault(source);
     }
 }
 

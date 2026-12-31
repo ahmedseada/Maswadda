@@ -1,31 +1,58 @@
-# Deploy projects to IIS
+# Deploy apps to IIS
 
-The **Deploy** card holds your published projects, puts them on IIS and shows how they are. Export the card, copy it to a server,
-and it does the same there.
+The **Deploy** card shows each of your apps as a line of three stops: **Source**, **Published** and **Live**. The way from one stop to the next is
+the button: **Publish** builds a new version, **Deploy** puts it on IIS. Export the card, copy it to a server, and it does the same there. An exported
+card has no sources, so its lines begin at Published.
+
+## How to read it
+
+| You see | It means |
+|---|---|
+| A way with a strong colour | Something waits: files changed since the last publish, or a published version that is not live yet |
+| A quiet way | Nothing waits. You can still click it to publish or deploy again |
+| Something moving on a way | It goes on now, with its step. **×** stops it |
+| Red, with a reason | It stopped there. What can help stands beside the reason, and the log is one click away |
+| One line with a green dot | It runs and nothing waits. Click beside its name to open it |
+
+Apps that need something stand first and open by themselves. An app never moves while the mouse or the keyboard is on it.
+"3 changes" counts the source files that are newer than the last publish; point at it for since when and the first names. When the card doesn't know, it says nothing.
+
+Click a stop to see and change what belongs to it:
+
+| Stop | What is there |
+|---|---|
+| Source | The environment to build with, and the folder of the project |
+| Published | The version and its size, the publish folder, and **Clear Published** |
+| Live | The website and path, the application pool, the account, the variables, the backup, and the folder that IIS runs |
 
 ## On your PC
 
-1. Add a Deploy card and drop project folders or project files on it, paste them, or choose **+ Add project**. You can also take the
+1. Add a Deploy card and drop project folders or project files on it, paste them, or choose **+** at its top. You can also take the
    projects of an Environment card. The card finds out what each one is; a folder that is published already is taken as it is.
    They are on the card at once. Adding builds nothing.
-2. **Publish all** builds the projects of the list at the same time, with the environment and publish folder of each one
-   ([what goes together](#what-is-published-at-the-same-time)). One that waits says "Waiting"; point at it to see for what. Cancel takes one out. **Deploy…** asks first: which projects, their names and environments, where the files go, and whether to
-   publish, deploy or both. The first publish of a single project asks the same. Nothing goes to IIS unless the button says so.
+2. Choose **Update** at the top. It lists what waits, with a tick for the publish and one for the deploy of each app, and why. Take out what you
+   don't want, or show the rest to do it once more. Nothing starts before you choose the button under the list. Apps are built and deployed at the
+   same time where that is safe ([what goes together](#what-is-published-at-the-same-time)). A deploy starts as soon as its own publish is done, and
+   an app that fails doesn't stop the others.
+
+   For one app, choose **Publish** or **Deploy** on its line. While it builds, a click on **Deploy** lets the deploy follow; another click takes that back.
+   One that has to wait says **Publish next**, and for what. **Cancel** takes it out.
+   **Publish All** in the **…** menu builds every app and doesn't touch IIS.
 
    Or choose **Publish** in an Environment card: the project goes into the Deploy card of the pad.
 3. Right-click the card, then **App > Export as App…**. The window says how big the published files are and which settings in them
-   look like passwords. The files go along as one zip file for each project, so the folder is quick to copy. Nothing in them is changed.
+   look like passwords. The files go along as one zip file for each app, so the folder is quick to copy. Nothing in them is changed.
 
 ### Names
 
 A folder called `Host`, `Api` or `Web` gets the name of the folder above it too, such as "Shop Host". Double-click a name, or press F2, to change it.
-No two projects of a list have the same name.
+No two apps of a list have the same name.
 
 ### A publish folder
 
-Choose one at the bottom of the card, for all projects, or in the setup of one project (click its name). After every publish the files are
-also copied to `<publish folder>\<name of the project>`, also when you publish from the Environment card. The card keeps its own copy of the
-newest publish. Renaming a project renames its folder there, if the card made it. If the copy fails, the card says why
+Choose one in the **…** menu of the card, for all apps, or under **Published** for one app. After every publish the files are
+also copied to `<publish folder>\<name of the app>`, also when you publish from the Environment card. The card keeps its own copy of the
+newest publish. Renaming an app renames its folder there, if the card made it. If the copy fails, the card says why
 and the version is still in the card. The path stays on this PC: an export or a shared card doesn't have it.
 
 ### What is published at the same time
@@ -42,27 +69,27 @@ With little free memory it is one at a time. A build that fails or is cancelled 
 projects that need it fail, each with the compiler's error. The published files are the same as from a publish alone. All of this
 is true for **Publish** in an Environment card too.
 
-**Deploy all** and **Publish and deploy** put each project on IIS as soon as it is ready, and one that fails does not stop the others. The files
+**Update** and **Deploy All…** put each app on IIS as soon as it is ready, and one that fails does not stop the others. The files
 are copied and IIS is changed for one project after another: each change can be taken back only while nobody else changes IIS. The first
 answers of the apps, which take longest, are waited for together, but not for apps that share a pool or are inside each other. Something else that you do in IIS on
 the card meanwhile waits until these deploys are done.
 
 ### Clear what was published
 
-**Clear published** at the bottom of the card (a bin on a narrow card) is for all projects of the list; right-click a project for that one
-alone. It names every folder and its size, and what stays and why, and asks before it deletes. IIS is never touched.
+**Clear Published** in the **…** menu of the card is for all apps of the list. Under **Published**, or with a right-click on an app, it is for that one
+alone. With several apps chosen it is for those. It names every folder and its size, and what stays and why, and asks before it deletes. IIS is never touched.
 
 | From | What goes | What stays |
 |---|---|---|
-| The publish folder | The project's folder there, for good | A folder with a file that you added or changed, or that Maswadda did not make |
+| The publish folder | The app's folder there, for good | A folder with a file that you added or changed, or that Maswadda did not make |
 | The source folders | `bin\…\publish` of a .NET project, and the output folder of an npm project, such as `dist`. Into the Recycle Bin | The source. Also a folder that git keeps, that looks like source, or that has a link in it, and one on a drive without a Recycle Bin |
-| This card | The published files that the card keeps, for good. The project says "Not published" | The files of the version that IIS runs. Connect first when the project has a place in IIS. The backup in IIS is not touched |
+| This card | The published files that the card keeps, for good. The app says "Not published" | The files of the version that IIS runs. Connect first when the app has a place in IIS. The backup in IIS is not touched |
 
-A project that is being published or deployed is left out. **Cancel** on a project's line stops that one; the button stops all of them.
+An app that is being published or deployed is left out. **×** on its way stops that one; the button above the apps stops all of them.
 
 ### Lists
 
-The menu at the top of the card holds lists, such as "Test server" and "Customer". Each has its own projects, places and publish folder.
+The menu at the top of the card holds lists, such as "Test server" and "Customer". Each has its own apps, places and publish folder.
 
 ## On the server
 
@@ -72,12 +99,12 @@ link to Microsoft's page. It installs nothing.
 
 1. Copy the whole exported folder to the server. Leave the zip files in it as they are: **Deploy** unpacks them into IIS. Export a *complete* app when the server has no .NET 10 Desktop Runtime.
 2. Start the program. Windows asks for an administrator, because IIS does. If you say no, the card opens and shows **Connect**.
-3. Point at a project and choose **Deploy**. The first time it asks where:
+3. Choose **Deploy** on an app, or **Update** for all of them. The first time it asks where:
 
    | Choice | Example |
    |---|---|
    | A website of its own | `http://server:8081`, or a host name |
-   | Under Default Web Site | `/shop`, or `/company/shop` to group projects |
+   | Under Default Web Site | `/shop`, or `/company/shop` to group apps |
    | Under another website | the same, in a website that you pick |
 
    It also asks for the application pool: a new one, or one that is there and shared. A new pool runs as its own account or as a service
@@ -90,22 +117,25 @@ is not touched. "Remove from IIS" puts it back.
 
 | You want to | Do this |
 |---|---|
-| See how the projects are | Look at the card. It asks IIS while you can see it. Right-click, **Refresh** asks at once |
-| Know why one does not run | Click its red state, or open its log |
-| Build one again | Point at the project and choose **Republish**, beside "Publish or deploy". It asks nothing and does not touch IIS. On a narrower card: right-click, **Publish** |
-| Follow a publish or deploy | Choose the log beside **Cancel** while it runs. New lines come by themselves |
-| Start, stop, restart, open, see the log | Point at the project. A button that can't be used says why |
-| Start or stop everything | **Start all** and **Stop all** at the top |
-| Change its name, environment, folder, place, pool or account | Click its name |
+| See how the apps are | Look at the card. It asks IIS while you can see it. **…**, **Refresh** asks at once |
+| Find one | Type in the search box: a name, website, pool, or a state such as "stopped" or "waits" |
+| Know why one does not run | The reason stands at its stop, with **Log** beside it |
+| Do all that waits | **Update** at the top |
+| Follow a publish or deploy | Choose the log while it runs. New lines come by themselves |
+| Start, stop, restart, open in the browser, open its folder in IIS, see the log or the backup | Point at the app, or go to it with Tab. On a narrow card they are in its **…**. A button that can't be used says why |
+| Do it for several | Click the first with Ctrl, then others with Ctrl or Shift. The buttons are above the apps |
+| Start or stop everything | **…** at the top, **Start All** and **Stop All** |
+| Change its environment, folder, place, pool, account or variables | Click its stop, then the value |
+| Change its name | Double-click it, or press F2 |
 | Deploy a version again | See "Deploy again" below |
-| Put it into another application pool | Click its name, then **Change…** beside its pool, or right-click, **Application Pool…**. Choose one that is there or **New pool…**. No files are copied |
-| Move, copy or duplicate it | Right-click the project |
-| Take it off the card | Point at it and choose **×**, or press Delete on its line. On a narrow card: click its name, then **Remove…**. IIS is not touched |
-| Change the order | Drag it by the dots at its start, or press Alt+Up or Alt+Down |
+| Put it into another application pool | Click **Live**, then its pool. Choose one that is there or **New Pool…**. No files are copied |
+| Move, copy or duplicate it | Right-click the app |
+| Take it off the card | Point at it and choose **×**, or press Delete on its line. IIS is not touched |
+| Change the order | Drag it, or press Alt+Up or Alt+Down. The order holds among the apps that need something, and among the others |
 | See and manage all websites and pools | Choose **IIS** at the top of the card. See "Websites and application pools" |
 | Know whether a service account can log on | **Check login**. See "Check a service account" |
 
-IIS starts and stops websites and pools, not single paths. So stopping a project under a shared website stops its pool, and the card names
+IIS starts and stops websites and pools, not single paths. So stopping an app under a shared website stops its pool, and the card names
 what else is in that pool first.
 
 ## Websites and application pools
@@ -148,8 +178,8 @@ domain.
 
 ## Environment variables
 
-Choose **Scan variables** at the bottom of the card. It works once a project of the list is published, and it scans only when you click it. For one
-project, right-click that project, or open its setup and choose **Variables…**. The window lists the environment variables that the published
+Choose **Environment Variables…** in the **…** menu of the card. It works once an app of the list is published, and it scans only when you click it. For one
+app, click **Live** and then its variables, or right-click it. The window lists the environment variables that the published
 apps read. Each has a name, a box with its value and **Set**. What needs a value stands on top.
 
 - It looks in the published files: in the app's program, in those of its own shared projects, and for names such as `%NAME%` in settings files.
@@ -169,15 +199,15 @@ apps read. Each has a name, a box with its value and **Set**. What needs a value
 | My user | The variables of your Windows user | Only when its pool runs as your account |
 
 The window always opens for **These apps**. The box shows the value of the place that is chosen, and what you typed for a place is there again when
-you come back to it. Windows has one variable of each name, so **This computer** and **My user** show one row for it, also when several projects
+you come back to it. Windows has one variable of each name, so **This computer** and **My user** show one row for it, also when several apps
 have their own value. An app's own value wins over both others, and the row says so. The window names the apps
 that Set restarts. Current versions of Microsoft's ASP.NET Core module start the whole application pool again when a `web.config` changes,
 older ones only that app, so it also names what shares the pool.
 
-A value set for the card is for all projects of the list that the card shows, also those you deploy later. Each list has its own values, so
-Test and Live can use different databases. **Duplicate…** starts the new list with the values of the old one, and a duplicated project keeps
-its own values. Clearing the card takes its values away too, and Ctrl+Z brings them back. Right-click a variable to give one project its own value or
-leave it out. A project's own value counts first, then the card's, then what the project's `web.config` brings. New versions, restoring the backup
+A value set for the card is for all apps of the list that the card shows, also those you deploy later. Each list has its own values, so
+Test and Live can use different databases. **Duplicate…** starts the new list with the values of the old one, and a duplicated app keeps
+its own values. Clearing the card takes its values away too, and Ctrl+Z brings them back. Right-click a variable to give one app its own value or
+leave it out. An app's own value counts first, then the card's, then what the app's `web.config` brings. New versions, restoring the backup
 and moving keep what is set.
 
 **This computer** never changes `PATH` or another name that Windows needs. **Put Back the Old System Variable** stands under a value that a
@@ -190,10 +220,10 @@ moment. It never does this by itself, and the offer goes when IIS and Windows ha
 An npm project has its variables in its result from the build on, and everybody who opens the page can read them. They are used when you
 publish it, not in IIS. Angular's own values are in its environment files; choose one with **Environment**.
 
-A **password or key** set for the card goes only to the projects that read its name, and the row names them. A project that has it without
-reading it loses it with its next deploy or **Set**. When a project's code can't be looked into, for example a program that is one file, the row
-says that it does not get the value; it keeps one that it has already. To give a secret to such a project, or to one that puts the name
-together while it runs, open the variables of that project and set it there. On a card with one project it is always for that one.
+A **password or key** set for the card goes only to the apps that read its name, and the row names them. An app that has it without
+reading it loses it with its next deploy or **Set**. When an app's code can't be looked into, for example a program that is one file, the row
+says that it does not get the value; it keeps one that it has already. To give a secret to such an app, or to one that puts the name
+together while it runs, open the variables of that app and set it there. On a card with one app it is always for that one.
 
 Only the eye shows a password or key. **Set** and the choice of another place hide it again. They are shown as dots, and the card keeps them encrypted for your Windows user. In IIS they are plain text in the
 `web.config`, which only administrators and the account of the app's pool can read. **Open its folder in IIS** lets your Windows user read
@@ -211,7 +241,8 @@ read the other's. Give an app with a password a pool of its own. An export holds
 The app runs from exactly this folder, and it is the same one after every deploy. If somebody else's files are in it already, they stay, and
 the app gets a folder beside wwwroot, with a number behind its name when that one is taken too.
 
-You can choose another folder: one for the whole card, in which each app gets a folder with its name, or the very folder of one app. It may
+You can choose another folder. For all apps of the card: **…** at the top, **Folder in IIS**; each app gets a folder with its name in it. For one
+app: click **Live** and type its **Folder**, or **Browse…**; the window that asks where a new app goes has it too. **Usual folder** goes back. It may
 be on another drive. An app stays where it is until you choose something else, and moves with its next deploy.
 
 Refused, each with the reason:
@@ -238,25 +269,25 @@ What is behind it:
 
 ## Open its folder in IIS
 
-Point at a project and choose the folder button, or **Open Folder in IIS** in its menu. It opens the folder that IIS runs the project from.
+Point at an app and choose the folder button, click **Live** and **Open** beside its folder, or use **Open Folder in IIS** in its menu. It opens the folder that IIS runs the app from.
 Deployed folders are closed for everybody but administrators and the app's pool, so the click lets your Windows user read this one folder.
 Every deploy closes the folder again until you click. To change files there, Windows asks for an administrator.
 
 ## Update
 
-Publish again on your PC, export the card again and copy it to the server. The new copy finds what is installed and shows "New version, not
-deployed". Choose **Deploy**, or right-click the card, **Deploy All…**. A project that IIS has already in this version is listed there without a tick.
+Publish again on your PC, export the card again and copy it to the server. The new copy finds what is installed and shows which
+versions wait. Choose **Update**, or **Deploy** on one app. What IIS has already in this version comes only when you show the rest.
 
 ## Deploy again
 
-You can deploy the version that IIS has already, as often as you like. Point at the project and choose its first button, or right-click,
-**Redeploy…**, or **Redeploy** in its backup view. The question of the first deploy opens with the place and the pool it has now, and
-you can change them, the account and the variables. **Deploy All…** has a tick for each such project and one for all of them.
+You can deploy the version that IIS has already, as often as you like. Choose the quiet **Deploy** on its line, or right-click,
+**Deploy Again…**. The question of the first deploy opens with the place and the pool it has now, and
+you can change them, the account and the variables. **Update** has a tick for each such app when you show the rest.
 
 - The files go into a clean folder, so nothing of the old one is mixed in. The old files are deleted only when the new ones have run.
 - If the copy fails, or the app worked before and does not start now, what ran before goes on.
-- Published files that somebody changed in the live folder since the deploy are as published again. The question says how many there are
-  and names some. What the app wrote itself stays, see [Files that the app writes](#files-that-the-app-writes).
+- Published files that somebody changed in the live folder since the deploy are as published again. The question and the update say how many
+  there are and name some, and the update asks once more. What the app wrote itself stays, see [Files that the app writes](#files-that-the-app-writes).
 - The backup stays as it is. It is not replaced by a copy of the same version.
 
 ## Files that the app writes
@@ -281,21 +312,20 @@ with every deploy, with **Restore**, and to another place. The steps say how man
 
 ## "IIS has … from another card"
 
-A card that was made anew does not know what an older card deployed. When IIS has a project with the same name or at the same place, the row
-says so and **Open** opens it. **Use this one…** makes the row that project, after a question. Then don't use the other card for it any more.
+A card that was made anew does not know what an older card deployed. When IIS has an app with the same name or at the same place, the line
+says so and **Open** opens it. **Use this one…** makes the line that app, after a question. Then don't use the other card for it any more.
 Nothing changes in IIS, the card keeps its own published files, and Ctrl+Z takes it back. Without it, Deploy asks for a free place and never
 replaces what another card put there.
 
-If the project has a publish folder, its folder there still belongs to the project from before. Choose another folder or name, or the next
+If the app has a publish folder, its folder there still belongs to the app from before. Choose another folder or name, or the next
 copy is refused.
 
 ## Go back
 
-There is one version to go back to: the last one that worked. Every deploy keeps what IIS has at the project's place until then as the
+There is one version to go back to: the last one that worked. Every deploy keeps what IIS has at the app's place until then as the
 backup, and replaces the backup from before. So the server has the live version and one backup, and the card has the newest publish.
 
-Point at a project and choose **Backup**. It shows what is live, a newer publish on the card if there is one, and the **Last working version**
-with its date and size.
+Click **Live**. The backup stands there with its date. When a deploy fails, **Restore** also stands beside the reason.
 
 - **Restore** puts the backup live. What ran until then becomes the backup, so you can go forth again. If it did not work, it is deleted,
   unless only it has something that was changed or written on the server.
@@ -304,10 +334,10 @@ with its date and size.
   backup alone.
 - What was there before Maswadda is copied. The copy leaves out the folders of other applications and virtual directories in it, and links.
   A restored one runs in the application pool that it had, with its own `web.config`. You can't set its environment variables here.
-- What is live but did not start never replaces a backup that worked. A stopped project counts as working.
+- What is live but did not start never replaces a backup that worked. A stopped app counts as working.
 - If the copy can't be made, for example because the disk is full, the deploy stops and says why. IIS is unchanged.
 - The same is true when a zip file of an exported card is damaged, for example because it was not copied to its end. Copy the folder again.
-- The backup belongs to the place in IIS. A project that you move starts without one.
+- The backup belongs to the place in IIS. An app that you move starts without one.
 
 An older Maswadda kept two versions. They stay until the next deploy, which leaves one backup.
 

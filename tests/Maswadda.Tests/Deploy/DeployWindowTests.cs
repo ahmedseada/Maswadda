@@ -62,6 +62,7 @@ public sealed class DeployWindowTests
             await PictureAsync(new DeployPlaceWindow(new DeployPlaceViewModel("Shop API", Picture, null, null, isThere: false) { IsDefaultSite = true, Path = "/" }), "place-replaces", theme);
 
             var again = new DeployPlaceViewModel("Shop API", Picture, new DeployTarget("Default Web Site", "/shop", 80, "", Picture.Pools[0].Name), null, isThere: true);
+            again.Folder = Folder(@"C:\inetpub\wwwroot\shop", @"D:\Apps\shop");
             again.ShowAgain("5 published files were changed there since the deploy and will be as published again: appsettings.json, a.txt, files\\b.txt…", new RelayCommand(() => { }), new RelayCommand(() => { }));
             await PictureAsync(new DeployPlaceWindow(again), "place-again", theme);
 
@@ -80,6 +81,13 @@ public sealed class DeployWindowTests
             await HiddenDesktop.SettleAsync();
             Save(window, "place", theme);
             question.Account.UserName = @"CORP\svc-shop";
+            SmallCard.In<DeployFolderTextBox>(window).Single().Text = @"C:\Windows\shop";
+            await Eventually.TrueAsync(() => question.Folder!.Problem is not null);
+            Ok(window);
+            Assert.Equal((true, "Choose another folder, or the usual one."), (window.IsVisible, question.Problem));
+            await HiddenDesktop.SettleAsync();
+            Save(window, "place-refused", theme);
+            await ((AsyncRelayCommand)question.Folder!.UndoCommand).ExecuteAsync(null);
             box.Password = Password;
             Ok(window);
             Assert.Equal((string.Empty, false, Password), (box.Password, window.IsVisible, question.Answer!.Account!.Password));
@@ -91,7 +99,11 @@ public sealed class DeployWindowTests
         }
     }
 
-    private static DeployPlaceViewModel New() => new("Shop API", Picture, null, null, isThere: false);
+    private static DeployPlaceViewModel New() => new("Shop API", Picture, null, null, isThere: false) { Folder = Folder(@"C:\inetpub\Shop API") };
+
+    private static DeployIisFolderBox Folder(string now, string? own = null) => new(own, null, now,
+        wish => Task.FromResult<DeployFolderAnswer?>(wish is @"C:\Windows\shop" ? new(wish, "Windows is in this folder. Choose another one.") : new(wish ?? now, null, wish is null ? null : now)),
+        () => null, null, _ => { });
 
     private static void Ok(Window window) =>
         SmallCard.In<Button>(window).Single(b => b.IsDefault).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

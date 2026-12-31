@@ -16,13 +16,14 @@ namespace Maswadda.Tests.Deploy;
 
 /// <summary>
 /// Every action of every line, by a real click on a real pad: that it can be found, that it does what it says, and that one which can't be
-/// used says why. docs of the branch: each test is one kind of line.
+/// used says why. Each test is one kind of app.
 /// </summary>
 public sealed partial class DeployCardTests
 {
     private const string NotConnected = "Connect to IIS first", NotThere = "Not deployed from this card";
 
     private Window _window = null!;
+    private DeployElementViewModel _shown = null!;
 
     private const string RemoveIt = "Remove from this card";
     private SpatialCanvasControl _padControl = null!;
@@ -35,26 +36,24 @@ public sealed partial class DeployCardTests
 
         // Not connected: what needs IIS says so, on hover and in the menu.
         await RunAsync(card.RefreshCommand);
-        Assert.Equal([("Publish or deploy", true, "Publish or deploy…"), ("Publish", true, "Publish"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Open in the browser", false, NotConnected), ("Open its folder in IIS", false, NotConnected), ("Log", true, "Log"), ("Backup", true, "Backup"), (RemoveIt, true, RemoveIt)], await ButtonsAsync(0));
+        Assert.Equal([("Open in the browser", false, NotConnected), ("Open its folder in IIS", false, NotConnected), ("Log", true, "Log"), ("Start", false, NotConnected), ("Restart", false, NotConnected), ("Backup", true, "Backup"), (RemoveIt, true, RemoveIt), ("Publish new: not published yet", true, fresh.PublishTip), ("Deploy new", false, "It has no version yet. Publish it first.")], await ButtonsAsync(0));
         Assert.Equal(
         [
-            "Publish…", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy…", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", $"- Open Folder in IIS: {NotConnected}", "Log", "Backup", "Set Up", "- Environment Variables…: It has no version yet. Publish it first: its published files are scanned.", "Rename",
+            "Publish", "- Deploy: It has no version yet. Publish it first.", "Publish and Deploy", $"- Start: {NotConnected}", $"- Restart: {NotConnected}", $"- Open in the Browser: {NotConnected}", $"- Open Folder in IIS: {NotConnected}", "Log", "Backup", "Settings", "- Environment Variables…: It has no version yet. Publish it first: its published files are scanned.", "Rename",
             "Choose Place…", $"- Application Pool…: {NotConnected}", "Publish Folder", "Open Folder", "Copy Path", $"- Copy Address: {NotConnected}", "Duplicate", "Clear Published", "Remove from This Card…"
         ], await MenuAsync(0));
 
-        // The button and the first publish ask, in the card.
-        await ClickAsync(0, "Publish or deploy");
-        Assert.Equal((true, 0), (card.HasAsk, _publisher.Requests.Count));
+        // The button of the card shows first what it would do. "Publish" does it, the first time too.
+        await ClickInCardAsync("Update 1");
+        Assert.Equal((true, 0), (card.ShowsUpdate, _publisher.Requests.Count));
         await ClickInCardAsync("Cancel");
-        Assert.False(card.HasAsk);
-        await PickAsync(0, "Publish…");
-        Assert.Equal(DeployAct.Publish, card.Ask!.Act);
-        await ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && b.DataContext == card.Ask && NameOf(b) == "Publish"));
+        Assert.False(card.ShowsUpdate);
+        await ClickAsync(0, "Publish");
         await Eventually.TrueAsync(() => fresh.Project.Versions.Count == 1 && !fresh.IsBusy);
         Assert.Equal((0, 0), (_iis.Connects, _iis.Taken().Length));
         await PickAsync(0, "Publish");
         await Eventually.TrueAsync(() => _publisher.Requests.Count == 2 && !fresh.IsBusy);
-        Assert.False(card.HasAsk);
+        Assert.False(card.ShowsUpdate);
 
         // Place first, then deploy: it asks nothing again.
         await PickAsync(0, "Choose Place…");
@@ -65,9 +64,9 @@ public sealed partial class DeployCardTests
         await Eventually.TrueAsync(() => fresh.StateText == "Running");
         Assert.Equal((1, "deploy new new/"), (_windows.Places.Count, _iis.Taken()[^1]));
 
-        // What was added published has no question: its button deploys.
-        Assert.StartsWith("Deploy the version of", (await ButtonsAsync(1))[0].Tip, StringComparison.Ordinal);
-        await ClickAsync(1, "Publish or deploy");
+        // What was added published has only the way to Live.
+        Assert.Equal([("Deploy site: a version waits", true)], (await ButtonsAsync(1)).Where(b => b.Name.Contains("site", StringComparison.Ordinal)).Select(b => (b.Name, b.IsEnabled)));
+        await ClickAsync(1, "Deploy");
         await Eventually.TrueAsync(() => card.Rows[1].StateText == "Running");
         await PickAsync(1, "New Version from a Folder…", () => _creation.Folder = null);
         Assert.Single(card.Rows[1].Project.Versions);
@@ -83,10 +82,10 @@ public sealed partial class DeployCardTests
         List<string> opened = [];
         card.OpenAddress = opened.Add;
 
-        Assert.Equal([("Publish or redeploy", true), ("Republish", true), ("Stop", true), ("Restart", true), ("Open in the browser", true), ("Open its folder in IIS", true), ("Log", true), ("Backup", true), (RemoveIt, true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
+        Assert.Equal([("Open in the browser", true), ("Open its folder in IIS", true), ("Log", true), ("Stop", true), ("Restart", true), ("Backup", true), (RemoveIt, true), ("Publish shop", true), ("Deploy shop", true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
         await ClickAsync(0, "Stop");
         await Eventually.TrueAsync(() => row.StateText == "Stopped" && row.ToggleCommand.CanExecute(null));
-        Assert.Contains("Redeploy…", await MenuAsync(0)); // also what IIS has already
+        Assert.Contains("Deploy Again…", await MenuAsync(0)); // also what IIS has already
         await ClickAsync(0, "Start");
         await Eventually.TrueAsync(() => row.StateText == "Running" && row.ToggleCommand.CanExecute(null));
         await ClickAsync(0, "Restart");
@@ -104,8 +103,8 @@ public sealed partial class DeployCardTests
         await PickAsync(0, "Open in the Browser");
         Assert.Equal([row.Address, row.Address], opened);
         _iis.Folder = _folder;
-        await HiddenDesktop.HoverAsync(Lines()[0]);
-        CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), "deploy-row-buttons", 1.5);
+        await HiddenDesktop.HoverAsync(AppLine(0));
+        CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), "deploy-app-buttons", 1.5);
         await ClickAsync(0, "Open its folder in IIS");
         await Eventually.TrueAsync(() => _h.Shell.OpenedPaths.Contains(_folder));
         _iis.Folder = null; // IIS lost it: the card says so
@@ -121,11 +120,14 @@ public sealed partial class DeployCardTests
         {
             await (isMenu ? PickAsync(0, "Log") : ClickAsync(0, "Log"));
             Assert.True(card.ShowsLog);
-            await ClickInCardAsync("‹ Back");
+            await ClickInCardAsync("‹ All apps");
+            Assert.True(card.ShowsApps);
+            await HiddenDesktop.SettleAsync();
             await (isMenu ? PickAsync(0, "Backup") : ClickAsync(0, "Backup"));
-            Assert.True(card.ShowsBackup);
-            await ClickInCardAsync("‹ Back");
-            Assert.True(card.ShowsProjects);
+            Assert.Contains(row.Facts!, f => f is { Label: "Backup", Value: "None yet" });
+            await HiddenDesktop.SettleAsync();
+            await ClickAsync(SmallCard.In<Button>(AppLine(0)).Single(b => b.IsVisible && ReferenceEquals(b.DataContext, row.LiveStop))); // a second click on the stop closes it
+            Assert.Null(row.Facts);
         }
 
         await PickAsync(0, "Publish and Deploy");
@@ -149,66 +151,96 @@ public sealed partial class DeployCardTests
     });
 
     [Fact]
-    public Task Clicks_OnTheNameAndTheSetup_AndTheKeyboard() => InOwnProcessAsync(nameof(Clicks_OnTheNameAndTheSetup_AndTheKeyboard), async () =>
+    public Task Clicks_OnTheNameAndTheStops_AndTheKeyboard() => InOwnProcessAsync(nameof(Clicks_OnTheNameAndTheStops_AndTheKeyboard), async () =>
     {
         _publisher.Choices = _publisher.Choices with { Environments = ["production", "staging"] };
         DeployElementViewModel card = await ShowPadAsync(Project("shop", source: Source("shop")), Project("api", source: Source("api")));
         DeployRow row = card.Rows[0];
+        await RunAsync(card.Rows[1].DeployCommand);
+        await StandStillAsync(0);
 
-        // One click opens the setup, as on the Environment card; a double click takes the name for typing.
+        // One click makes it a line and opens it again; a double click takes the name for typing.
         await HiddenDesktop.ClickAsync(NameOf(0));
-        Assert.Equal((true, false), (row.IsExpanded, row.IsRenaming));
-        await Task.Delay(600); // two quick clicks are a double click
+        Assert.Equal((false, false), (row.IsOpen, row.IsRenaming));
+        await Eventually.TrueAsync(() => Keyboard.FocusedElement == NameOf(0));
+        await Task.Delay(700); // two quick clicks are a double click
         await HiddenDesktop.ClickAsync(NameOf(0));
-        Assert.False(row.IsExpanded);
-        await Task.Delay(600);
+        Assert.True(row.IsOpen);
+        await Task.Delay(700);
         await HiddenDesktop.DoubleClickAsync(NameOf(0));
         await Eventually.TrueAsync(() => Keyboard.FocusedElement is DeployNameBox);
         await HiddenDesktop.TypeAsync(_window, "Web");
         await RunAsync(card.RefreshCommand); // a look in the background must not take away what is typed
-        Assert.Equal(("Web", "shop"), (((DeployNameBox)Keyboard.FocusedElement).Text, row.Name));
+        Assert.Equal(("Web", "shop"), (((DeployNameBox)Keyboard.FocusedElement!).Text, row.Name));
         await HiddenDesktop.PressAsync(_window, Key.Enter);
-        await Eventually.TrueAsync(() => row.Name == "Web");
+        await Eventually.TrueAsync(() => row is { Name: "Web", IsRenaming: false } && Keyboard.FocusedElement == NameOf(0));
+        await HiddenDesktop.PressAsync(_window, Key.F2);
+        await Eventually.TrueAsync(() => Keyboard.FocusedElement is DeployNameBox);
         await HiddenDesktop.TypeAsync(_window, "api"); // taken
         await HiddenDesktop.PressAsync(_window, Key.Enter);
-        await Eventually.TrueAsync(() => card.Notice?.Contains("already", StringComparison.Ordinal) == true);
+        await Eventually.TrueAsync(() => card.Notice?.Contains("already", StringComparison.Ordinal) == true && Keyboard.FocusedElement == NameOf(0));
+        await HiddenDesktop.PressAsync(_window, Key.F2);
+        await Eventually.TrueAsync(() => Keyboard.FocusedElement is DeployNameBox { Text: "Web" });
+        await HiddenDesktop.TypeAsync(_window, "nothing");
         await HiddenDesktop.PressAsync(_window, Key.Escape);
-        Assert.Equal(("Web", true), (((DeployNameBox)Keyboard.FocusedElement).Text, row.IsExpanded));
+        await Eventually.TrueAsync(() => row is { Name: "Web", IsRenaming: false });
 
-        // Each field of the setup.
+        // Every value of every stop.
+        if (!row.IsOpen)
+        {
+            await HiddenDesktop.PressAsync(_window, Key.Enter);
+        }
+
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(StopOf(row.SourceStop));
         await Eventually.TrueAsync(() => row.HasEnvironments);
-        await HiddenDesktop.ClickAsync(InSetup("Environment"));
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(InSheet("Environment"));
         await ChooseAsync("staging");
         await Eventually.TrueAsync(() => row.Project.Environment == "staging");
+        _creation.Folder = Source("moved");
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(InSheet("Folder"));
+        await Eventually.TrueAsync(() => row.Project.Source == _creation.Folder);
         _creation.Folder = Out;
-        await HiddenDesktop.ClickAsync(InSetup("Publish folder"));
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(StopOf(row.PublishedStop));
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(InSheet("Copied to"));
         await ChooseAsync("A folder of its own…");
         await Eventually.TrueAsync(() => row.FolderPath == Out);
-        await HiddenDesktop.ClickAsync(InSetup("Place in IIS"));
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(StopOf(row.LiveStop));
+        await HiddenDesktop.SettleAsync();
+        Assert.Equal(["Place", "Variables"], row.Facts!.Select(f => f.Label)); // the rest is there when it is in IIS
+        await ClickAsync(InSheet("Place"));
         await Eventually.TrueAsync(() => row.Project.Target is not null);
-        Assert.Equal((false, NotThere), (InSetup("Account…").IsEnabled, InSetup("Account…").ToolTip));
         await RunAsync(row.DeployCommand);
+        Assert.Equal(["Place", "Pool", "Runs as", "Variables", "Backup", "Folder", "In IIS"], row.Facts!.Select(f => f.Label));
         _windows.Form = f => f.Account.Choice = DeployIdentityChoice.All.First(c => c.Identity == IisIdentity.NetworkService);
-        await HiddenDesktop.ClickAsync(InSetup("Account…"));
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(InSheet("Runs as"));
         await Eventually.TrueAsync(() => _iis.Calls.Contains("account Web NetworkService") && row.ToggleCommand.CanExecute(null));
-        _creation.Folder = Source("moved");
-        await HiddenDesktop.ClickAsync(InSetup("Project folder"));
-        await Eventually.TrueAsync(() => row.Project.Source == _creation.Folder);
+        await HiddenDesktop.SettleAsync();
+        await ClickAsync(InSheet("Pool"));
+        await ChooseAsync("DefaultAppPool");
+        await Eventually.TrueAsync(() => row.PoolName == "DefaultAppPool" && row.ToggleCommand.CanExecute(null));
 
-        // The keyboard on the name: F2 as elsewhere in Windows, Alt and the arrows move the row, Enter opens and closes.
+        // The keyboard on the name: F2 as elsewhere in Windows, Alt and the arrows move the app, Enter opens and closes.
         ((Button)NameOf(0)).Focus();
         await HiddenDesktop.PressAsync(_window, Key.Enter);
-        Assert.False(row.IsExpanded);
-        await HiddenDesktop.PressAsync(_window, Key.F2);
-        await Eventually.TrueAsync(() => Keyboard.FocusedElement is DeployNameBox && row.IsExpanded);
+        Assert.Equal((false, null), (row.IsOpen, row.Facts));
+        await HiddenDesktop.SettleAsync();
         ((Button)NameOf(0)).Focus();
         await HiddenDesktop.PressAsync(_window, Key.Down, withAlt: true);
         await Eventually.TrueAsync(() => card.Rows[1] == row);
         await Eventually.TrueAsync(() => Lines().Length == 2);
-        await PickAsync(1, "Close Setup");
-        Assert.False(row.IsExpanded);
         await PickAsync(1, "Rename");
-        await Eventually.TrueAsync(() => row.IsExpanded && Keyboard.FocusedElement is DeployNameBox);
+        await Eventually.TrueAsync(() => row.IsRenaming && Keyboard.FocusedElement is DeployNameBox);
+        await PickAsync(0, "Settings");
+        Assert.Equal((DeployPlaceInLine.Source, true), (card.Rows[0].OpenStop, card.Rows[0].IsOpen));
+
+        Button StopOf(DeployStop stop) => SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && ReferenceEquals(b.DataContext, stop));
     });
 
     [Fact]
@@ -222,25 +254,25 @@ public sealed partial class DeployCardTests
         await PickAsync(0, "Publish");
         await Eventually.TrueAsync(() => row.IsBusy);
         await HiddenDesktop.SettleAsync();
-        Assert.Equal([("Cancel", true), ("Log", true)], (await ButtonsAsync(0)).Select(b => (b.Name, b.IsEnabled)));
+        Assert.Equal([("Publishing shop", false), ("Deploy shop", true), ("Cancel shop", true), ("Log of shop", true)], (await ButtonsAsync(0)).Where(b => b.Name.Contains("shop", StringComparison.Ordinal)).Select(b => (b.Name, b.IsEnabled)).OrderBy(b => b.Name.Contains("ing", StringComparison.Ordinal) ? 0 : b.Name[0] == 'D' ? 1 : b.Name[0] == 'C' ? 2 : 3));
         string[] busy = await MenuAsync(0);
         Assert.Equal("Cancel", busy[0]);
         const string why = ": It is being published";
-        Assert.All(["Publish", "Redeploy…", "Publish and Deploy", "Stop", "Restart", "Move…", "Application Pool…", "Remove from IIS…", "Remove from This Card…"], a => Assert.Contains($"- {a}{why}", busy));
-        Assert.All(["Open in the Browser", "Log", "Backup", "Set Up", "Rename", "Duplicate"], a => Assert.Contains(a, busy)); // what runs is still there
-        await ClickInCardAsync("Cancel");
+        Assert.All(["Publish", "Deploy Again…", "Publish and Deploy", "Stop", "Restart", "Move…", "Application Pool…", "Remove from IIS…", "Remove from This Card…"], a => Assert.Contains($"- {a}{why}", busy));
+        Assert.All(["Open in the Browser", "Log", "Backup", "Settings", "Rename", "Duplicate"], a => Assert.Contains(a, busy)); // what runs is still there
+        await ClickInCardAsync("Cancel shop");
         await Eventually.TrueAsync(() => !row.IsBusy);
-        Assert.Null(row.Reason);
+        Assert.Null(row.Trouble);
 
-        // The reason of a failure is one click away, and the actions are back.
+        // A failure stands at its stop, with what helps, and the actions are back.
         _publisher.Gate = null;
         _publisher.Fails = new DeployException("The build failed: Shop.cs(3,1) CS1002.");
         await PickAsync(0, "Publish");
         await Eventually.TrueAsync(() => row.StateText == "Publish failed");
-        await HiddenDesktop.ClickAsync(SmallCard.In<TextBlock>(Lines()[0]).Single(t => t.Text == "Publish failed"));
-        Assert.True(row.ShowsReason);
+        await HiddenDesktop.SettleAsync();
+        Assert.Contains(SmallCard.In<TextBlock>(AppLine(0)), t => t.IsVisible && t.Text.StartsWith("The build failed: Shop.cs(3,1) CS1002.", StringComparison.Ordinal));
         _publisher.Fails = null;
-        await PickAsync(0, "Publish");
+        await ClickAsync(0, "Publish again");
         await Eventually.TrueAsync(() => row.StateText == "Running" && row.HasNew);
 
         // It is held by somebody else: no menu of the line, no button, and each says why.
@@ -248,7 +280,7 @@ public sealed partial class DeployCardTests
         card.HeldBy = "Sam";
         await Eventually.TrueAsync(() => card.IsHeld != wasHeld && !card.CanUse);
         await HiddenDesktop.SettleAsync();
-        Assert.All((await ButtonsAsync(0)).Where(b => b.Name is "Publish or deploy" or "Publish or redeploy" or "Republish" or "Stop" or "Restart" or RemoveIt), b => Assert.Equal((false, "The card can't be changed now"), (b.IsEnabled, b.Tip)));
+        Assert.All((await ButtonsAsync(0)).Where(b => b.Name is "Publish shop" or "Stop" or "Restart" or RemoveIt || b.Name.StartsWith("Deploy shop", StringComparison.Ordinal)), b => Assert.Equal((false, "The card can't be changed now"), (b.IsEnabled, b.Tip)));
         Assert.Empty(row.BuildMenu());
     });
 
@@ -266,27 +298,19 @@ public sealed partial class DeployCardTests
         // The backup, after a second deploy.
         await RunAsync(row.PublishAndDeployCommand);
         await ClickAsync(0, "Backup");
-        await HiddenDesktop.SettleAsync();
-        Assert.Equal(2, BackupLines().Length);
-        Assert.Equal(["Redeploy"], SmallCard.In<Button>(BackupLines()[0]).Where(b => b.IsVisible).Select(NameOf));
-        Assert.Equal(["Restore", "Delete the backup"], SmallCard.In<Button>(BackupLines()[1]).Where(b => b.IsVisible).Select(NameOf));
-        string first = row.Installed!.Backup!;
+        await StandStillAsync(0);
+        (string first, string second) = (row.Installed!.Backup!, row.Live!);
         _iis.Taken();
-        await ClickAsync(SmallCard.In<Button>(BackupLines()[1]).First(b => b.IsVisible));
-        await Eventually.TrueAsync(() => row.Live == first && BackupLines().Length == 3 && card.Backup!.Rows[2].DeleteCommand!.CanExecute(null));
-        Assert.Equal([$"switch {first}"], _iis.Taken());
+        await ClickAsync(InSheet("Restore"));
+        await Eventually.TrueAsync(() => row.Live == first && row.RestoreCommand.CanExecute(null));
         await HiddenDesktop.SettleAsync();
-        await HiddenDesktop.RightClickAsync(BackupLines()[2]);
-        Assert.Equal(["Restore", "Delete…"], TakeMenu());
-        await HiddenDesktop.RightClickAsync(BackupLines()[1]);
-        Assert.Equal(["Deploy"], TakeMenu());
-        await HiddenDesktop.RightClickAsync(BackupLines()[2]);
-        await ChooseAsync("Restore");
-        await Eventually.TrueAsync(() => row.Live != first && BackupLines().Length == 2 && card.Backup!.Rows[1].DeleteCommand!.CanExecute(null));
+        await ClickAsync(InSheet("Restore"));
+        await Eventually.TrueAsync(() => row.Live == second && row.RestoreCommand.CanExecute(null));
+        Assert.Equal([$"switch {first}", $"switch {second}"], _iis.Taken());
         await HiddenDesktop.SettleAsync();
-        await ClickAsync(SmallCard.In<Button>(BackupLines()[1]).Single(b => NameOf(b) == "Delete the backup"));
-        await Eventually.TrueAsync(() => BackupLines().Length == 1 && row.Installed!.Backup is null);
-        await ClickInCardAsync("‹ Back");
+        await ClickAsync(InSheet("Delete…"));
+        await Eventually.TrueAsync(() => row.Installed!.Backup is null && row.ToggleCommand.CanExecute(null));
+        Assert.Equal([$"delete version {first}"], _iis.Taken());
 
         // The websites and pools: a click on the switch, then every entry of every menu.
         await ClickInCardAsync("IIS");
@@ -331,9 +355,7 @@ public sealed partial class DeployCardTests
         await IisPickAsync(DeployIisKind.Application, "/api", "Remove from IIS…", "remove api");
         await IisPickAsync(DeployIisKind.Site, "shop", "Delete…", "delete site shop");
         await ClickInCardAsync("‹ Back");
-        Assert.True(card.ShowsProjects);
-
-        DeployRowPanel[] BackupLines() => [.. SmallCard.In<DeployRowPanel>(_padControl).Where(l => l.IsVisible && l.DataContext is DeployBackupRow)];
+        Assert.True(card.ShowsApps);
 
         async Task IisClickAsync(DeployIisKind kind, string name, string button, string call)
         {
@@ -372,42 +394,60 @@ public sealed partial class DeployCardTests
         await RunAsync(card.Rows[0].DeployCommand);
         card.UpdateSizeFromResize(300, 420, _h.Clock.UtcNow);
         await HiddenDesktop.SettleAsync();
-        Assert.Equal(["Publish or redeploy", "Stop", "Log"], (await ButtonsAsync(0)).Select(b => b.Name));
+        Assert.Equal(["Publish A project with quite a long name", "Deploy A project with quite a long name"], (await ButtonsAsync(0)).Select(b => b.Name));
         Assert.All(new[] { 0, 1 }, i => Assert.True(NameOf(i).ActualWidth >= 60, $"{NameOf(i).ActualWidth}"));
-        Assert.Contains("Backup", await MenuAsync(0));
+        string[] menu = await MenuOfAsync("More for A project with quite a long name");
+        Assert.All(["Open in the Browser", "Open Folder in IIS", "Log", "Stop", "Restart", "Backup"], a => Assert.Contains(a, menu));
 
         card.UpdateSizeFromResize(480, 420, _h.Clock.UtcNow);
         await HiddenDesktop.SettleAsync();
         _iis.Taken();
-        await ClickInCardAsync("■  Stop all");
+        await PickInCardAsync("Stop All");
         await Eventually.TrueAsync(() => card.Rows[0].StateText == "Stopped" && card.StartAllCommand.CanExecute(null));
-        await ClickInCardAsync("▶  Start all");
+        await PickInCardAsync("Start All");
         await Eventually.TrueAsync(() => card.Rows[0].StateText == "Running");
-        await ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && NameOf(b) == "Publish or deploy" && b.DataContext == card));
-        Assert.Equal(2, card.Ask!.Items.Count);
-        await ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && NameOf(b) == "What the button does"));
-        await ChooseAsync("Publish and deploy");
-        Assert.Equal(("Publish and deploy", 0), (card.Ask.ActText, _publisher.Requests.Count));
-        await HiddenDesktop.ClickAsync(SmallCard.In<CheckBox>(_padControl).First(c => c.IsVisible && c.DataContext is DeployAskItem));
-        Assert.False(card.Ask.Items[0].IsChecked);
-        await ClickInCardAsync("Publish and deploy");
+        await PickInCardAsync("Publish or Deploy…");
+        Assert.Equal([(false, false), (false, true)], card.Update!.Items.Select(i => (i.Publishes, i.Deploys)));
+        await HiddenDesktop.SettleAsync();
+        await TickAsync("Publish api");
+        Assert.Equal(("Publish 1, then deploy 1", 0), (card.Update.DoText, _publisher.Requests.Count));
+        await TickAsync("Deploy all of them");
+        Assert.Equal((2, true), (card.Update.Items.Count(i => i.Deploys), card.Update.DeploysAll));
+        await TickAsync("Deploy A project with quite a long name");
+        await ClickInCardAsync("Publish 1, then deploy 1");
         await Eventually.TrueAsync(() => card.Rows[1].StateText == "Running" && !card.Rows[1].IsBusy);
         Assert.Single(_publisher.Requests);
 
         (_creation.Folder, _creation.File) = (Source("third"), Source("fourth"));
-        await ClickInCardAsync("+ Add project");
+        await ClickInCardAsync("Add an app");
         await ChooseAsync("Folder…");
         await Eventually.TrueAsync(() => card.Rows.Count == 3);
-        await ClickInCardAsync("+ Add project");
+        await ClickInCardAsync("Add an app");
         await ChooseAsync("Project File…");
         await Eventually.TrueAsync(() => card.Rows.Count == 4);
-        Assert.Equal((false, 1), (card.HasAsk, _publisher.Requests.Count));
+        Assert.Equal((false, 1), (card.ShowsUpdate, _publisher.Requests.Count));
         _creation.Folder = Out;
+        await HiddenDesktop.SettleAsync();
         await PickAsync(3, "Publish Folder", then: "A folder of its own…");
         await Eventually.TrueAsync(() => card.Rows[3].FolderPath == Out);
-        await ClickInCardAsync("Publish all");
+        await PickInCardAsync("Publish All");
         await Eventually.TrueAsync(() => _publisher.Requests.Count == 5 && card.Rows.All(r => !r.IsBusy && r.Newest is not null));
-        Assert.False(card.HasAsk);
+        Assert.False(card.ShowsUpdate);
+
+        Task TickAsync(string name) => HiddenDesktop.ClickAsync(SmallCard.In<CheckBox>(_padControl).Single(c => c.IsVisible && AutomationProperties.GetName(c) == name));
+
+        async Task PickInCardAsync(string item)
+        {
+            await HiddenDesktop.SettleAsync();
+            await ClickInCardAsync("More for the card");
+            await ChooseAsync(item);
+        }
+
+        async Task<string[]> MenuOfAsync(string button)
+        {
+            await HiddenDesktop.ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && NameOf(b) == button));
+            return TakeMenu();
+        }
     });
 
     /// <summary>With the card selected, as it is after a click: Delete is for the line, and never reaches the card.</summary>
@@ -427,7 +467,7 @@ public sealed partial class DeployCardTests
             }
         };
         card.IsSelected = true;
-        await HiddenDesktop.HoverAsync(Lines()[1]);
+        await HiddenDesktop.HoverAsync(AppLine(1));
         CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), "deploy-remove", 1.5);
         _dialogs.Accept = false;
         await ClickAsync(1, RemoveIt);
@@ -441,23 +481,19 @@ public sealed partial class DeployCardTests
         await HiddenDesktop.PressAsync(_window, Key.Delete);
         await NamesAsync("a");
 
-        // Nothing is removed while it is published, and the card says why. The setup has it too.
-        await HiddenDesktop.ClickAsync(NameOf(0));
+        // Nothing is removed while it is published, and the card says why.
         _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         card.Rows[0].PublishCommand.Execute(null);
         await Eventually.TrueAsync(() => card.Rows[0].IsBusy);
         await HiddenDesktop.SettleAsync();
-        Assert.Equal((false, "It is being published"), (InSetup("Remove…").IsEnabled, InSetup("Remove…").ToolTip));
+        Assert.Contains((RemoveIt, false, "It is being published"), await ButtonsAsync(0));
         ((Button)NameOf(0)).Focus();
         await HiddenDesktop.PressAsync(_window, Key.Delete);
         Assert.Equal((1, "a: It is being published"), (card.Rows.Count, card.Notice));
         _publisher.Gate.SetResult();
         await Eventually.TrueAsync(() => !card.Rows[0].IsBusy);
         await HiddenDesktop.SettleAsync();
-        await Eventually.TrueAsync(() => InSetup("Remove…").IsEnabled);
-        InSetup("Remove…").BringIntoView();
-        await HiddenDesktop.SettleAsync();
-        await ClickAsync((Button)InSetup("Remove…"));
+        await ClickAsync(0, RemoveIt);
         await Eventually.TrueAsync(() => card.Rows.Count == 0);
         Assert.Contains(card, _h.Board.Items);
         Assert.Empty(_iis.Taken());
@@ -539,8 +575,9 @@ public sealed partial class DeployCardTests
 
     private async Task<DeployElementViewModel> ShowPadAsync(params DeployProject[] projects)
     {
-        DeployElementViewModel card = await AddAsync(projects);
+        DeployElementViewModel card = _shown = await AddAsync(projects);
         card.UpdateSizeFromResize(480, 560, _h.Clock.UtcNow);
+        await _h.Items.SaveAsync(card.Model); // the next edit reads it
         _padControl = new SpatialCanvasControl { DataContext = _h.Board };
         _window = new Window { Content = _padControl, Left = 0, Top = 0, Width = 1000, Height = 800, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
         _window.Show();
@@ -549,6 +586,9 @@ public sealed partial class DeployCardTests
         await HiddenDesktop.SettleAsync();
         return card;
     }
+
+    /// <summary>The app, in whatever place the list has it.</summary>
+    private DeployRowPanel AppLine(int app) => Lines().Single(l => l.DataContext == _shown.Rows[app]);
 
     private DeployRowPanel[] Lines() => [.. SmallCard.In<DeployRowPanel>(_padControl).Where(l => l.IsVisible)];
 
@@ -564,27 +604,33 @@ public sealed partial class DeployCardTests
     }
 
     /// <summary>The button with the name in it.</summary>
-    private FrameworkElement NameOf(int line) => SmallCard.In<Button>(Lines()[line]).Single(b => AutomationProperties.GetHelpText(b) == "Opens the setup");
+    private FrameworkElement NameOf(int line) => SmallCard.In<Button>(AppLine(line)).Single(b => AutomationProperties.GetHelpText(b) == "Opens the setup");
 
-    private FrameworkElement InSetup(string name) => SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && b.DataContext is DeployRow { IsExpanded: true } && NameOf(b) == name && !SmallCard.In<DeployRowPanel>(_padControl).Any(p => p.IsAncestorOf(b)));
+    /// <summary>The value with this label in the open sheet, or the action with this name in it.</summary>
+    private Button InSheet(string name) => SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && (b.DataContext is DeployFact fact ? fact.Label == name : b.DataContext is Maswadda.App.Actions.ActionDescriptor act && act.Label == name));
 
     private static string NameOf(Button button) => AutomationProperties.GetName(button) is { Length: > 0 } name ? name : button.Content as string ?? string.Empty;
 
-    /// <summary>The buttons that the mouse brings, in their order; each must be drawn.</summary>
+    /// <summary>The ways and the buttons that the mouse brings, in their order. The name, the stops and the menu are elsewhere.</summary>
     private async Task<(string Name, bool IsEnabled, string? Tip)[]> ButtonsAsync(int line)
     {
-        await HiddenDesktop.HoverAsync(Lines()[line]);
-        return [.. SmallCard.In<Button>(Lines()[line]).Where(b => b.IsVisible && AutomationProperties.GetHelpText(b).Length == 0).Select(b =>
-        {
-            Assert.True(b.Parent is not StackPanel { Opacity: < 1 }, $"{NameOf(b)} is not drawn.");
-            return (NameOf(b), b.IsEnabled, b.ToolTip as string);
-        })];
+        await StandStillAsync(line);
+        return [.. SmallCard.In<Button>(AppLine(line)).Where(b => b is { IsVisible: true, DataContext: not DeployStop } and not DeployMenuButton && AutomationProperties.GetHelpText(b) != "Opens the setup").Select(b => (NameOf(b), b.IsEnabled, b.ToolTip as string))];
+    }
+
+    /// <summary>An app moves shortly after the mouse left the list, never while it is there. Here the mouse is gone at every layout, so that is awaited first.</summary>
+    private async Task StandStillAsync(int line)
+    {
+        await Task.Delay(500);
+        await HiddenDesktop.SettleAsync();
+        NameOf(line).Focus(); // with the keyboard in it, it stays and shows its buttons, as with the mouse on it
+        await HiddenDesktop.SettleAsync();
     }
 
     private async Task ClickAsync(int line, string button)
     {
-        await HiddenDesktop.HoverAsync(Lines()[line]);
-        await ClickAsync(SmallCard.In<Button>(Lines()[line]).Single(b => b.IsVisible && NameOf(b) == button));
+        await StandStillAsync(line);
+        await ClickAsync(SmallCard.In<Button>(AppLine(line)).Single(b => b.IsVisible && (NameOf(b) == button || (b.DataContext as DeployWay)?.Text == button)));
     }
 
     private Task ClickInCardAsync(string button) => ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b is { IsVisible: true, IsEnabled: true } && NameOf(b) == button));
@@ -605,7 +651,8 @@ public sealed partial class DeployCardTests
 
     private async Task<string[]> MenuAsync(int line)
     {
-        await HiddenDesktop.RightClickAsync(Lines()[line]);
+        await StandStillAsync(line);
+        await HiddenDesktop.RightClickAsync(AppLine(line));
         return TakeMenu();
     }
 
@@ -636,7 +683,8 @@ public sealed partial class DeployCardTests
     private async Task PickAsync(int line, string item, Action? before = null, string? then = null)
     {
         before?.Invoke();
-        await HiddenDesktop.RightClickAsync(Lines()[line]);
+        await StandStillAsync(line);
+        await HiddenDesktop.RightClickAsync(AppLine(line));
         await ChooseAsync(item);
         if (then is not null)
         {
@@ -648,7 +696,11 @@ public sealed partial class DeployCardTests
     private static async Task ChooseInnerAsync(string text)
     {
         MenuItem sub = null!;
-        await Eventually.TrueAsync(() => (sub = PresentationSource.CurrentSources.OfType<PresentationSource>().Select(s => s.RootVisual).OfType<DependencyObject>().SelectMany(SmallCard.In<MenuItem>).FirstOrDefault(i => i.IsVisible && TextOf(i) == text)!) is not null);
+        await Eventually.TrueAsync(() => (sub = PresentationSource.CurrentSources.OfType<PresentationSource>().Select(s => s.RootVisual).OfType<DependencyObject>().SelectMany(SmallCard.In<MenuItem>).LastOrDefault(i => i.IsVisible && TextOf(i) == text)!) is not null);
+        await HiddenDesktop.SettleAsync(); // the menu opens with a movement
+        bool isClicked = false;
+        sub.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) => isClicked = true), handledEventsToo: true);
         await HiddenDesktop.ClickAsync(sub);
+        Assert.True(isClicked, $"The click did not reach {text}: {sub.IsEnabled} {sub.IsVisible} {sub.ToolTip}");
     }
 }

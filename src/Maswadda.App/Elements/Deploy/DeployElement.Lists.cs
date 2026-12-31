@@ -9,7 +9,7 @@ using Maswadda.Application.Ports;
 
 namespace Maswadda.App.Elements;
 
-/// <summary>The card's lists with their publish folder, the order of the rows, and what a row can change later.</summary>
+/// <summary>The card's lists with their publish folder, the order of the apps, and what can be changed of an app later.</summary>
 public sealed partial class DeployElementViewModel
 {
     public ICommand ReorderCommand { get; private set; } = null!;
@@ -22,6 +22,9 @@ public sealed partial class DeployElementViewModel
 
     public string ListName => CurrentList.Name;
 
+    /// <summary>A narrow card needs the room for its title, and its lines say the same.</summary>
+    public string CountShown => Width < 380 && !IsCollapsed ? string.Empty : CountText;
+
     /// <summary>"2 of 3 running", when IIS was asked.</summary>
     public string CountText => IsConnected && Rows.Count(r => r.Installed is not null) is var all and > 0 ? $"{Rows.Count(r => r.IsRunning)} of {all} running" : string.Empty;
 
@@ -29,13 +32,9 @@ public sealed partial class DeployElementViewModel
 
     public bool HasUp => Rows.Any(r => r.Installed is not null && r.IsUp);
 
-    public bool HasPublishFolder => CanUse && CurrentList.PublishFolder.Length > 0;
+    public static string PublishFolderTip => "A copy of every publish goes there, in a folder for each app. The card keeps its own, for going back, IIS and an export.";
 
-    public string PublishFolderText => $"Also in {CurrentList.PublishFolder}";
-
-    public static string PublishFolderTip => "A copy of every publish goes there, in a folder for each project. The card keeps its own, for going back, IIS and an export.";
-
-    public static string StopAllText => "Stops the projects of this list. What shares a website or pool with one is named first.";
+    public static string StopAllText => "Stops the apps of this list. What shares a website or pool with one is named first.";
 
     public IReadOnlyList<ActionDescriptor> PublishFolderChoices => new ActionList()
         .Add("deploy.folder.choose", CurrentList.PublishFolder.Length > 0 ? "Change…" : "Choose a Folder…", Act(ChoosePublishFolderAsync, "Publish Folder"), ActionGroups.Edit, 0, iconKey: "IconFolder", toolTip: PublishFolderTip)
@@ -45,7 +44,17 @@ public sealed partial class DeployElementViewModel
             Group = ActionGroups.Edit, Order = 2, IsChecked = CurrentList.PublishFolder.Length == 0, ToolTip = "The files in the folder stay as they are"
         }).Build();
 
-    /// <summary>As the environments of an Environment card: each list has its own projects, places and publish folder.</summary>
+    public const string IisFolderTip = "Each app of the card gets a folder with its name in it. An app that runs already moves there with its next deploy.";
+
+    /// <summary>Where IIS runs the apps of the card from, when an app has no folder of its own.</summary>
+    public IReadOnlyList<ActionDescriptor> IisFolderChoices => new ActionList()
+        .Add("deploy.iisFolder.choose", ElementCore.Data.IisFolder is null ? "Choose a Folder…" : "Change…", Act(ChooseIisFolderAsync, "Folder in IIS"), ActionGroups.Edit, 0, iconKey: "IconFolder", toolTip: ElementCore.Data.IisFolder ?? IisFolderTip)
+        .Add(new ActionDescriptor("deploy.iisFolder.usual", "Usual Folder", Act(() => ApplyAsync(core => core.SetIisFolder(null)), "Folder in IIS"))
+        {
+            Group = ActionGroups.Edit, Order = 1, IsChecked = ElementCore.Data.IisFolder is null, ToolTip = "In the folder of its website, such as C:\\inetpub\\wwwroot\\shop"
+        }).Build();
+
+    /// <summary>As the environments of an Environment card: each list has its own apps, places and publish folder.</summary>
     public IReadOnlyList<ActionDescriptor> ListChoices
     {
         get
@@ -57,8 +66,8 @@ public sealed partial class DeployElementViewModel
                 menu.Add(new ActionDescriptor($"deploy.list.{list.Id}", list.Name, Act(() => list.Id == CurrentList.Id ? Task.CompletedTask : ApplyAsync(core => core.Show(list.Id)), "List")) { Group = ActionGroups.Open, Order = i, IsChecked = list.Id == now.Id });
             }
 
-            menu.Add("deploy.list.new", "New List…", Act(() => NewListAsync(null), "New List"), ActionGroups.Edit, 0, iconKey: "IconPlus", toolTip: "For example Test and Live, each with its own projects and places");
-            menu.Add("deploy.list.copy", "Duplicate…", Act(() => NewListAsync(now), "Duplicate List"), ActionGroups.Edit, 1, toolTip: "The same projects once more, to publish and deploy them to other places");
+            menu.Add("deploy.list.new", "New List…", Act(() => NewListAsync(null), "New List"), ActionGroups.Edit, 0, iconKey: "IconPlus", toolTip: "For example Test and Live, each with its own apps and places");
+            menu.Add("deploy.list.copy", "Duplicate…", Act(() => NewListAsync(now), "Duplicate List"), ActionGroups.Edit, 1, toolTip: "The same apps once more, to publish and deploy them to other places");
             menu.Add("deploy.list.rename", "Rename…", Act(RenameListAsync, "Rename List"), ActionGroups.Edit, 2, iconKey: "IconEdit");
             menu.Add(new ActionDescriptor("deploy.list.delete", "Delete List…", Act(DeleteListAsync, "Delete List"))
             {
@@ -70,9 +79,9 @@ public sealed partial class DeployElementViewModel
 
     private void MakeListCommands()
     {
-        ReorderCommand = new AsyncRelayCommand<DropRequest>(ReorderAsync, r => CanUse && r is { Payload: DeployRow moved, Target: DeployRow target } && Rows.Contains(moved) && Rows.Contains(target), ex => Report("Move", ex));
-        StartAllCommand = new AsyncRelayCommand(() => ToggleAllAsync(stops: false), () => CanUse && !_isBusy && HasInstalled, ex => Report("Start All", ex));
-        StopAllCommand = new AsyncRelayCommand(() => ToggleAllAsync(stops: true), () => CanUse && !_isBusy && HasUp, ex => Report("Stop All", ex));
+        ReorderCommand = new AsyncRelayCommand<DropRequest>(ReorderAsync, r => CanUse && r is { Payload: DeployRow moved, Target: DeployRow target } && Rows.Contains(moved) && Rows.Contains(target) && moved.Rank == target.Rank, ex => Report("Move", ex));
+        StartAllCommand = new AsyncRelayCommand(() => ToggleAllAsync([.. Rows], stops: false), () => CanUse && !_isBusy && HasInstalled, ex => Report("Start All", ex));
+        StopAllCommand = new AsyncRelayCommand(() => ToggleAllAsync([.. Rows], stops: true), () => CanUse && !_isBusy && HasUp, ex => Report("Stop All", ex));
     }
 
     internal bool IsTaken(string name, Guid except) => ElementCore.IsTaken(name, CurrentList.Id, except);
@@ -121,7 +130,7 @@ public sealed partial class DeployElementViewModel
     private async Task DeleteListAsync()
     {
         DeployList list = CurrentList;
-        if (ElementCore.Lists.Count > 1 && await ConfirmAsync($"Delete the list “{list.Name}”?", $"Its {(Rows.Count == 1 ? "project goes" : $"{Rows.Count} projects go")} from the card with {(Rows.Count == 1 ? "its" : "their")} published files. IIS and the publish folders are not touched. Ctrl+Z brings it back.", "Delete", DialogTone.Danger))
+        if (ElementCore.Lists.Count > 1 && await ConfirmAsync($"Delete the list “{list.Name}”?", $"Its {(Rows.Count == 1 ? "app goes" : $"{Rows.Count} apps go")} from the card with {(Rows.Count == 1 ? "its" : "their")} published files. IIS and the publish folders are not touched. Ctrl+Z brings it back.", "Delete", DialogTone.Danger))
         {
             await ApplyAsync(core => core.RemoveList(list.Id));
         }
@@ -134,7 +143,7 @@ public sealed partial class DeployElementViewModel
 
     private async Task ChoosePublishFolderAsync()
     {
-        if (PickFolder("Choose the folder for the published projects") is not { } folder)
+        if (PickFolder("Choose the folder for the published apps") is not { } folder)
         {
             return;
         }
@@ -151,6 +160,60 @@ public sealed partial class DeployElementViewModel
         await ApplyAsync(core => core.ChangeList(core.Current.Id, l => l with { PublishFolder = folder }));
         Notice = null;
     }
+
+    private async Task ChooseIisFolderAsync()
+    {
+        if (PickFolder("Choose the folder in IIS for the apps of this card") is not { } folder)
+        {
+            return;
+        }
+
+        // The helper can say it only for an app with a place. Each app shows its own answer under Live.
+        Notice = null;
+        if (Rows.FirstOrDefault(r => (r.Installed?.Target ?? r.Project.Target) is not null) is { } row
+            && await FindFolderAsync(row, (row.Installed?.Target ?? row.Project.Target)!, Path.Combine(folder, DeployNames.FolderFrom(row.Name))) is { Problem: { } problem })
+        {
+            Notice = problem;
+            return;
+        }
+
+        await ApplyAsync(core => core.SetIisFolder(folder));
+    }
+
+    /// <summary>The folder of an app in that of the card; null when the card has none.</summary>
+    internal string? IisFolderInCard(DeployProject project) => ElementCore.IisFolderOf(project with { IisFolder = null });
+
+    /// <param name="target">Where it goes; null for where it is.</param>
+    internal DeployIisFolderBox FolderBoxOf(DeployRow row, bool saves, Func<DeployTarget?>? target = null)
+    {
+        DeployTarget? now = row.Installed?.Target ?? row.Project.Target;
+        return new DeployIisFolderBox(row.Project.IisFolder, IisFolderInCard(row.Project), row.Installed?.Folder,
+            async folder => (target is null ? now : target()) is { } at ? await FindFolderAsync(row, at, folder) : null,
+            () => PickFolder($"Choose the folder that IIS runs {row.Name} from"), saves ? wish => TakeFolderAsync(row.Project.Id, wish) : null, ex => Report("Folder in IIS", ex));
+    }
+
+    /// <summary>Null when IIS was not asked yet or can't say it; the deploy asks again in any case.</summary>
+    private async Task<DeployFolderAnswer?> FindFolderAsync(DeployRow row, DeployTarget target, string? folder)
+    {
+        if (Runs is not { IsConnected: true, Iis: { } iis })
+        {
+            return null;
+        }
+
+        try
+        {
+            (Guid id, string name) = (row.Project.Id, row.Project.Name);
+            return await Task.Run(() => iis.FindFolderAsync(id, name, target, folder));
+        }
+        catch (DeployException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>It counts from the next deploy.</summary>
+    private Task TakeFolderAsync(Guid project, DeployFolderWish wish) =>
+        CanUse && ElementCore.Find(project) is { } now ? ApplyAsync(core => core.Put(now with { IisFolder = wish.Folder })) : Task.CompletedTask;
 
     private Task<string?> ProblemOfAsync(DeployFolder folder, IReadOnlyList<DeployProject> projects) => Runs?.Folder is not { } check ? Task.FromResult<string?>("This Maswadda has no part that fills publish folders.")
         : Task.Run(() => projects.Select(p => check.ProblemOf(folder.Root, folder.Name, p.Id, p.Source)).FirstOrDefault(p => p is not null));
@@ -209,28 +272,11 @@ public sealed partial class DeployElementViewModel
         }
     }
 
-    // ---------------------------------------------------------------- what a row can change
+    // ---------------------------------------------------------------- what can be changed of an app
 
-    internal void ToggleSetup(DeployRow row)
-    {
-        bool opens = !row.IsExpanded;
-        foreach (DeployRow other in Rows)
-        {
-            other.IsExpanded = opens && other == row;
-        }
-    }
+    internal void StartRename(DeployRow row) => row.IsRenaming = true;
 
-    internal void StartRename(DeployRow row)
-    {
-        if (!row.IsExpanded)
-        {
-            ToggleSetup(row);
-        }
-
-        row.IsRenaming = true;
-    }
-
-    /// <summary>Only the card and the project's publish folder get the new name; IIS keeps its own.</summary>
+    /// <summary>Only the card and the app's publish folder get the new name; IIS keeps its own.</summary>
     internal async Task RenameAsync(DeployProject project, string typed)
     {
         string name = DeployNames.Clean(typed);
@@ -292,7 +338,7 @@ public sealed partial class DeployElementViewModel
         }
     }
 
-    /// <summary>The same project once more, in this list or in another one.</summary>
+    /// <summary>The same app once more, in this list or in another one.</summary>
     internal async Task DuplicateAsync(DeployRow row, Guid? list = null)
     {
         Guid to = list ?? row.Project.List;
@@ -312,7 +358,8 @@ public sealed partial class DeployElementViewModel
         }
     }
 
-    internal Task MoveAsync(DeployRow row, int by) => Rows.IndexOf(row) + by is var to && to >= 0 && to < Rows.Count ? ApplyAsync(core => core.Move(row.Project.Id, to)) : Task.CompletedTask;
+    /// <summary>Past the next one in its part of the list; the parts themselves say how the apps are.</summary>
+    internal Task MoveAsync(DeployRow row, int by) => Apps.Beside(row, by) is { } other ? ApplyAsync(core => core.Move(row.Project.Id, Rows.IndexOf(other))) : Task.CompletedTask;
 
     private async Task ReorderAsync(DropRequest? request)
     {
@@ -327,12 +374,12 @@ public sealed partial class DeployElementViewModel
     // ---------------------------------------------------------------- IIS, for all and for the place of one
 
     /// <summary>Asks all questions first, and then starts or stops them together.</summary>
-    private async Task ToggleAllAsync(bool stops)
+    private async Task ToggleAllAsync(IReadOnlyList<DeployRow> rows, bool stops)
     {
         Notice = null;
         List<DeployToggle> all = [];
         HashSet<string> pools = new(StringComparer.OrdinalIgnoreCase);
-        foreach (DeployRow row in Rows.Where(r => r.WhyNotInIis is null && r.IsUp == stops).ToList())
+        foreach (DeployRow row in rows.Where(r => r.WhyNotInIis is null && r.IsUp == stops).ToList())
         {
             // One that shares a pool with the one before is asked about, stopped and started with it.
             if (row.WhyNotInIis is null && row.Installed is { } installed && (pools.Add(installed.LivePool) || installed.Target.Path == "/") && await AskToggleAsync(row, stops) is { } toggle)
@@ -352,7 +399,7 @@ public sealed partial class DeployElementViewModel
         }
     }
 
-    /// <summary>Chooses where a project goes before anything of it is in IIS. It changes the card only.</summary>
+    /// <summary>Chooses where an app goes before anything of it is in IIS. It changes the card only.</summary>
     internal async Task ChoosePlaceAsync(DeployRow row)
     {
         if (!await ConnectAsync() || Runs is not { Iis: { } iis } runs)
@@ -366,7 +413,7 @@ public sealed partial class DeployElementViewModel
             runs.Choose(now.Id);
             await ApplyAsync(core =>
             {
-                core.Put(now with { Target = place.Target });
+                core.Put(now with { Target = place.Target, IisFolder = place.Folder is { } wish ? wish.Folder : now.IisFolder });
                 if (place.Account is { } account)
                 {
                     core.SetAccount(place.Target.Pool, account.Identity, account.UserName);
@@ -376,7 +423,7 @@ public sealed partial class DeployElementViewModel
     }
 
     /// <summary>
-    /// What another Deploy card put into IIS at the place where this project would go, or with its name. It asks IIS nothing.
+    /// What another Deploy card put into IIS at the place where this app would go, or with its name. It asks IIS nothing.
     /// </summary>
     internal InstalledProject? TwinOf(DeployProject project)
     {
@@ -393,7 +440,7 @@ public sealed partial class DeployElementViewModel
     internal string AddressOf(DeployTarget target) =>
         IisPlaces.AddressOf(Runs?.Picture?.Sites.FirstOrDefault(s => IisPlaces.Same(s.Name, target.Site))?.Bindings ?? [new IisBinding("http", "*", target.Port, target.HostName)], target.Path);
 
-    /// <summary>The row becomes the project that another card put into IIS. Nothing in IIS changes, and undo takes it back.</summary>
+    /// <summary>It becomes the app that another card put into IIS. Nothing in IIS changes, and undo takes it back.</summary>
     internal async Task TakeOverAsync(DeployRow row)
     {
         if (Runs is not { } runs || row.Twin is not { } twin || ElementCore.Find(row.Project.Id) is not { } project)
@@ -402,9 +449,9 @@ public sealed partial class DeployElementViewModel
         }
 
         string live = twin.Versions.FirstOrDefault(v => v.Id == twin.LiveVersion) is { } version ? $"the version of {version.PublishedAt.ToLocalTime():d MMM yyyy, HH:mm}" : "a version that is not known";
-        string folder = FolderOf(project) is { } to ? $"\n\nThe files in {to.Path} count as those of the project before, so choose another publish folder or name afterwards." : string.Empty;
+        string folder = FolderOf(project) is { } to ? $"\n\nThe files in {to.Path} count as those of the app before, so choose another publish folder or name afterwards." : string.Empty;
         if (!await ConfirmAsync($"Use “{twin.Name}” for {row.Name}?",
-            $"It is at {AddressOf(twin.Target)}, and {live} is live. From now on {row.Name} on this card is that project: it starts, stops and replaces it. Don't use the other card for it any more, because it would change the same project.\n\nNothing changes in IIS now. The card keeps its own published files, and Ctrl+Z takes it back.{folder}", "Use This One"))
+            $"It is at {AddressOf(twin.Target)}, and {live} is live. From now on {row.Name} on this card is that app: it starts, stops and replaces it. Don't use the other card for it any more, because it would change the same app.\n\nNothing changes in IIS now. The card keeps its own published files, and Ctrl+Z takes it back.{folder}", "Use This One"))
         {
             return;
         }
@@ -452,10 +499,23 @@ public sealed partial class DeployElementViewModel
         {
             await PutInPoolAsync(site, path, now, choice.Key, run: run);
         }
-        else if (await runs.Windows.AskFormAsync(WithLoginCheck(new DeployFormViewModel(DeployFormKind.Pool, picture))) is { Account: { } account } form && !IsDisposed && CanUse)
+        else if (await AskNewPoolAsync() is { Account: { } account } form)
         {
             await PutInPoolAsync(site, path, now, form.Name, account, run);
         }
+    }
+
+    /// <summary>The window for a new application pool; null when the user said no.</summary>
+    private async Task<DeployForm?> AskNewPoolAsync()
+    {
+        if (Runs is not { Iis: { } iis } runs)
+        {
+            return null;
+        }
+
+        IisPicture picture = await Task.Run(() => iis.ReadAsync());
+        DeployForm? form = await runs.Windows.AskFormAsync(WithLoginCheck(new DeployFormViewModel(DeployFormKind.Pool, picture)));
+        return IsDisposed || !CanUse ? null : form;
     }
 
     /// <param name="account">Of a pool that is made first; null when it is there.</param>

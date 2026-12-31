@@ -16,16 +16,15 @@ public enum DeployTone
     Bad
 }
 
-/// <summary>One project of the card.</summary>
-public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
+/// <summary>One app of the card.</summary>
+public sealed partial class DeployRow : ObservableObject, IDeployMenu, ICardLine
 {
     private readonly DeployElementViewModel _card;
     private DeployRun? _run;
     private DeployStatus? _status;
     private InstalledProject? _installed;
     private bool _isConnected;
-    private bool _showsReason;
-    private bool _isExpanded;
+    private bool _hasEnvironments;
     private bool _isRenaming;
     private IReadOnlyList<string> _environments = [];
 
@@ -33,11 +32,10 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     {
         _card = card;
         Project = project;
-        AskCommand = Command(() => HasSource ? card.AskAsync([this]) : card.DeployAsync(this), () => WhyNotDeploy is null, "Publish or Deploy");
-        PublishCommand = Command(() => IsFirst ? card.AskAsync([this], DeployAct.Publish) : card.PublishAllAsync([this]), () => WhyNotPublish is null, "Publish");
-        RepublishCommand = Command(() => card.PublishAllAsync([this]), () => WhyNotPublish is null, "Publish");
+        PublishCommand = Command(() => card.PublishAllAsync([this]), () => WhyNotPublish is null, "Publish");
         DeployCommand = Command(() => card.DeployAsync(this), () => WhyNotNewest is null, "Deploy");
-        PublishAndDeployCommand = Command(() => IsFirst ? card.AskAsync([this], DeployAct.PublishAndDeploy) : card.DeployAsync(this, publishes: true), () => WhyNotPublish is null, "Publish and Deploy");
+        DeployWayCommand = Command(() => IsPublishing || Then is not null ? card.FollowAsync(this) : card.DeployAsync(this), () => IsPublishing || Then is not null ? card.CanUse : WhyNotNewest is null, "Deploy");
+        PublishAndDeployCommand = Command(() => card.DeployAsync(this, publishes: true), () => WhyNotPublish is null, "Publish and Deploy");
         ToggleCommand = Command(() => card.ToggleAsync(this, IsUp), () => WhyNotInIis is null, "Start or Stop");
         RestartCommand = Command(() => card.RestartAsync(this), () => WhyNotInIis is null, "Restart");
         UpdateCommand = Command(() => card.UpdateFromFolderAsync(Project), () => WhyNotNow is null, "New Version from a Folder");
@@ -52,9 +50,23 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         CopyPathCommand = new RelayCommand(() => card.Copy(Project.Source, "The path"), () => HasSource);
         DuplicateCommand = Command(() => card.DuplicateAsync(this), () => card.CanUse, "Duplicate");
         TakeOverCommand = Command(() => card.TakeOverAsync(this), () => WhyNotChanged is null && Twin is not null, "Use This One");
-        RenameCommand = new RelayCommand(() => card.StartRename(this), () => card.CanUse);
+        RenameCommand = new RelayCommand(
+            () =>
+            {
+                if (Environment.TickCount64 - _toggledAt < DoubleClick)
+                {
+                    ToggleOpen(); // the first click of the two opened or closed it
+                }
+
+                card.StartRename(this);
+            },
+            () => card.CanUse);
         CommitNameCommand = new AsyncRelayCommand<string>(typed => card.RenameAsync(Project, typed ?? string.Empty), onError: ex => card.Report("Rename", ex));
-        ToggleSetupCommand = new RelayCommand(() => card.ToggleSetup(this));
+        ToggleOpenCommand = new RelayCommand(() =>
+        {
+            _toggledAt = Environment.TickCount64;
+            ToggleOpen();
+        });
         MoveUpCommand = Command(() => card.MoveAsync(this, -1), () => card.CanUse, "Move");
         MoveDownCommand = Command(() => card.MoveAsync(this, 1), () => card.CanUse, "Move");
         RemoveFromIisCommand = Command(() => card.RemoveFromIisAsync(this), () => WhyNotInIis is null, "Remove from IIS");
@@ -63,9 +75,8 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         OpenCommand = new RelayCommand(() => card.Open(AddressThere), () => AddressThere.Length > 0);
         CopyCommand = new RelayCommand(() => card.Copy(AddressThere, "The address"), () => AddressThere.Length > 0);
         LogCommand = new RelayCommand(() => card.ShowLog(this), () => card.CanUse);
-        BackupCommand = new RelayCommand(() => card.ShowBackup(this), () => card.CanUse);
-        OpenReasonCommand = new RelayCommand(() => card.Open(DeployTexts.AddressIn(Reason) ?? string.Empty));
-        ReasonCommand = new RelayCommand(() => ShowsReason = !ShowsReason);
+        OpenReasonCommand = new RelayCommand(() => card.Open(DeployTexts.AddressIn(Trouble?.Text) ?? string.Empty));
+        MakeSheetCommands();
     }
 
     public DeployProject Project { get; private set; }
@@ -74,18 +85,16 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public bool HasSource => Project.Source.Length > 0;
 
-    /// <summary>The button of the row: asks whether to publish, deploy or both; what was added published is deployed at once.</summary>
-    public ICommand AskCommand { get; }
+    /// <summary>Builds a version at once, the first one and every later one, with the environment and the folder that the app has. It asks nothing and deploys nothing.</summary>
+    public ICommand PublishCommand { get; }
 
-    /// <summary>Builds a new version at once, with the environment and the folder that the row has. It asks nothing and deploys nothing.</summary>
-    public ICommand RepublishCommand { get; }
-
-    public string RepublishText => IsFirst ? "Publish" : "Republish";
-
-    public string RepublishTip => WhyNotPublish ?? RepublishText;
+    public string PublishTip => WhyNotPublish ?? "Builds a new version, which replaces the one on the card. IIS is not touched.";
 
     /// <summary>Puts the newest version on IIS and builds nothing. One that IIS has already is deployed again.</summary>
     public ICommand DeployCommand { get; }
+
+    /// <summary>The way to Live: deploys, or while it is being published lets the deploy follow by itself.</summary>
+    public ICommand DeployWayCommand { get; }
 
     public ICommand PublishAndDeployCommand { get; }
 
@@ -112,10 +121,10 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public ICommand DuplicateCommand { get; }
 
-    /// <summary>Makes the row the project that another card put into IIS.</summary>
+    /// <summary>Makes it the app that another card put into IIS.</summary>
     public ICommand TakeOverCommand { get; }
 
-    /// <summary>What another Deploy card put into IIS where this project would go, or with its name.</summary>
+    /// <summary>What another Deploy card put into IIS where this app would go, or with its name.</summary>
     internal InstalledProject? Twin { get; private set; }
 
     /// <summary>"IIS has “Shop” from another card at /shop"; null when it has none.</summary>
@@ -124,13 +133,14 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     /// <summary>Its address, or that of <see cref="Twin"/>.</summary>
     private string AddressThere => Address.Length > 0 ? Address : Twin is { } twin ? _card.AddressOf(twin.Target) : string.Empty;
 
-    /// <summary>Opens the setup with the name marked.</summary>
+    /// <summary>Puts a box in place of the name.</summary>
     public ICommand RenameCommand { get; }
 
     /// <summary>Gets the typed name.</summary>
     public ICommand CommitNameCommand { get; }
 
-    public ICommand ToggleSetupCommand { get; }
+    /// <summary>Opens its pipeline, or makes it a line again.</summary>
+    public ICommand ToggleOpenCommand { get; }
 
     public ICommand MoveUpCommand { get; }
 
@@ -140,8 +150,6 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     public ICommand ToggleCommand { get; }
 
     public ICommand RestartCommand { get; }
-
-    public ICommand PublishCommand { get; }
 
     public ICommand UpdateCommand { get; }
 
@@ -159,11 +167,6 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public ICommand LogCommand { get; }
 
-    public ICommand BackupCommand { get; }
-
-    /// <summary>Shows or hides why it failed.</summary>
-    public ICommand ReasonCommand { get; }
-
     /// <summary>Opens the page that the reason names.</summary>
     public ICommand OpenReasonCommand { get; }
 
@@ -173,6 +176,8 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     /// <summary>It is being published or deployed.</summary>
     public bool IsBusy => _run is { IsOver: false };
+
+    private bool IsPublishing => _run is { IsOver: false, State: DeployState.Publishing, IsClearing: false };
 
     /// <summary>Null when IIS was not asked.</summary>
     public DeployState? State => IsBusy ? _run!.State : _status?.State;
@@ -203,31 +208,10 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
     /// <summary>Why it does not run, or why the last try failed.</summary>
     public string? Reason => IsBusy ? null : _run?.Error ?? _status?.Reason;
 
-    public string? ReasonLink => ShowsReason ? DeployTexts.LinkText(DeployTexts.AddressIn(Reason)) : null;
-
     /// <summary>What the last deploy warned of; it stays until the next one.</summary>
     public string? Warnings => IsBusy ? null : _run?.Warnings;
 
-    /// <summary>Red is for what does not run; "has not answered yet" is no error.</summary>
-    public bool IsReasonBad => Tone == DeployTone.Bad;
-
-    public bool ShowsReason
-    {
-        get => _showsReason && Reason is not null;
-        set
-        {
-            SetProperty(ref _showsReason, value);
-            OnPropertyChanged(nameof(ReasonLink));
-        }
-    }
-
     public string Address => _status?.Address?.AbsoluteUri.TrimEnd('/') ?? string.Empty;
-
-    /// <summary>The address, or what waits to be done.</summary>
-    public string Detail => IsBusy ? _run!.Text : HasNew ? "New version, not deployed" : DeployTexts.ShortAddress(Address);
-
-    /// <summary>The whole address when the row shows a short one.</summary>
-    public string DetailTip => IsBusy || HasNew || Address.Length == 0 ? Detail : Address;
 
     /// <summary>IIS runs an older version than the card has.</summary>
     public bool HasNew => _installed is not null && Newest is { } newest && newest.Id != Live && _installed.Versions.All(v => _installed.IsTheirs(v.Id) || v.PublishedAt < newest.PublishedAt);
@@ -244,17 +228,12 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public string ToggleText => IsUp ? "Stop" : "Start";
 
-    /// <summary>What a click on the row's button does, or why it does nothing.</summary>
-    public string AskText => WhyNotDeploy ?? (IsNewestLive ? $"{AskName}… {IsThere}." : HasSource ? "Publish or deploy…" : $"Deploy the version of {DateOf(Newest!)}");
-
-    public string AskName => !IsNewestLive ? "Publish or deploy" : HasSource ? "Publish or redeploy" : DeployAsk.Again;
-
     private const string IsThere = "IIS has this version already";
 
     internal const string AgainHint = IsThere + ". Asks where, and then puts its files into a clean folder.";
 
     /// <summary>In the menu.</summary>
-    private string DeployText => IsNewestLive ? DeployAsk.Again + "…" : "Deploy";
+    private string DeployText => IsNewestLive ? "Deploy Again…" : "Deploy";
 
     private string DeployTip => WhyNotNewest ?? (IsNewestLive ? AgainHint : $"The version of {DateOf(Newest!)}");
 
@@ -305,34 +284,25 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     private string? WhyNotCopied => WhyNotNow ?? (FolderPath.Length == 0 ? "It has no publish folder" : Newest is null ? "It has no version yet. Publish it first." : null);
 
-    /// <summary>The user is still to be asked with which environment and where to.</summary>
-    private bool IsFirst => Project.Versions.Count == 0;
-
     /// <summary>IIS runs another version than the newest one of the card, or none.</summary>
     internal bool IsNewestNotLive => Newest is not null && Newest.Id != Live;
 
     /// <summary>IIS has the newest version of the card, so a deploy is one more of the same.</summary>
     internal bool IsNewestLive => Newest is { } newest && newest.Id == Live;
 
-    // ---------------------------------------------------------------- the setup in the row
+    // ---------------------------------------------------------------- what can be changed
 
-    public bool IsExpanded
+    /// <summary>What it can be built with is asked once, when somebody wants to see it.</summary>
+    private void LookForEnvironments()
     {
-        get => _isExpanded;
-        internal set
+        if (HasSource && !_hasEnvironments && _card.Runs?.Publisher is { } publisher)
         {
-            if (SetProperty(ref _isExpanded, value))
-            {
-                IsRenaming = false;
-                if (value && HasSource && _card.Runs?.Publisher is { } publisher)
-                {
-                    _ = LookAsync(publisher, Project.Source);
-                }
-            }
+            _hasEnvironments = true;
+            _ = LookAsync(publisher, Project.Source);
         }
     }
 
-    /// <summary>The box of the name is to have the keyboard.</summary>
+    /// <summary>A box stands in place of the name.</summary>
     public bool IsRenaming
     {
         get => _isRenaming;
@@ -343,7 +313,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public string EnvironmentText => Project.Environment.Length > 0 ? Project.Environment : "The usual one";
 
-    public string EnvironmentTip => _environments.Count > 1 ? "The next publish uses it" : "The project has only this one";
+    public string EnvironmentTip => _environments.Count > 1 ? "The next publish uses it" : "It has only this one";
 
     public bool HasEnvironments => _card.CanUse && _environments.Count > 1;
 
@@ -364,7 +334,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
             menu.Add(new ActionDescriptor("deploy.own.card", "Only in this card", Set(ofList.Length == 0 ? null : string.Empty)) { Group = ActionGroups.Open, IsChecked = FolderPath.Length == 0 });
             if (ofList.Length > 0)
             {
-                menu.Add(new ActionDescriptor("deploy.own.list", $"The publish folder: {ofList}", Set(null)) { Group = ActionGroups.Open, Order = 1, IsChecked = Project.Folder is null, ToolTip = "In a folder with the project's name" });
+                menu.Add(new ActionDescriptor("deploy.own.list", $"The publish folder: {ofList}", Set(null)) { Group = ActionGroups.Open, Order = 1, IsChecked = Project.Folder is null, ToolTip = "In a folder with the app's name" });
             }
 
             menu.Add(new ActionDescriptor("deploy.own.choose", "A folder of its own…", Command(() => _card.ChooseFolderAsync(this), () => _card.CanUse, "Publish Folder"))
@@ -381,18 +351,12 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     public string PlaceTip => WhyNotPlace ?? (_installed is null ? "Chooses where it goes in IIS. Nothing is deployed yet." : "Moves it in IIS");
 
-    public string PlaceButtonText => _installed is null ? "Choose…" : "Move…";
-
     /// <summary>The application pool that it runs in, or will.</summary>
     public string PoolName => _installed?.LivePool ?? Project.Target?.Pool ?? NotChosen;
 
     public string PoolTip => WhyNotInIis ?? "Another application pool, without copying files";
 
-    public string SourceText => HasSource ? Project.Source : "Added published, nothing to build";
-
-    public string SourceButtonText => HasSource ? "Change…" : "Choose…";
-
-    /// <summary>The whole name, when the row is too narrow for it, and where it comes from.</summary>
+    /// <summary>The whole name, when there is too little room for it, and where it comes from.</summary>
     public string NameTip => HasSource ? $"{Name}\n{Project.Source}" : Name;
 
     public string AccountTip => WhyNotInIis ?? $"Whom the application pool {_installed!.LivePool} runs as";
@@ -408,20 +372,18 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
             _environments = []; // the publish says what is wrong with the project
         }
 
-        OnPropertyChanged(nameof(EnvironmentChoices));
-        OnPropertyChanged(nameof(HasEnvironments));
-        OnPropertyChanged(nameof(EnvironmentTip));
+        Draw();
     }
 
-    /// <summary>IIS is being changed where the project is, and its new state is not known yet.</summary>
+    /// <summary>IIS is being changed where the app is, and its new state is not known yet.</summary>
     internal bool IsChanging => _card.Runs?.IsChanging(r => r.Projects.Contains(Project.Id) || (_installed is not null && r.Has(_installed))) == true;
 
     /// <summary>The versions that the card or IIS has, newest first.</summary>
     internal IReadOnlyList<DeployVersion> Versions =>
         [.. Project.Versions.Where(v => _card.Runs?.IsGone(_card.Id, Project.Id, v.Id) != true).Concat(_installed?.Versions ?? []).DistinctBy(v => v.Id).OrderByDescending(v => v.PublishedAt).ThenByDescending(v => v.Id, StringComparer.Ordinal)];
 
-    /// <summary>The date of a version: to the minute, and as exactly as it takes to tell it from the project's other versions.</summary>
-    internal string DateOf(DeployVersion version)
+    /// <summary>The date of a version: to the minute, and as exactly as it takes to tell it from the app's other versions.</summary>
+    public string DateOf(DeployVersion version)
     {
         DeployVersion[] others = [.. Versions.Where(v => v.PublishedAt != version.PublishedAt)];
         string date = string.Empty;
@@ -454,9 +416,9 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
         if (HasSource)
         {
-            menu.Add("deploy.publish", IsFirst ? "Publish…" : "Publish", PublishCommand, ActionGroups.Open, 1, toolTip: WhyNotPublish ?? DeployAsk.TipOf(DeployAct.Publish), iconKey: "IconEnvironmentPublish");
+            menu.Add("deploy.publish", "Publish", PublishCommand, ActionGroups.Open, 1, toolTip: PublishTip, iconKey: "IconEnvironmentPublish");
             menu.Add("deploy.deploy", DeployText, DeployCommand, ActionGroups.Open, 2, toolTip: DeployTip, iconKey: "IconDeployUp");
-            menu.Add("deploy.both", IsFirst ? "Publish and Deploy…" : "Publish and Deploy", PublishAndDeployCommand, ActionGroups.Open, 3, toolTip: WhyNotPublish ?? DeployAsk.TipOf(DeployAct.PublishAndDeploy));
+            menu.Add("deploy.both", "Publish and Deploy", PublishAndDeployCommand, ActionGroups.Open, 3, toolTip: WhyNotPublish ?? "Builds a new version, puts it on IIS and keeps what is there now as the backup");
         }
         else
         {
@@ -476,7 +438,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         menu.Add("deploy.iisFolder", "Open Folder in IIS", IisFolderCommand, ActionGroups.Element, 2, toolTip: IisFolderTip);
         menu.Add("deploy.log", "Log", LogCommand, ActionGroups.Element, 3);
         menu.Add("deploy.backup", "Backup", BackupCommand, ActionGroups.Element, 4, toolTip: "The last working version, to restore or delete");
-        menu.Add("deploy.setup", IsExpanded ? "Close Setup" : "Set Up", ToggleSetupCommand, ActionGroups.Edit, 0, iconKey: "IconSettings", toolTip: "Name, environment, publish folder, place and account");
+        menu.Add("deploy.settings", "Settings", new RelayCommand(() => OpenStop = HasSource ? DeployPlaceInLine.Source : DeployPlaceInLine.Live), ActionGroups.Edit, 0, iconKey: "IconSettings", toolTip: "Its environment and folder. A click on Published or Live shows what belongs there.");
         menu.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Edit, 0, toolTip: VariablesTip);
         menu.Add(new ActionDescriptor("deploy.rename", "Rename", RenameCommand) { Group = ActionGroups.Edit, Order = 1, IconKey = "IconEdit", ToolTip = "Its publish folder too. IIS keeps its names." });
         menu.Add("deploy.place", _installed is null ? "Choose Place…" : "Move…", PlaceCommand, ActionGroups.Edit, 2, toolTip: WhyNotPlace ?? PlaceText);
@@ -491,7 +453,7 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
         menu.Add("deploy.copy", "Copy Address", CopyCommand, ActionGroups.Edit, 6, toolTip: AddressThere.Length > 0 ? AddressThere : OpenTip);
         if (HasSource)
         {
-            menu.Add("deploy.duplicate", "Duplicate", DuplicateCommand, ActionGroups.Edit, 7, toolTip: "The same project once more, for another place");
+            menu.Add("deploy.duplicate", "Duplicate", DuplicateCommand, ActionGroups.Edit, 7, toolTip: "The same app once more, for another place");
             if (_card.OtherLists is { Count: > 0 } lists)
             {
                 menu.Add(new ActionDescriptor("deploy.copyTo", "Copy to List")
@@ -502,10 +464,10 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
             }
         }
 
-        menu.Add(new ActionDescriptor("deploy.clear", "Clear Published") { Group = ActionGroups.Danger, Order = -1, IsDestructive = true, IsEnabled = _card.WhyNotClear([this]) is null, ToolTip = _card.WhyNotClear([this]) ?? "Its published files, from one of three places", LazyChildren = () => _card.ChoicesToClear([this]) });
+        menu.Add(ClearAction);
         if (_installed is not null)
         {
-            menu.Add(new ActionDescriptor("deploy.undeploy", "Remove from IIS…", RemoveFromIisCommand) { Group = ActionGroups.Danger, Order = 0, IsDestructive = true, ToolTip = WhyNotInIis ?? "The card keeps the project" });
+            menu.Add(new ActionDescriptor("deploy.undeploy", "Remove from IIS…", RemoveFromIisCommand) { Group = ActionGroups.Danger, Order = 0, IsDestructive = true, ToolTip = WhyNotInIis ?? "The card keeps the app" });
         }
 
         menu.Add(new ActionDescriptor("deploy.remove", "Remove from This Card…", RemoveCommand) { Group = ActionGroups.Danger, Order = 1, IsDestructive = true, IconKey = "IconTrash", ToolTip = WhyNotRemoved ?? "IIS is not touched" });
@@ -514,24 +476,55 @@ public sealed class DeployRow : ObservableObject, IDeployMenu, ICardLine
 
     internal void UpdateVariables()
     {
-        OnPropertyChanged(nameof(VariablesTip));
+        Draw(); // the open sheet says it too
         NotifyCommands(VariablesCommand);
+    }
+
+    internal string AddressOf(DeployTarget target) => _card.AddressOf(target);
+
+    internal void Choose(bool isRange) => _card.Apps.Choose(this, isRange);
+
+    /// <summary>A click beside its buttons: a line opens. What is chosen is chosen no more.</summary>
+    internal void ClickBeside()
+    {
+        if (!_card.Apps.ChooseNone() && (!IsOpen || Rank >= DeployRank.Stopped))
+        {
+            ToggleOpen();
+        }
     }
 
     internal void Update(DeployProject project, DeployRuns? runs)
     {
+        _hasEnvironments &= project.Source == Project.Source;
         (Project, _run, _status, _installed, _isConnected) = (project, runs?.Find(project.Id), runs?.StatusOf(project.Id), runs?.InstalledOf(project.Id), runs?.IsConnected == true);
         Twin = _installed is null ? _card.TwinOf(project) : null;
-        OnPropertyChanged(string.Empty);
+        object now = Seen();
+        if (!IsBusy && OpenStop == DeployPlaceInLine.None && now.Equals(_seen))
+        {
+            return; // most looks at IIS find nothing new, and drawing 200 apps for each of them would hold up the window
+        }
+
+        _seen = now;
+        Draw();
         foreach (ICommand command in new[]
         {
-            AskCommand, RepublishCommand, DeployCommand, ToggleCommand, RestartCommand, OpenCommand, IisFolderCommand, LogCommand, BackupCommand, ReasonCommand, PlaceCommand, PoolCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
+            PublishCommand, DeployCommand, DeployWayCommand, ToggleCommand, RestartCommand, OpenCommand, IisFolderCommand, LogCommand, BackupCommand, RestoreCommand, DeleteBackupCommand, UpdateCommand, PlaceCommand, PoolCommand, AccountCommand, SourceCommand, DuplicateCommand, RemoveCommand, TakeOverCommand, VariablesCommand
         })
         {
             (command as RelayCommand)?.NotifyCanExecuteChanged();
             (command as AsyncRelayCommand)?.NotifyCanExecuteChanged();
         }
     }
+
+    /// <summary>In milliseconds. Windows' own setting is at most 900 and usually 500.</summary>
+    private const int DoubleClick = 600;
+
+    private long _toggledAt = -DoubleClick;
+    private object? _seen;
+
+    /// <summary>All that an app says and allows while nothing goes on and no stop is open.</summary>
+    private object Seen() => (Project, _run, _run?.IsOver, _read == _run, _status, _installed is null ? null : _installed with { Versions = [] }, _installed is null ? "" : string.Join(',', _installed.Versions.Select(v => $"{v.Id}{v.PublishedAt.Ticks}")), _isConnected,
+        Twin?.ProjectId, _card.CanUse, _card.WhyNotVariables, IsChanging, Newest?.Id, Address, Project.Target is { } target ? _card.AddressOf(target) : null, FolderPath, DateTime.Today);
 
     private const string NotChosen = "Not chosen yet";
 

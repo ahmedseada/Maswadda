@@ -103,22 +103,22 @@ public sealed partial class DeployCardTests
         Assert.Equal(["shop", "admin"], ((DeployVariablesViewModel)window.DataContext).Projects.Select(p => p.Name));
         await CloseAsync(window);
 
-        // The button in the setup of a line.
-        await HiddenDesktop.ClickAsync(NameOf(1));
-        await Eventually.TrueAsync(() => card.Rows[1].IsExpanded);
+        // The value in the sheet of Live.
+        await RunAsync(card.Rows[1].LiveStopCommand);
         await HiddenDesktop.SettleAsync();
-        InSetup("Environment variables").BringIntoView();
+        InSheet("Variables").BringIntoView();
         await HiddenDesktop.SettleAsync();
-        CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), "deploy-setup-variables", 1.5);
-        await ClickAsync((Button)InSetup("Environment variables"));
+        CardPictures.Save((FrameworkElement)VisualTreeHelper.GetChild(_window, 0), "deploy-sheet-variables", 1.5);
+        await ClickAsync(InSheet("Variables"));
         window = await OpenedAsync();
         Assert.Equal(["admin"], ((DeployVariablesViewModel)window.DataContext).Projects.Select(p => p.Name));
-        Assert.Equal((false, "A window with the variables of this card is open"), (InSetup("Environment variables").IsEnabled, InSetup("Environment variables").ToolTip));
+        Assert.Equal((false, "A window with the variables of this card is open"), (InSheet("Variables").IsEnabled, InSheet("Variables").ToolTip));
         await CloseAsync(window);
-        Assert.True(InSetup("Environment variables").IsEnabled);
+        Assert.True(InSheet("Variables").IsEnabled);
 
-        // The button on the card.
-        await ClickInCardAsync("Scan variables");
+        // The menu on the card.
+        await ClickInCardAsync("More for the card");
+        await ChooseAsync("Environment Variables…");
         window = await OpenedAsync();
         Assert.Equal(["shop", "admin"], ((DeployVariablesViewModel)window.DataContext).Projects.Select(p => p.Name));
         await CloseAsync(window);
@@ -153,7 +153,7 @@ public sealed partial class DeployCardTests
     [InlineData("all")]
     [InlineData("move")]
     [InlineData("version")]
-    public async Task NoDeploy_OpensTheWindow_AndEachBringsWhatIsSet(string how)
+    public void NoDeploy_OpensTheWindow_AndEachBringsWhatIsSet(string how) => HiddenDesktop.Run(async () => // several go on at once, as on the thread of a window
     {
         DeployElementViewModel card = await AddAsync(Project("shop", versions: 2, source: Reads("shop", "SHOP_DB")), Project("admin", source: Reads("admin", "ADMIN_KEY")), Project("site"));
         DeployRow row = card.Rows[0];
@@ -181,23 +181,23 @@ public sealed partial class DeployCardTests
                     await RunAsync(row.PublishAndDeployCommand);
                     break;
                 case "all":
-                    await RunAsync(card.DeployAllCommand);
+                    await DeployAllAsync(card);
                     break;
                 case "move":
                     await RunAsync(row.PlaceCommand);
                     break;
                 case "version":
                     await RunAsync(row.PublishCommand);
-                    await RunAsync(row.BackupCommand);
-                    await RunAsync(card.Backup!.Rows.Single(r => r.ActText == "Deploy").ActCommand!);
+                    await RunAsync(row.DeployWay.Command);
                     break;
                 default:
-                    await card.AskAsync(how == "question" ? card.Rows : [row], DeployAct.PublishAndDeploy);
-                    await RunAsync(card.Ask!.AcceptCommand);
+                    await card.AskAsync(how == "question" ? card.Rows : [row]);
+                    (card.Update!.PublishesAll, card.Update.DeploysAll) = (true, true);
+                    await RunAsync(card.Update.AcceptCommand);
                     break;
             }
         }
-    }
+    });
 
     [Fact]
     public async Task TheScanButton_NeedsAPublishedApp_AndOnlyAClickScans()
@@ -208,7 +208,6 @@ public sealed partial class DeployCardTests
         Assert.Equal((false, true), (card.Rows[0].VariablesCommand.CanExecute(null), card.Rows[0].VariablesTip.Contains("Publish it first", StringComparison.Ordinal)));
 
         await RunAsync(card.Rows[0].PublishCommand);
-        await RunAsync(card.Ask!.AcceptCommand);
         Assert.Equal((true, true, false), (card.VariablesCommand.CanExecute(null), card.Rows[0].VariablesCommand.CanExecute(null), card.Rows[1].VariablesCommand.CanExecute(null)));
         Assert.Empty(_askedFor);
 
@@ -305,7 +304,7 @@ public sealed partial class DeployCardTests
         _answer = async model =>
         {
             await RunAsync(card.ListChoices[0].Command!);
-            Assert.Equal("Projects", card.ListName);
+            Assert.Equal("My apps", card.ListName);
             VariableRowViewModel row = model.Rows.Single(r => r.Name == "SHOP_DB");
             row.Value = "live";
             await row.SetCommand.ExecuteAsync();
@@ -458,9 +457,9 @@ public sealed partial class DeployCardTests
         await RunAsync(card.Rows[1].DeployCommand);
         await HiddenDesktop.SettleAsync();
 
-        Assert.Equal(["/maswadda-vars/vars-api", "/maswadda…ger-name/vars-report"], card.Rows.Select(r => r.Detail));
-        TextBlock[] details = [.. SmallCard.In<TextBlock>(_padControl).Where(t => t.Name == "Detail" && t.IsVisible)];
-        Assert.Equal(["http://localhost/maswadda-vars/vars-api", "http://localhost/maswadda-vars/a-much-longer-name/vars-report"], details.Select(d => d.ToolTip));
+        Assert.Equal(["/maswadda-vars/vars-api", "/maswadda…ger-name/vars-report"], card.Rows.Select(r => r.LiveStop.Detail));
+        TextBlock[] details = [.. SmallCard.In<TextBlock>(_padControl).Where(t => t.IsVisible && card.Rows.Any(r => r.LiveStop.Detail == t.Text))];
+        Assert.Equal(["http://localhost/maswadda-vars/vars-api", "http://localhost/maswadda-vars/a-much-longer-name/vars-report"], details.Select(d => card.Rows.Single(r => r.LiveStop.Detail == d.Text).Address));
         Assert.All(details, d =>
         {
             var whole = new TextBlock { Text = d.Text, FontSize = d.FontSize, FontFamily = d.FontFamily };
@@ -476,15 +475,14 @@ public sealed partial class DeployCardTests
 
         // Deployed again by clicks: both are ticked, because there is nothing else.
         _iis.Taken();
-        await card.AskAsync([.. card.Rows], DeployAct.Deploy);
-        Assert.All(card.Ask!.Items, i => Assert.True(i.IsChecked));
+        await card.AskAsync([.. card.Rows], DeployUpdateStart.Deploys);
+        Assert.All(card.Update!.Items, i => Assert.True(i.Deploys));
         await HiddenDesktop.SettleAsync();
-        await ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && b.Command == card.Ask!.AcceptCommand));
+        await ClickAsync(SmallCard.In<Button>(_padControl).Single(b => b.IsVisible && b.Command == card.Update!.AcceptCommand));
         await Eventually.TrueAsync(() => _iis.Calls.Count(c => c.StartsWith("deploy", StringComparison.Ordinal)) == 2 && card.Rows.All(r => r.ToggleCommand.CanExecute(null)));
 
-        // A screen reader hears the names as they are: in the lines, in the setup and in IIS.
-        await HiddenDesktop.ClickAsync(NameOf(0));
-        await Eventually.TrueAsync(() => card.Rows[0].IsExpanded);
+        // A screen reader hears the names as they are: in the apps, in the sheet and in IIS.
+        await RunAsync(card.Rows[0].LiveStopCommand);
         await HiddenDesktop.SettleAsync();
         Assert.Contains("vars_api", Heard());
         Assert.Contains("vars_report", Heard());

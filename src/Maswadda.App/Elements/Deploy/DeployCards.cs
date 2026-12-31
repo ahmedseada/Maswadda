@@ -25,7 +25,7 @@ public sealed class DeployCards(DeployRuns runs, ICanvasItemRepository items, IC
 
         if (cards.Length > 1)
         {
-            DialogChoice? choice = await dialogs.PickAsync("Which Deploy card?", "The published project goes into it.",
+            DialogChoice? choice = await dialogs.PickAsync("Which Deploy card?", "The published app goes into it.",
                 [.. cards.Select(c => new DialogChoice(c.Id.ToString("D"), c.Title, string.Join(", ", Maswadda.Application.Elements.DeployElementCore.Load(c.TextContent).Data.Projects.Take(5).Select(p => p.Name))))], "Choose");
             return choice is null ? null : Guid.Parse(choice.Key);
         }

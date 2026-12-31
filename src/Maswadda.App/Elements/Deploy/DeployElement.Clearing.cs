@@ -67,7 +67,7 @@ public sealed partial class DeployElementViewModel
 
     private string? WhyNotClear(IReadOnlyCollection<DeployRow> rows, ClearPlace place) =>
         !CanUse ? "The card can't be changed now"
-        : rows.Count == 0 ? "There is no project in this list"
+        : rows.Count == 0 ? "There is no app in this list"
         : rows.All(r => r.WhyNotCleared is not null) ? rows.First().WhyNotCleared
         : place switch
         {
@@ -101,7 +101,7 @@ public sealed partial class DeployElementViewModel
 
             if (steps.Count == 0)
             {
-                Notice = $"{(place == ClearPlace.PublishFolder ? "Nothing of these projects is in the publish folder." : place == ClearPlace.Source ? "There is no build output in the source folders." : "No version was deleted.")}{Stays(stays, "\n")}";
+                Notice = $"{(place == ClearPlace.PublishFolder ? "Nothing of these apps is in the publish folder." : place == ClearPlace.Source ? "There is no build output in the source folders." : "No version was deleted.")}{Stays(stays, "\n")}";
                 return;
             }
 
@@ -299,5 +299,5 @@ public sealed partial class DeployElementViewModel
 
     private static string Several(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
 
-    private void NotifyClearing() => Notify(nameof(CanClearPublished), nameof(ClearTip), nameof(ClearChoices));
+    private void NotifyClearing() => Notify(nameof(MoreChoices), nameof(ChosenChoices));
 }

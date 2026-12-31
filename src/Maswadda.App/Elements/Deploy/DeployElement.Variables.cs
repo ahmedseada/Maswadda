@@ -10,7 +10,7 @@ public sealed partial class DeployElementViewModel
 {
     private bool _showsVariables;
 
-    /// <summary>Scans the published projects of the list and shows their variables.</summary>
+    /// <summary>Scans the published apps of the list and shows their variables.</summary>
     public ICommand VariablesCommand { get; private set; } = null!;
 
     /// <summary>Null when the window can be opened.</summary>
@@ -33,7 +33,7 @@ public sealed partial class DeployElementViewModel
     private void MakeVariablesCommand() =>
         VariablesCommand = new AsyncRelayCommand(() => ShowVariablesAsync(null), () => WhyNotScan is null, ex => Report("Environment Variables", ex));
 
-    /// <param name="project">Null for all projects of the list.</param>
+    /// <param name="project">Null for all apps of the list.</param>
     internal async Task ShowVariablesAsync(Guid? project)
     {
         if (WhyNotVariables is not null || Variables is not { } variables || Runs is not { } runs)
@@ -75,7 +75,6 @@ public sealed partial class DeployElementViewModel
             return;
         }
 
-        Notify(nameof(ScanTip));
         RaiseCanExecute(VariablesCommand);
         foreach (DeployRow row in Rows)
         {

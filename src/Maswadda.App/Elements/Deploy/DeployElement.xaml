@@ -10,20 +10,16 @@
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Environment/EnvironmentElement.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployStyles.xaml"/>
         <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployIis.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployViews.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Slider and menu icon: a box that goes up to a server. -->
     <Geometry x:Key="IconElementDeploy">M 2,10.5 L 14,10.5 L 14,14.5 L 2,14.5 Z M 4.4,12.5 L 4.6,12.5 M 8,8.5 L 8,1.8 M 5,4.6 L 8,1.8 L 11,4.6</Geometry>
-    <Geometry x:Key="IconDeployBackup">M 2.6,8 A 5.4,5.4 0 1 0 4.4,4 M 2.4,2.4 L 4.2,4.2 L 2.4,6 M 8,5 L 8,8.4 L 10.4,9.8</Geometry>
 
-    <DataTemplate x:Key="DeployClearGlyphTemplate">
-        <Path Data="{StaticResource IconTrash}" Style="{StaticResource DeployGlyphStyle}" Height="13"/>
-    </DataTemplate>
-
-    <!-- Which list, and how many of its projects run. -->
+    <!-- Which list, and how many of its apps run. -->
     <DataTemplate x:Key="DeployChooserTemplate">
         <DockPanel>
-            <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="12" Opacity="0.85" VerticalAlignment="Center" Margin="8,0,2,0"/>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding CountShown}" FontSize="12" Opacity="0.85" VerticalAlignment="Center" Margin="8,0,2,0"/>
             <Button elements:ElementBehaviors.ActionsMenuOnClick="{Binding ListChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,2" HorizontalAlignment="Left" MaxWidth="170" ToolTip="Choose, add or change a list, for example Test and Live" AutomationProperties.Name="List">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Right" Text=" ▾" FontSize="12" VerticalAlignment="Center"/>
@@ -50,360 +46,6 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- The setup opens in the row; every field is saved when it is left or on Enter. -->
-    <DataTemplate x:Key="DeploySetupTemplate">
-        <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="8,5" Margin="24,2,0,6">
-            <StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="Name" Style="{StaticResource EnvironmentLabelStyle}"/>
-                    <elements:DeployNameBox x:Name="NameBox" Grid.Column="1" Margin="0,2" MaxLength="100" Value="{Binding Name, Mode=OneWay}" IsAsked="{Binding IsRenaming}" CommitCommand="{Binding CommitNameCommand}" IsEnabled="{Binding CanChange}"
-                                            Style="{StaticResource EnvironmentBoxStyle}" ToolTip="Its publish folder gets this name too. IIS keeps its names." AutomationProperties.Name="Name"/>
-                    <TextBlock Grid.Row="1" Text="Environment" Style="{StaticResource EnvironmentLabelStyle}" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}"/>
-                    <Button Grid.Row="1" Grid.Column="1" elements:ElementBehaviors.ActionsMenuOnClick="{Binding EnvironmentChoices}" IsEnabled="{Binding HasEnvironments}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" ToolTip="{Binding EnvironmentTip}"
-                            ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Environment" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock><Run Text="{Binding EnvironmentText, Mode=OneWay}"/><Run Text=" ▾"/></TextBlock>
-                    </Button>
-                    <TextBlock Grid.Row="2" Text="Publish folder" Style="{StaticResource EnvironmentLabelStyle}" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}"/>
-                    <Button Grid.Row="2" Grid.Column="1" elements:ElementBehaviors.ActionsMenuOnClick="{Binding FolderChoices}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" ToolTip="{Binding FolderText}" AutomationProperties.Name="Publish folder"
-                            Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Right" Text=" ▾"/>
-                            <TextBlock Text="{Binding FolderText}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis"/>
-                        </DockPanel>
-                    </Button>
-                    <TextBlock Grid.Row="3" Text="Place in IIS" Style="{StaticResource EnvironmentLabelStyle}"/>
-                    <DockPanel Grid.Row="3" Grid.Column="1">
-                        <Button DockPanel.Dock="Right" Content="{Binding PlaceButtonText}" Command="{Binding PlaceCommand}" ToolTip="{Binding PlaceTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource ElementInlineButtonStyle}" AutomationProperties.Name="Place in IIS"/>
-                        <TextBlock Text="{Binding SiteText}" ToolTip="{Binding PlaceText}" FontSize="11" Margin="6,0,4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    </DockPanel>
-                    <TextBlock Grid.Row="4" Text="Pool" Style="{StaticResource EnvironmentLabelStyle}"/>
-                    <DockPanel Grid.Row="4" Grid.Column="1">
-                        <Button DockPanel.Dock="Right" Content="Change…" Command="{Binding PoolCommand}" ToolTip="{Binding PoolTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource ElementInlineButtonStyle}" AutomationProperties.Name="Application pool"/>
-                        <TextBlock Text="{Binding PoolName}" ToolTip="{Binding PoolName}" FontSize="11" Margin="6,0,4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    </DockPanel>
-                    <TextBlock Grid.Row="5" Text="Project" Style="{StaticResource EnvironmentLabelStyle}"/>
-                    <DockPanel Grid.Row="5" Grid.Column="1">
-                        <Button DockPanel.Dock="Right" Content="{Binding SourceButtonText}" Command="{Binding SourceCommand}" ToolTip="The folder that is built" ToolTipService.ShowOnDisabled="True" Style="{StaticResource ElementInlineButtonStyle}" AutomationProperties.Name="Project folder"/>
-                        <TextBlock Text="{Binding SourceText}" ToolTip="{Binding SourceText}" FontSize="11" Margin="6,0,4,0" FlowDirection="LeftToRight" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    </DockPanel>
-                </Grid>
-                <WrapPanel Margin="-6,2,0,0">
-                    <Button Content="Folder" Command="{Binding OpenFolderCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Opens the project's folder" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}"/>
-                    <Button Content="Duplicate" Command="{Binding DuplicateCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="The same project once more, for another place" Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}"/>
-                    <Button Content="New version…" Command="{Binding UpdateCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="From a folder that is published already" Visibility="{Binding HasSource, Converter={StaticResource InverseBoolToVisibility}}"/>
-                    <Button Content="Variables…" Command="{Binding VariablesCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding VariablesTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Environment variables"/>
-                    <Button Content="Account…" Command="{Binding AccountCommand}" ToolTip="{Binding AccountTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource ElementInlineButtonStyle}"/>
-                    <Button Content="Remove…" Command="{Binding RemoveCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="{Binding RemoveTip}" ToolTipService.ShowOnDisabled="True"/>
-                </WrapPanel>
-            </StackPanel>
-        </Border>
-    </DataTemplate>
-
-    <DataTemplate x:Key="DeployRowTemplate">
-        <StackPanel>
-            <elements:DeployRowPanel x:Name="Row" Background="Transparent" MinHeight="27" FlowDirection="{Binding (elements:ElementChrome.Owner).Direction, RelativeSource={RelativeSource Self}}"
-                                     behaviors:DragReorder.DropCommand="{Binding (elements:ElementChrome.Owner).ReorderCommand, RelativeSource={RelativeSource Self}}">
-                <elements:RowGrip Style="{StaticResource ListRowGripStyle}" Width="11" Margin="0"/>
-                <Ellipse DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" Margin="2,1,8,0"/>
-                <Button DockPanel.Dock="Right" x:Name="Cancel" Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="Collapsed"/>
-                <!-- What a publish says is looked for while it runs, so it needs no mouse over the row. -->
-                <Button DockPanel.Dock="Right" x:Name="BusyLog" Command="{Binding LogCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Log: what it does now" AutomationProperties.Name="Log" Visibility="Collapsed">
-                    <Path Data="{StaticResource IconDeployLog}" Style="{StaticResource DeployGlyphStyle}"/>
-                </Button>
-                <Grid DockPanel.Dock="Right" x:Name="End" MinWidth="225">
-                    <TextBlock x:Name="Detail" Text="{Binding Detail}" ToolTip="{Binding DetailTip}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,2,0" TextTrimming="CharacterEllipsis"/>
-                    <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0">
-                        <Button x:Name="Ask" Command="{Binding AskCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding AskText}" AutomationProperties.Name="{Binding AskName}">
-                            <Path Data="{StaticResource IconDeployUp}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button x:Name="Republish" Command="{Binding RepublishCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding RepublishTip}" AutomationProperties.Name="{Binding RepublishText}">
-                            <Path Data="{StaticResource IconEnvironmentPublish}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button Command="{Binding ToggleCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding ToggleTip}" AutomationProperties.Name="{Binding ToggleText}">
-                            <Path x:Name="Toggle" Data="{StaticResource IconPlay}" Style="{StaticResource DeployGlyphStyle}" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
-                        </Button>
-                        <Button x:Name="Restart" Command="{Binding RestartCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding RestartTip}" AutomationProperties.Name="Restart">
-                            <Path Data="{StaticResource IconDeployRecycle}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button x:Name="Open" Command="{Binding OpenCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding OpenTip}" AutomationProperties.Name="Open in the browser">
-                            <Path Data="{StaticResource IconExternal}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button x:Name="IisFolder" Command="{Binding IisFolderCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding IisFolderTip}" AutomationProperties.Name="Open its folder in IIS">
-                            <Path Data="{StaticResource IconFolder}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button Command="{Binding LogCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Log" AutomationProperties.Name="Log">
-                            <Path Data="{StaticResource IconDeployLog}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button x:Name="Backup" Command="{Binding BackupCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Backup" AutomationProperties.Name="Backup">
-                            <Path Data="{StaticResource IconDeployBackup}" Style="{StaticResource DeployGlyphStyle}"/>
-                        </Button>
-                        <Button x:Name="Remove" Content="×" FontSize="14" Command="{Binding RemoveCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="{Binding RemoveTip}" AutomationProperties.Name="Remove from this card"/>
-                    </StackPanel>
-                </Grid>
-                <Button DockPanel.Dock="Right" Command="{Binding ReasonCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="0,1" Margin="6,0,0,0" ToolTip="{Binding StateHint}" AutomationProperties.HelpText="Shows why">
-                    <TextBlock x:Name="State" Text="{Binding StateText}" FontSize="12" Opacity="0.85"/>
-                </Button>
-                <Button Command="{Binding ToggleSetupCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="0,1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" VerticalAlignment="Center"
-                        ToolTip="{Binding NameTip}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="Opens the setup">
-                    <Button.InputBindings>
-                        <MouseBinding Gesture="LeftDoubleClick" Command="{Binding RenameCommand}"/>
-                        <KeyBinding Key="F2" Command="{Binding RenameCommand}"/>
-                        <KeyBinding Key="Up" Modifiers="Alt" Command="{Binding MoveUpCommand}"/>
-                        <KeyBinding Key="Down" Modifiers="Alt" Command="{Binding MoveDownCommand}"/>
-                    </Button.InputBindings>
-                    <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                </Button>
-            </elements:DeployRowPanel>
-            <TextBlock x:Name="Reason" Text="{Binding Reason}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="11.5" TextWrapping="Wrap" Margin="19,0,4,6" Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
-            <Button Content="{Binding ReasonLink}" Command="{Binding OpenReasonCommand}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" Margin="12,0,0,6" Visibility="{Binding ReasonLink, Converter={StaticResource NullToVisibility}}"/>
-            <WrapPanel Margin="24,0,4,4" Visibility="{Binding TwinText, Converter={StaticResource NullToVisibility}}">
-                <TextBlock Text="{Binding TwinText}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-                <Button Content="Use this one…" Command="{Binding TakeOverCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="This card manages it then. Nothing changes in IIS."/>
-            </WrapPanel>
-            <TextBlock Text="{Binding Warnings}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="11.5" TextWrapping="Wrap" Margin="19,0,4,6" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding Warnings, Converter={StaticResource NullToVisibility}}"/>
-            <ContentPresenter x:Name="Setup" Content="{x:Null}" ContentTemplate="{StaticResource DeploySetupTemplate}" Visibility="Collapsed"/>
-        </StackPanel>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding IsUp}" Value="True">
-                <Setter TargetName="Toggle" Property="Data" Value="{StaticResource IconDeployStop}"/>
-            </DataTrigger>
-            <!-- What was added published has nothing to build. -->
-            <DataTrigger Binding="{Binding HasSource}" Value="False">
-                <Setter TargetName="Republish" Property="Visibility" Value="Collapsed"/>
-            </DataTrigger>
-            <!-- What does not fit the width of the card is in the menu. -->
-            <DataTrigger Binding="{Binding IsRoomy, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
-                <Setter TargetName="Republish" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="IisFolder" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="End" Property="MinWidth" Value="175"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
-                <Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Restart" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Open" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Backup" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Remove" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="End" Property="MinWidth" Value="75"/>
-            </DataTrigger>
-            <!-- The setup is built only when it is opened. -->
-            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                <Setter TargetName="Setup" Property="Content" Value="{Binding}"/>
-                <Setter TargetName="Setup" Property="Visibility" Value="Visible"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Tone}" Value="{x:Static elements:DeployTone.Bad}">
-                <Setter TargetName="State" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                <Setter TargetName="State" Property="Opacity" Value="1"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsReasonBad}" Value="True">
-                <Setter TargetName="Reason" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding HasNew}" Value="True">
-                <Setter TargetName="Detail" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding ShowsReason}" Value="True">
-                <Setter TargetName="Reason" Property="Visibility" Value="Visible"/>
-            </DataTrigger>
-            <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
-                <Setter TargetName="Buttons" Property="Opacity" Value="1"/>
-                <Setter TargetName="Detail" Property="Opacity" Value="0"/>
-            </Trigger>
-            <Trigger SourceName="Row" Property="IsKeyboardFocusWithin" Value="True">
-                <Setter TargetName="Buttons" Property="Opacity" Value="1"/>
-                <Setter TargetName="Detail" Property="Opacity" Value="0"/>
-            </Trigger>
-            <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                <Setter TargetName="Buttons" Property="Visibility" Value="Collapsed"/>
-                <Setter TargetName="Detail" Property="Opacity" Value="1"/>
-                <Setter TargetName="Cancel" Property="Visibility" Value="Visible"/>
-                <Setter TargetName="BusyLog" Property="Visibility" Value="Visible"/>
-                <Setter TargetName="End" Property="MinWidth" Value="150"/>
-                <Setter TargetName="Detail" Property="MaxWidth" Value="142"/>
-            </DataTrigger>
-            <MultiDataTrigger>
-                <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding IsBusy}" Value="True"/>
-                    <Condition Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False"/>
-                </MultiDataTrigger.Conditions>
-                <Setter TargetName="End" Property="MinWidth" Value="0"/>
-            </MultiDataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
-    <DataTemplate x:Key="DeployBackupRowTemplate">
-        <elements:DeployRowPanel Background="Transparent" Margin="0,2,0,8">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
-                <Button Content="{Binding ActText}" Command="{Binding ActCommand}" ToolTip="{Binding ActHint}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding ActCommand, Converter={StaticResource NullToVisibility}}"/>
-                <Button Command="{Binding DeleteCommand}" Style="{StaticResource DeployRowButtonStyle}" ToolTip="Delete the backup" AutomationProperties.Name="Delete the backup" Visibility="{Binding DeleteCommand, Converter={StaticResource NullToVisibility}}">
-                    <Path Data="{StaticResource IconTrash}" Style="{StaticResource DeployGlyphStyle}"/>
-                </Button>
-            </StackPanel>
-            <StackPanel VerticalAlignment="Center" Margin="2,0,0,0">
-                <TextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
-                <TextBlock FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}">
-                    <Run Text="{Binding Date, Mode=OneWay}"/>
-                    <Run Text="{Binding Detail, Mode=OneWay}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
-                </TextBlock>
-            </StackPanel>
-        </elements:DeployRowPanel>
-    </DataTemplate>
-
-    <!-- "Back", the state and the name above the log and the backup. -->
-    <DataTemplate x:Key="DeployPartHeadTemplate">
-        <DockPanel Margin="0,0,0,6">
-            <Button DockPanel.Dock="Left" Content="‹ Back" Command="{Binding (elements:ElementChrome.Owner).ShowProjectsCommand, RelativeSource={RelativeSource Self}}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,4,0"/>
-            <Ellipse DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" Margin="2,1,6,0"/>
-            <TextBlock DockPanel.Dock="Right" Text="{Binding StateText}" ToolTip="{Binding StateHint}" FontSize="12" Opacity="0.85" VerticalAlignment="Center" Margin="6,0,2,0"/>
-            <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        </DockPanel>
-    </DataTemplate>
-
-    <DataTemplate x:Key="DeployLogTemplate">
-        <DockPanel>
-            <ContentControl DockPanel.Dock="Top" Content="{Binding Row}" ContentTemplate="{StaticResource DeployPartHeadTemplate}" HorizontalContentAlignment="Stretch" Focusable="False"/>
-            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyCommand}" CommandParameter="{Binding SelectedItems, ElementName=Lines}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Copies the selected lines, or all"/>
-                <WrapPanel VerticalAlignment="Center">
-                    <CheckBox Content="Project" IsChecked="{Binding ShowsProject}" FontSize="11.5" VerticalAlignment="Center" Margin="2,0,12,0" ToolTip="What the project wrote, and its publish and deploy"/>
-                    <CheckBox Content="Windows" IsChecked="{Binding ShowsWindows}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="What IIS and .NET wrote to the event log of Windows"/>
-                    <CheckBox Content="Only errors" IsChecked="{Binding OnlyErrors}" FontSize="11.5" VerticalAlignment="Center"/>
-                </WrapPanel>
-            </DockPanel>
-            <Grid>
-                <elements:EnvironmentOutputList x:Name="Lines" ItemsSource="{Binding Lines}" Follow="{Binding Follow}" CopyCommand="{Binding CopyCommand}" SelectionMode="Extended" FlowDirection="LeftToRight" FontFamily="Consolas, Cascadia Mono" FontSize="11.5"
-                         Background="{DynamicResource SurfaceSubtleBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                         ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                         AutomationProperties.Name="Log">
-                    <elements:EnvironmentOutputList.Resources>
-                        <!-- The corner between two scroll bars, which is white in a dark theme otherwise. -->
-                        <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/>
-                    </elements:EnvironmentOutputList.Resources>
-                    <ItemsControl.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Grid Background="Transparent">
-                                            <Rectangle x:Name="Chosen" Fill="{DynamicResource AccentBrush}" Opacity="0.25" Visibility="Collapsed"/>
-                                            <TextBlock x:Name="LineText" Text="{Binding Text}" Margin="6,0"/>
-                                        </Grid>
-                                        <ControlTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding IsError}" Value="True">
-                                                <Setter TargetName="LineText" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                            </DataTrigger>
-                                            <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Chosen" Property="Visibility" Value="Visible"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ItemsControl.ItemContainerStyle>
-                </elements:EnvironmentOutputList>
-                <controls:Skeleton IsLoading="{Binding IsLoading}" Count="3" Margin="8"/>
-                <TextBlock Text="{Binding EmptyText}" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap" Margin="10,8" IsHitTestVisible="False"/>
-            </Grid>
-        </DockPanel>
-    </DataTemplate>
-
-    <DataTemplate x:Key="DeployBackupTemplate">
-        <DockPanel>
-            <ContentControl DockPanel.Dock="Top" Content="{Binding Row}" ContentTemplate="{StaticResource DeployPartHeadTemplate}" HorizontalContentAlignment="Stretch" Focusable="False"/>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-                <StackPanel>
-                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DeployBackupRowTemplate}" Focusable="False"/>
-                    <WrapPanel Margin="2,2,0,0" Visibility="{Binding Hint, Converter={StaticResource NullToVisibility}}">
-                        <TextBlock Text="{Binding Hint}" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                        <Button Content="Connect" Command="{Binding ConnectCommand}" Style="{StaticResource ElementInlineButtonStyle}" Visibility="{Binding ShowsConnect, Converter={StaticResource BoolToVisibility}}"/>
-                    </WrapPanel>
-                </StackPanel>
-            </ScrollViewer>
-        </DockPanel>
-    </DataTemplate>
-
-    <DataTemplate x:Key="DeployAskItemTemplate">
-        <StackPanel Margin="0,0,0,6">
-            <DockPanel>
-                <CheckBox DockPanel.Dock="Left" x:Name="Tick" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name}"/>
-                <TextBlock DockPanel.Dock="Right" Text="In IIS already" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="{Binding IsAgain, Converter={StaticResource BoolToVisibility}}"/>
-                <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Environments}" SelectedItem="{Binding Environment}" Width="124" FontSize="12" Margin="6,0,0,0" FlowDirection="LeftToRight" ToolTip="Environment" AutomationProperties.Name="Environment"
-                          Visibility="{Binding HasEnvironments, Converter={StaticResource BoolToVisibility}}"/>
-                <Grid>
-                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" Style="{StaticResource EnvironmentBoxStyle}" ToolTip="{Binding Source}" AutomationProperties.Name="Name" Visibility="{Binding CanName, Converter={StaticResource BoolToVisibility}}"/>
-                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Source}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{Binding CanName, Converter={StaticResource InverseBoolToVisibility}}"/>
-                </Grid>
-            </DockPanel>
-            <TextBlock x:Name="Folder" Text="{Binding FolderText, StringFormat='→ {0}'}" ToolTip="{Binding FolderText}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="10.5" Opacity="0.7" Margin="2,2,0,0" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="Problem" Text="{Binding Problem}" FontSize="10.5" TextWrapping="Wrap" Margin="2,2,0,0" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite"/>
-        </StackPanel>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding DataContext.HasTicks, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="False">
-                <Setter TargetName="Tick" Property="Visibility" Value="Collapsed"/>
-            </DataTrigger>
-            <!-- With one project the button below says the folder. -->
-            <DataTrigger Binding="{Binding DataContext.HasTicks, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="False">
-                <Setter TargetName="Folder" Property="Visibility" Value="Collapsed"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding FolderText}" Value="">
-                <Setter TargetName="Folder" Property="Visibility" Value="Collapsed"/>
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Problem}" Value="">
-                <Setter TargetName="Problem" Property="Visibility" Value="Collapsed"/>
-            </DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
-    <!-- Before something is published or deployed. The button says what it does. -->
-    <DataTemplate x:Key="DeployAskTemplate">
-        <Border Style="{StaticResource ElementFieldPanelStyle}" Padding="8,6" Margin="0,6,0,0">
-            <Border.InputBindings>
-                <KeyBinding Key="Escape" Command="{Binding CancelCommand}"/>
-            </Border.InputBindings>
-            <StackPanel>
-                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
-                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" Focusable="False">
-                    <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource DeployAskItemTemplate}" Focusable="False"/>
-                </ScrollViewer>
-                <CheckBox Content="Redeploy all that IIS has already" IsChecked="{Binding IsAgainTicked}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,4" Visibility="{Binding HasAgain, Converter={StaticResource BoolToVisibility}}"/>
-                <StackPanel Visibility="{Binding HasWhere, Converter={StaticResource BoolToVisibility}}">
-                    <DockPanel>
-                        <TextBlock Text="Goes to" Style="{StaticResource EnvironmentLabelStyle}" Margin="2,0,2,0"/>
-                        <Button elements:ElementBehaviors.ActionsMenuOnClick="{Binding WhereChoices}" Style="{StaticResource ElementInlineButtonStyle}" HorizontalAlignment="Left" ToolTip="{Binding WhereText}" AutomationProperties.Name="Where the publish goes">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text=" ▾"/>
-                                <TextBlock Text="{Binding WhereText}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis"/>
-                            </DockPanel>
-                        </Button>
-                    </DockPanel>
-                    <TextBlock x:Name="Note" Text="{Binding WhereNote}" FontSize="10.5" Opacity="0.7" TextWrapping="Wrap" Margin="2,0,0,0"/>
-                </StackPanel>
-                <WrapPanel>
-                    <Button Content="{Binding ActText}" Command="{Binding AcceptCommand}" ToolTip="{Binding ActTip}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,4,0,0"/>
-                    <Button Content="▾" elements:ElementBehaviors.ActionsMenuOnClick="{Binding ActChoices}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,4,6,0" ToolTip="Publish, deploy or both" AutomationProperties.Name="What the button does"
-                            Visibility="{Binding HasActs, Converter={StaticResource BoolToVisibility}}"/>
-                    <Button Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,4,0,0"/>
-                </WrapPanel>
-            </StackPanel>
-        </Border>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding WhereNote}" Value="">
-                <Setter TargetName="Note" Property="Visibility" Value="Collapsed"/>
-            </DataTrigger>
-        </DataTemplate.Triggers>
-    </DataTemplate>
-
     <DataTemplate DataType="{x:Type elements:DeployElementViewModel}">
         <elements:DeployPanel Style="{StaticResource ElementInsetPanelStyle}" DropCommand="{Binding DropCommand}" RefreshCommand="{Binding RefreshCommand}" WatchCommand="{Binding WatchCommand}">
             <DockPanel FlowDirection="{Binding Direction}">
@@ -411,31 +53,9 @@
                 <ContentControl DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource DeployChooserTemplate}" HorizontalContentAlignment="Stretch" Focusable="False" Margin="0,0,0,6"
                                 Visibility="{Binding ShowsChooser, Converter={StaticResource BoolToVisibility}}"/>
 
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2" Visibility="{Binding ShowsTop, Converter={StaticResource BoolToVisibility}}">
-                    <ContentControl DockPanel.Dock="Top" Content="{Binding Iis}" ContentTemplate="{StaticResource DeployIisHeadTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding ShowsIis, Converter={StaticResource BoolToVisibility}}"/>
-                    <DockPanel Visibility="{Binding ShowsProjects, Converter={StaticResource BoolToVisibility}}">
-                        <Button DockPanel.Dock="Right" Content="IIS" Command="{Binding ShowIisCommand}" Style="{StaticResource ElementInlineButtonStyle}" VerticalAlignment="Top" Margin="2,0,0,4" ToolTip="Websites and application pools of this computer"/>
-                        <WrapPanel>
-                            <Button Command="{Binding PublishAllCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,4" ToolTip="{x:Static elements:DeployElementViewModel.PublishAllText}" AutomationProperties.Name="Publish all"
-                                    Visibility="{Binding HasSources, Converter={StaticResource BoolToVisibility}}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource IconEnvironmentPublish}" Style="{StaticResource DeployGlyphStyle}" Margin="0,0,6,0"/>
-                                    <TextBlock Text="Publish all"/>
-                                </StackPanel>
-                            </Button>
-                            <Button Command="{Binding AskAllCommand}" Style="{StaticResource ElementActionButtonStyle}" Margin="0,0,6,4" ToolTip="{x:Static elements:DeployElementViewModel.AskAllText}" AutomationProperties.Name="Publish or deploy">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource IconDeployUp}" Style="{StaticResource DeployGlyphStyle}" Margin="0,0,6,0"/>
-                                    <TextBlock Text="Deploy…"/>
-                                </StackPanel>
-                            </Button>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding HasInstalled, Converter={StaticResource BoolToVisibility}}">
-                                <Button Content="▶  Start all" Command="{Binding StartAllCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,2,4" ToolTip="Starts the projects of this list in IIS"/>
-                                <Button Content="■  Stop all" Command="{Binding StopAllCommand}" Style="{StaticResource ElementInlineButtonStyle}" Margin="0,0,0,4" ToolTip="{x:Static elements:DeployElementViewModel.StopAllText}"/>
-                            </StackPanel>
-                        </WrapPanel>
-                    </DockPanel>
-                </DockPanel>
+                <ContentControl DockPanel.Dock="Top" Content="{Binding Iis}" ContentTemplate="{StaticResource DeployIisHeadTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Margin="0,0,0,2" Visibility="{Binding ShowsIis, Converter={StaticResource BoolToVisibility}}"/>
+                <ContentControl DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource DeployTopTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding ShowsTop, Converter={StaticResource BoolToVisibility}}"/>
+                <ContentControl DockPanel.Dock="Top" Content="{Binding Note}" ContentTemplate="{StaticResource DeployNoteTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding Note, Converter={StaticResource NullToVisibility}}"/>
 
                 <DockPanel DockPanel.Dock="Top" Margin="2,0,0,4" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}">
                     <Button DockPanel.Dock="Right" Content="×" Command="{Binding DismissCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="6,1" VerticalAlignment="Top" AutomationProperties.Name="Close the message"/>
@@ -443,55 +63,28 @@
                     <TextBlock Text="{Binding Notice}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="12" TextWrapping="Wrap" MaxHeight="90" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite"/>
                 </DockPanel>
 
-                <WrapPanel DockPanel.Dock="Bottom" Margin="2,4,0,0" Visibility="{Binding ShowsConnect, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Not connected to IIS" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-                    <Button Content="Connect" Command="{Binding ConnectCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Windows asks for an administrator, because IIS does"/>
-                </WrapPanel>
-                <WrapPanel DockPanel.Dock="Bottom" Margin="2,4,0,0" Visibility="{Binding NeedsIis, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="IIS is not on this computer" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"/>
-                    <Button Content="How to install it" Command="{Binding OpenIisPageCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Opens Microsoft's page. Nothing is installed by the card."/>
-                </WrapPanel>
-                <WrapPanel DockPanel.Dock="Bottom" Margin="2,4,0,0" Visibility="{Binding NeedsBundle, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="The .NET Hosting Bundle is missing" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"/>
-                    <Button Content="Get it" Command="{Binding OpenBundlePageCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Opens Microsoft's page. ASP.NET Core projects need it on IIS."/>
-                </WrapPanel>
-
-                <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding ShowsProjects, Converter={StaticResource BoolToVisibility}}">
-                    <ContentControl Content="{Binding Ask}" ContentTemplate="{StaticResource DeployAskTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" Visibility="{Binding HasAsk, Converter={StaticResource BoolToVisibility}}"/>
-                    <DockPanel Margin="0,5,0,0">
-                        <Button DockPanel.Dock="Left" Content="+ Add project" elements:ElementBehaviors.ActionsMenuOnClick="{Binding AddChoices}" IsEnabled="{Binding CanUse}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" ToolTip="Or drop it here, or paste it. Adding publishes nothing."/>
-                        <Button DockPanel.Dock="Left" Content="Scan variables" Command="{Binding VariablesCommand}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" FontSize="12" Margin="4,0,0,0" ToolTip="{Binding ScanTip}" ToolTipService.ShowOnDisabled="True"/>
-                        <Button DockPanel.Dock="Left" elements:ElementBehaviors.ActionsMenuOnClick="{Binding ClearChoices}" IsEnabled="{Binding CanClearPublished}" Padding="4,3" FontSize="12" Margin="4,0,0,0" ToolTip="{Binding ClearTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Clear published"
-                                Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVisibility}}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ElementInlineButtonStyle}">
-                                    <Setter Property="Content" Value="Clear published"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False">
-                                            <Setter Property="ContentTemplate" Value="{StaticResource DeployClearGlyphTemplate}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button elements:ElementBehaviors.ActionsMenuOnClick="{Binding PublishFolderChoices}" Style="{StaticResource ElementInlineButtonStyle}" Padding="4,3" HorizontalAlignment="Right" ToolTip="{x:Static elements:DeployElementViewModel.PublishFolderTip}" AutomationProperties.Name="Publish folder"
-                                Visibility="{Binding HasPublishFolder, Converter={StaticResource BoolToVisibility}}">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text=" ▾"/>
-                                <TextBlock Text="{Binding PublishFolderText}" Foreground="{DynamicResource TextMutedBrush}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis"/>
-                            </DockPanel>
-                        </Button>
-                    </DockPanel>
+                <!-- Under the list of IIS; above the apps it is one line. -->
+                <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding ShowsIis, Converter={StaticResource BoolToVisibility}}">
+                    <WrapPanel Margin="2,4,0,0" Visibility="{Binding ShowsConnect, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Not connected to IIS" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                        <Button Content="Connect" Command="{Binding ConnectCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Windows asks for an administrator, because IIS does"/>
+                    </WrapPanel>
+                    <WrapPanel Margin="2,4,0,0" Visibility="{Binding NeedsIis, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="IIS is not on this computer" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"/>
+                        <Button Content="How to install it" Command="{Binding OpenIisPageCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Opens Microsoft's page. Nothing is installed by the card."/>
+                    </WrapPanel>
+                    <WrapPanel Margin="2,4,0,0" Visibility="{Binding NeedsBundle, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="The .NET Hosting Bundle is missing" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"/>
+                        <Button Content="Get it" Command="{Binding OpenBundlePageCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Opens Microsoft's page. ASP.NET Core apps need it on IIS."/>
+                    </WrapPanel>
                 </StackPanel>
 
                 <Grid>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding ShowsProjects, Converter={StaticResource BoolToVisibility}}">
-                        <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DeployRowTemplate}" Focusable="False"/>
-                    </ScrollViewer>
-                    <TextBlock Text="Add projects to publish them and put them on IIS." FontSize="12.5" Opacity="0.8" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="12" Visibility="{Binding ShowsHint, Converter={StaticResource BoolToVisibility}}"/>
+                    <ContentControl Content="{Binding Apps}" ContentTemplate="{StaticResource DeployAppsTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsApps, Converter={StaticResource BoolToVisibility}}"/>
+                    <ContentControl Content="{Binding Update}" ContentTemplate="{StaticResource DeployUpdateTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsUpdate, Converter={StaticResource BoolToVisibility}}"/>
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DeployEmptyTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsHint, Converter={StaticResource BoolToVisibility}}"/>
                     <ContentControl Content="{Binding Iis}" ContentTemplate="{StaticResource DeployIisTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsIis, Converter={StaticResource BoolToVisibility}}"/>
                     <ContentControl Content="{Binding Log}" ContentTemplate="{StaticResource DeployLogTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsLog, Converter={StaticResource BoolToVisibility}}"/>
-                    <ContentControl Content="{Binding Backup}" ContentTemplate="{StaticResource DeployBackupTemplate}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding ShowsBackup, Converter={StaticResource BoolToVisibility}}"/>
                 </Grid>
             </DockPanel>
         </elements:DeployPanel>

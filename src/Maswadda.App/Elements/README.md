@@ -522,7 +522,8 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
 - Guests get the names and states through `DeployStates`, which is only in memory.
 - `IDeployCards` is the way in for whoever publishes (`DeployCards`).
 - **Nothing publishes or deploys by itself.** Adding only puts projects on the card and asks nothing. "Publish all" asks nothing either and builds the
-  projects, never IIS. "Deploy…" and a project's first publish open `DeployAsk` in the card. Only its button acts, and a deploy follows a publish only when the button says so (`DeployAct`). Do not call a publish from a drop, a paste or a load.
+  projects, never IIS. "Update" opens `DeployUpdate` in the card: what waits, with a tick for the publish and the deploy of each app.
+  Only its button acts, and it names what would be lost. A deploy follows its own publish when it is ticked, or when the user clicks the way to Live meanwhile (`DeployRow.Then`). Do not call a publish from a drop, a paste or a load.
 - Lists (`DeployList`) are parts of one card: a project has the id of its list, an empty id is the first one. Names are unique per list.
 - The environment variables of a card are not in its text but in `Deploy/<card>/variables.json` (`IVariableStore`), so no search, undo, share or
   agent sees them. `IDeployVariables` is all that the card calls; `DeployVariableCard` is one list of the card for it, and keeps to that list
@@ -541,7 +542,7 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   never meets a publish. `IPublishFolder.RemoveAsync` deletes only what `PublishMark` knows. `ISourceOutputs` finds build output by `PublishPlan`
   and looks again before `IRecycleBin` takes it; what git keeps is source. `DeployRow.WhyNotDeleted` and `DeleteVersionsAsync` are the one way
   to delete published files of the card. Tests use `PretendBin`: nothing of a test goes into the user's Recycle Bin.
-- "Republish" and "Publish" in a row's menu are `PublishAllAsync` of one row.
+- "Publish" of a row, the first time and later, is `PublishAllAsync` of one row.
 - **Who publishes when** is decided in `PublishLine` (Infrastructure/Deploy) alone: give the publisher everything at once and never queue before it.
   `PublishTouch` and `DotNetTouch` find the folders that a publish reads and writes, from the project files; what they can't be sure of counts as
   the whole repository. .NET projects that meet only in libraries are a `PublishGroup`: `DeployPublisher.Shared.cs` restores and builds the
@@ -550,12 +551,20 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   several times at once (CS2012). `PublishRoom` counts processors and free memory. `PublishRequest.Waits` says what a publish waits for.
 - In the helper `Turns` lets one command change IIS at a time. Only a deploy that waits for its app's first answer lets other deploys go on, and
   it changes nothing until it has its turn again. A new command that changes something waits for all, unless you give it a `DeployTouch`.
-- A row that is busy hides its buttons, so it has its own Log button beside "Cancel". `DeployLogView` shows the lines of a run without waiting for IIS.
+- The card says "app" to the user; the code and the saved card say project.
+- An app is drawn from `DeployStop` and `DeployWay` (`DeployPipeline.cs`): `DeployRow.Line.cs` decides what they say, `DeployRow.Sheet.cs` what a stop opens
+  (`DeployFact`). They are records, and a new one is set only when it differs, so nothing under the mouse is made anew at every look.
+- `DeployApps` arranges the apps by `DeployRank`: what needs something first. It never does it while the pointer is on the list, and never moves the app
+  with the keyboard (`DeployAppList`). `HasKeyboard` and `IsHeld` are that rule; do not sort anywhere else.
+- "Changes" come from `ISourceChanges`, which reads file times and never builds. Null means unknown, and then nothing is said (`DeployElement.Changes.cs`).
+- `DeployIisFolderBox` is the folder in IIS in the sheet and in the place window. It asks the helper a moment after the last key; do not check a folder in the card.
+- An open card is changed itself when a publish ends (`DeployRuns.Open`, from the moment it is on a pad), so nothing that the user changed meanwhile is lost.
+- `DeployLogView` shows the lines of a run without waiting for IIS.
 - The card and its files hold the newest version only. What there is to go back to is in IIS: `IisWork.Backup.cs` in the helper keeps the last
   working version at each deploy, a folder of ours as it is and anything else as a copy with the same rights. Files that were there before
   (`InstalledProject.WasThere`) are never written to and run in `TheirPool`, so ask `LivePool` for the pool that runs a project now;
-  `Target.Pool` is that of the next deploy. `DeployBackupView` shows it.
-- No action is blocked because IIS has the version already (`DeployRow.IsNewestLive`): it is called "Redeploy" and always asks. The helper makes a
+  `Target.Pool` is that of the next deploy. It is a value in the sheet of Live.
+- No action is blocked because IIS has the version already (`DeployRow.IsNewestLive`): it is called "Deploy again" and always asks. The helper makes a
   clean folder, keeps the backup from before, and puts back what ran when the new files do not start (`IisWork.PutBackAsync`). `IisWork.Changed`
   finds what somebody changed in the live folder; a helper that writes a web.config notes it with `WithConfigTimes`.
 - `DeployElementViewModel.ChangePoolAsync` is the one way to another application pool, for the row, a move that changes only the pool, and the IIS view.

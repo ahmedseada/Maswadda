@@ -70,7 +70,7 @@ public sealed partial class DeployCardTests
         // The card keeps the grouping and the filter, but no search, and undo brings them back.
         await PickAsync("iis.how.running");
         view.Search = "shop";
-        await RunAsync(card.ShowProjectsCommand);
+        await RunAsync(card.ShowAppsCommand);
         await RunAsync(card.ShowIisCommand);
         Assert.Equal((new DeployIisLook(DeployIisGrouping.State, How: DeployIisHow.Running), string.Empty), (DeployElementCore.Load(await StoredAsync(card.Id)).Data.Iis, card.Iis!.Search));
         Assert.Equal(["Problems 1", "Running 5"], Said(card.Iis!).Where(s => s.EndsWith('1') || s.EndsWith('5')));
