@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -238,7 +239,25 @@ public sealed partial class DeployCardTests
         DeployMapTile[] tiles = [.. SmallCard.In<DeployMapTile>(window)];
         Assert.Equal(["Billing", "Files", "Search", "Shop", "Shop API", "Portal"], tiles.Select(t => ((DeployMapApp)t.DataContext).Name));
         Assert.All(tiles, t => Assert.StartsWith(((DeployMapApp)t.DataContext).Name, AutomationProperties.GetName(t), StringComparison.Ordinal));
-        DeployMapTile search = tiles.Single(t => ((DeployMapApp)t.DataContext).Name == "Search");
+
+        // As Windows tells it while the mouse is held.
+        DeployMap map = card.Map!;
+        DeployMapApp shop = AppOf(map, "Shop");
+        Assert.True(map.Start(shop));
+        await HiddenDesktop.SettleAsync();
+        DeployMapTile portal = SmallCard.In<DeployMapTile>(window).Single(t => ((DeployMapApp)t.DataContext).Name == "Portal"), files = SmallCard.In<DeployMapTile>(window).Single(t => ((DeployMapApp)t.DataContext).Name == "Files");
+        Assert.Equal(DragDropEffects.Move, Drag(portal, DragDrop.DragOverEvent, shop));
+        Assert.Equal("Shop moves here, into this pool", ((DeployMapSite)map.Sites[1]).Pools.OfType<DeployMapPool>().Single().Hint);
+        Assert.Equal(DragDropEffects.Move, Drag(files, DragDrop.DragOverEvent, shop));
+        Assert.Equal(DragDropEffects.None, Drag(SmallCard.In<ScrollViewer>(window).Single(v => v.DataContext == map), DragDrop.DragOverEvent, shop));
+        Assert.Equal(DragDropEffects.Move, Drag(portal, DragDrop.DropEvent, shop));
+        map.End(isMoved: true);
+        await Eventually.TrueAsync(() => Drawn(map)[1] == "portal :8091: tools[Portal /, Shop /shop]");
+        Assert.Equal(("portal", "/shop", "tools"), _windows.Places.Single() is var asked ? (asked.OtherSite, asked.Path, asked.Pool) : default);
+        await Eventually.TrueAsync(() => card.Rows.All(r => !r.IsBusy));
+        await HiddenDesktop.SettleAsync();
+
+        DeployMapTile search = SmallCard.In<DeployMapTile>(window).Single(t => ((DeployMapApp)t.DataContext).Name == "Search");
         search.Focus();
         search.Command.Execute(null);
         await HiddenDesktop.SettleAsync();
@@ -251,6 +270,15 @@ public sealed partial class DeployCardTests
         await HiddenDesktop.SettleAsync();
         await Eventually.TrueAsync(() => SmallCard.In<ListBox>(window).Any(l => l.SelectedItem is DeployIisRow { Name: "/shop" }));
         window.Close();
+
+        static DragDropEffects Drag(FrameworkElement on, RoutedEvent what, DeployMapApp app)
+        {
+            var e = (DragEventArgs)typeof(DragEventArgs).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single()
+                .Invoke([new DataObject("Maswadda.DeployMapApp", app), DragDropKeyStates.LeftMouseButton, DragDropEffects.Move, on, new Point(5, 5)]);
+            (e.RoutedEvent, e.Effects) = (what, DragDropEffects.None);
+            on.RaiseEvent(e);
+            return e.Effects;
+        }
     });
 
     [Fact]
