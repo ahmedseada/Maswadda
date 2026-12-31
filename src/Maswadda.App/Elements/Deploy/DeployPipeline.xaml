@@ -186,7 +186,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
                     <Grid Margin="0,4,0,0">
-                        <Border x:Name="Box" Style="{StaticResource ElementFieldPanelStyle}" Padding="10,8" Margin="0,6,0,0">
+                        <Border x:Name="Box" Style="{StaticResource ElementFieldPanelStyle}" Padding="10,8" Margin="0,6,0,2">
                             <ContentPresenter/>
                         </Border>
                         <Grid>
@@ -323,16 +323,25 @@
     </DataTemplate>
 
     <DataTemplate x:Key="DeployFactTemplate">
-        <DockPanel MinHeight="23">
+        <Grid MinHeight="23">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
             <TextBlock x:Name="Label" Text="{Binding Label}" FontSize="11.5" Width="72" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-            <ItemsControl x:Name="Actions" DockPanel.Dock="Right" ItemsSource="{Binding Actions}" ItemTemplate="{StaticResource DeployActionTemplate}" Focusable="False">
+            <ItemsControl x:Name="Actions" Grid.Column="2" ItemsSource="{Binding Actions}" ItemTemplate="{StaticResource DeployActionTemplate}" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal"/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
             </ItemsControl>
-            <Grid>
+            <Grid x:Name="Values" Grid.Column="1">
                 <elements:DeployMenuButton x:Name="Change" Command="{Binding Command}" Style="{StaticResource DeployLinkStyle}" HorizontalAlignment="Left" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding FullName}">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Text=" ▾"/>
@@ -342,7 +351,7 @@
                 <TextBlock x:Name="Only" Text="{Binding Value}" ToolTip="{Binding Tip}" FontSize="11.5" Margin="6,0,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
                 <ContentPresenter x:Name="Box" Content="{Binding Box}" ContentTemplate="{StaticResource DeployFolderBoxTemplate}" Margin="6,2,0,0" Visibility="Collapsed"/>
             </Grid>
-        </DockPanel>
+        </Grid>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding CanChange}" Value="False">
                 <Setter TargetName="Change" Property="Visibility" Value="Collapsed"/>
@@ -355,6 +364,17 @@
                 <Setter TargetName="Label" Property="Margin" Value="0,5,0,0"/>
                 <Setter TargetName="Actions" Property="VerticalAlignment" Value="Top"/>
             </DataTrigger>
+            <!-- A path needs the whole width of a narrow card, so its name and "Open" stand above it. -->
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Box, Converter={StaticResource NullToVisibility}}" Value="Visible"/>
+                    <Condition Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=elements:DeployPanel}}" Value="False"/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Values" Property="Grid.Row" Value="1"/>
+                <Setter TargetName="Values" Property="Grid.Column" Value="0"/>
+                <Setter TargetName="Values" Property="Grid.ColumnSpan" Value="3"/>
+                <Setter TargetName="Box" Property="Margin" Value="0,2,0,0"/>
+            </MultiDataTrigger>
             <DataTrigger Binding="{Binding Tip}" Value="">
                 <Setter TargetName="Only" Property="ToolTip" Value="{x:Null}"/>
             </DataTrigger>

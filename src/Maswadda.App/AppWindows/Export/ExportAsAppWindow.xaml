@@ -18,30 +18,23 @@
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
     <Window.Resources>
-        <Style x:Key="Hint" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="FontSize" Value="12"/>
-        </Style>
-        <Style x:Key="OptionalHint" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Themes/Forms.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
+        <Style x:Key="OptionalHint" TargetType="TextBlock" BasedOn="{StaticResource FormHintStyle}">
             <Setter Property="Margin" Value="0,8,0,0"/>
-            <Style.Triggers>
-                <Trigger Property="Text" Value="">
-                    <Setter Property="Visibility" Value="Collapsed"/>
-                </Trigger>
-            </Style.Triggers>
         </Style>
         <DataTemplate x:Key="CardLine">
             <DockPanel Margin="0,3,0,0">
-                <TextBlock DockPanel.Dock="Right" Text="{Binding Why, Mode=OneTime}" Style="{StaticResource Hint}" MaxWidth="250" Margin="12,0,0,0"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Why, Mode=OneTime}" Style="{StaticResource FormHintStyle}" MaxWidth="250" Margin="12,0,0,0"/>
                 <TextBlock emoji:EmojiText.Text="{Binding Card, Mode=OneTime}" FlowDirection="{Binding Direction, Mode=OneTime}" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" ToolTip="{Binding Card, Mode=OneTime}"/>
             </DockPanel>
         </DataTemplate>
+        </ResourceDictionary>
     </Window.Resources>
-    <Border Background="{DynamicResource WindowBackgroundBrush}" Padding="18,14,18,18">
+    <Border Background="{DynamicResource WindowBackgroundBrush}" Padding="18,16,18,18">
     <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding Title, Mode=OneTime}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
-
         <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
             <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,10" AutomationProperties.LiveSetting="Assertive"
                        Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
@@ -62,27 +55,29 @@
 
                 <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="The app is ready." Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-                    <TextBlock Text="{Binding MadeFolder}" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                    <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Copy the whole folder to the other PC and start the program in it with a double click. What is changed there stays in that folder."/>
+                    <TextBlock Text="{Binding MadeFolder}" Style="{StaticResource FormHintStyle}" Margin="0,6,0,0"/>
+                    <TextBlock Style="{StaticResource FormHintStyle}" Margin="0,6,0,0" Text="Copy the whole folder to the other PC and start the program in it with a double click. What is changed there stays in that folder."/>
                     <TextBlock Text="{Binding PackedText}" Style="{StaticResource OptionalHint}"/>
                     <TextBlock Text="{Binding FoundText}" Style="{StaticResource OptionalHint}" Foreground="{DynamicResource WarningBrush}"/>
                 </StackPanel>
 
                 <StackPanel Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}" IsEnabled="{Binding IsEditable}">
-                    <TextBlock Text="Name" Margin="0,0,0,4"/>
-                    <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding NameDirection}" MaxLength="80" AutomationProperties.Name="Name of the app"/>
-                    <TextBlock Text="Place" Margin="0,10,0,4"/>
-                    <DockPanel>
+                    <DockPanel Style="{StaticResource FormRowStyle}">
+                        <TextBlock Text="Name" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding NameDirection}" MaxLength="80" AutomationProperties.Name="Name of the app"/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource FormRowStyle}">
+                        <TextBlock Text="Place" Style="{StaticResource FormLabelStyle}"/>
                         <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseCommand}" Margin="8,0,0,0"/>
                         <TextBox Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" VerticalContentAlignment="Center" AutomationProperties.Name="Folder for the app"/>
                     </DockPanel>
 
                     <!-- No GroupName: before the window is shown, WPF puts such a group together with that of a closed dialog -->
-                    <RadioButton IsChecked="{Binding IsSmall}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,14,0,0"
+                    <RadioButton IsChecked="{Binding IsSmall}" Style="{StaticResource FormChoiceStyle}" Margin="0,4,0,0"
                                  Visibility="{Binding OffersSmall, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock TextWrapping="Wrap"><Run Text="Small, "/><Run Text="{Binding SmallSize, Mode=OneWay}"/><Run Text=": needs the .NET 10 Desktop Runtime on that PC" Foreground="{DynamicResource TextSecondaryBrush}"/></TextBlock>
                     </RadioButton>
-                    <RadioButton IsChecked="{Binding IsComplete}" IsEnabled="{Binding OffersComplete}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0">
+                    <RadioButton IsChecked="{Binding IsComplete}" IsEnabled="{Binding OffersComplete}" Style="{StaticResource FormChoiceStyle}" Margin="0,2,0,0">
                         <TextBlock TextWrapping="Wrap"><Run Text="Complete, "/><Run Text="{Binding CompleteSize, Mode=OneWay}"/><Run Text=": works on any PC with Windows 10 or 11" Foreground="{DynamicResource TextSecondaryBrush}"/></TextBlock>
                     </RadioButton>
                     <TextBlock Text="{Binding CompleteProblem}" Style="{StaticResource OptionalHint}" Margin="22,4,0,0"/>
@@ -100,7 +95,7 @@
                     <TextBlock Text="{Binding VariablesText}" Style="{StaticResource OptionalHint}"/>
                     <StackPanel Margin="0,8,0,0" Visibility="{Binding HasSecretVariables, Converter={StaticResource BoolToVisibility}}">
                         <CheckBox IsChecked="{Binding WithSecretValues}" Content="Include these secret values" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.HelpText="{Binding SecretVariablesText}"/>
-                        <TextBlock Text="{Binding SecretVariablesText}" Style="{StaticResource Hint}" Foreground="{DynamicResource WarningBrush}" Margin="22,2,0,0"/>
+                        <TextBlock Text="{Binding SecretVariablesText}" Style="{StaticResource FormHintStyle}" Foreground="{DynamicResource WarningBrush}" Margin="22,2,0,0"/>
                     </StackPanel>
                     <TextBlock Text="{Binding AdministratorText}" Style="{StaticResource OptionalHint}"/>
                     <TextBlock Text="{Binding GapsText}" Style="{StaticResource OptionalHint}"/>

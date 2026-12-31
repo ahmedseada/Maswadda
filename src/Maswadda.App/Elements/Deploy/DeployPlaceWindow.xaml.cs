@@ -13,7 +13,11 @@ public partial class DeployPlaceWindow : Window
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         InitializeComponent();
         DataContext = viewModel;
-        Loaded += (_, _) => MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        Loaded += (_, _) =>
+        {
+            Where.ScrollIntoView(viewModel.Where);
+            MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        };
         Loaded += (_, _) => _ = viewModel.Folder?.LookAsync();
         Closed += (_, _) => Account.Clear();
     }
