@@ -250,7 +250,7 @@ public sealed record ExportedPad(
                 return text.CleanJson(request.Save());
 
             case CanvasItemType.Deploy:
-                return text.CleanJson(DeployElementCore.TextForExport(item.TextContent));
+                return DeployElementCore.WithIisFolders(text.CleanJson(DeployElementCore.TextForExport(item.TextContent)), item.TextContent, text.FolderForOthers);
 
             case CanvasItemType.Calendar or CanvasItemType.Agenda:
                 CalendarElementData calendar = CalendarElementCore.Load(item.TextContent).Data;

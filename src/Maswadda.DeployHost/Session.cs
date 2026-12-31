@@ -10,7 +10,7 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
     private const int MostAtOnce = 64;
 
     private readonly SemaphoreSlim _writing = new(1, 1);
-    private readonly SemaphoreSlim _changing = new(1, 1);
+    private readonly Turns _turns = new();
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _running = new();
 
     /// <param name="ct">Ends the session. A change that runs is taken back first.</param>
@@ -59,16 +59,15 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
     {
         DeployAnswer answer;
         CancellationToken ct = cancel.Token;
-        bool holds = false;
+        Turn? turn = null;
         try
         {
             if (!command.OnlyReads)
             {
-                await _changing.WaitAsync(ct).ConfigureAwait(false);
-                holds = true;
+                turn = await _turns.EnterAsync(command is DeployCommand.Deploy deploy ? work.ReachOf(deploy.Request) : null, ct).ConfigureAwait(false);
             }
 
-            object? result = await DoAsync(id, command, ct).ConfigureAwait(false);
+            object? result = await DoAsync(id, command, turn, ct).ConfigureAwait(false);
             answer = new DeployAnswer(id, Result: result is null ? null : JsonSerializer.SerializeToElement(result, result.GetType(), DeployWire.Json));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -86,11 +85,7 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
         }
         finally
         {
-            if (holds)
-            {
-                _changing.Release();
-            }
-
+            turn?.Dispose();
             _running.TryRemove(id, out _);
             cancel.Dispose();
         }
@@ -109,7 +104,7 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
         }
     }
 
-    private async Task<object?> DoAsync(int id, DeployCommand command, CancellationToken ct)
+    private async Task<object?> DoAsync(int id, DeployCommand command, Turn? turn, CancellationToken ct)
     {
         switch (command)
         {
@@ -126,7 +121,9 @@ internal sealed class Session(Stream pipe, IisWork work, string? problem = null)
             case DeployCommand.Log c:
                 return work.Log(c.Project, c.Limit);
             case DeployCommand.Deploy c:
-                return await work.DeployAsync(c.Request, step => _ = SayQuietlyAsync(new DeployAnswer(id, Step: step)), ct).ConfigureAwait(false);
+                return await work.DeployAsync(c.Request, step => _ = SayQuietlyAsync(new DeployAnswer(id, Step: step)), ct, turn).ConfigureAwait(false);
+            case DeployCommand.FindFolder c:
+                return work.FindFolder(c.Project, c.Name, c.Target, c.Folder);
             case DeployCommand.Switch c:
                 return await work.SwitchAsync(c.Project, c.Version, ct).ConfigureAwait(false);
             case DeployCommand.DeleteVersion c:

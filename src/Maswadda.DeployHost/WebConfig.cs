@@ -182,6 +182,17 @@ internal static partial class WebConfig
         return File.Exists(path) && Module(Load(path))?.Attribute("stdoutLogFile")?.Value is { } output ? Path.GetFileName(output) + "_" : null;
     }
 
+    /// <summary>The same version in another folder: its output shows which of the two IIS started.</summary>
+    public static void RenameOutput(string folder, string name)
+    {
+        string path = Path.Combine(folder, FileName);
+        if (File.Exists(path) && Load(path) is var document && Module(document)?.Attribute("stdoutLogFile") is { } output && Path.GetDirectoryName(output.Value) is { } logs)
+        {
+            output.Value = Path.Combine(logs, "stdout-" + name);
+            Save(document, path);
+        }
+    }
+
     /// <summary>"/shop/app/", as it is written in an address.</summary>
     public static string Href(string applicationPath) =>
         applicationPath == "/" ? "/" : string.Join('/', applicationPath.Split('/').Select(Uri.EscapeDataString)) + "/";

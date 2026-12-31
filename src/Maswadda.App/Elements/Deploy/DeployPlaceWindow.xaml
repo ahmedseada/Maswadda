@@ -76,6 +76,20 @@
                 <TextBlock Text="Address" Style="{StaticResource Label}" Margin="0,14,0,2"/>
                 <TextBlock Text="{Binding Address}" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="Wrap" MinHeight="17" AutomationProperties.LiveSetting="Polite"/>
 
+                <StackPanel DataContext="{Binding Folder}" Visibility="{Binding Converter={StaticResource NullToVisibility}}" Margin="0,14,0,0">
+                    <TextBlock Text="Folder" Style="{StaticResource Label}"/>
+                    <StackPanel>
+                        <elements:DeployFolderTextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" MaxLength="250" FlowDirection="LeftToRight" ToolTip="{Binding Text}" AutomationProperties.Name="Folder in IIS"/>
+                        <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
+                        <TextBlock Text="{Binding MoveText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" Visibility="{Binding MoveText, Converter={StaticResource NullToVisibility}}"/>
+                        <WrapPanel Margin="-6,2,0,0">
+                            <Button Content="Browse…" Command="{Binding BrowseCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="Choose the folder" AutomationProperties.Name="Browse for the folder in IIS"/>
+                            <Button Content="Usual folder" Command="{Binding UsualCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="In the folder of its website" Visibility="{Binding CanBeUsual, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button Content="Folder of this card" Command="{Binding OfCardCommand}" Style="{StaticResource ElementInlineButtonStyle}" ToolTip="In the folder that the card has for all its apps" Visibility="{Binding CanBeOfCard, Converter={StaticResource BoolToVisibility}}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+
                 <TextBlock Text="Application pool" Style="{StaticResource Label}" Margin="0,14,0,4"/>
                 <ComboBox ItemsSource="{Binding Pools}" Text="{Binding Pool, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False" ToolTip="A new name makes a new pool; a pool of the list is shared" AutomationProperties.Name="Application pool"/>
                 <TextBlock Text="{Binding PoolText}" Style="{StaticResource Hint}" Margin="0,4,0,0"/>

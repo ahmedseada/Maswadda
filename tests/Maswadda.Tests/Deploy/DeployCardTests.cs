@@ -389,7 +389,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Equal([(false, "Up to date"), (true, "2 Nov is ready, asks where it goes"), (true, "2 Nov is ready, asks where it goes")], card.Update!.Items.Select(i => (i.Deploys, i.Why.Replace("1 Nov", "2 Nov", StringComparison.Ordinal))));
         Assert.Equal("Deploy 2", card.Update.DoText);
         await RunAsync(card.Update.AcceptCommand);
-        Assert.Equal(["deploy api api/", "deploy web web/"], _iis.Taken().Where(c => c.StartsWith("deploy", StringComparison.Ordinal)));
+        Assert.Equal(["deploy api api/", "deploy web web/"], _iis.Taken().Where(c => c.StartsWith("deploy", StringComparison.Ordinal)).Order());
         Assert.Empty(_dialogs.Asked); // what it showed was the question
         Assert.True(card.DeployAllCommand.CanExecute(null));
     }
@@ -407,7 +407,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         await DeployAllAsync(card);
         Assert.All(card.Rows, r => Assert.Null(r.Reason));
         string[] deploys = ["deploy api Default Web Site/group/api", "deploy web Default Web Site/group/web"];
-        Assert.Equal(identity == IisIdentity.ServiceAccount ? ["create pool both ServiceAccount CORP\\svc", .. deploys] : deploys, _iis.Taken());
+        Assert.Equal(identity == IisIdentity.ServiceAccount ? ["create pool both ServiceAccount CORP\\svc", .. deploys] : deploys, _iis.Taken().Order());
         Assert.Equal(identity == IisIdentity.ServiceAccount ? 1 : 0, asked);
 
         DeployProject Shared(string name) => Project(name) with { Target = new("Default Web Site", "/group/" + name, 80, "", "both") };
@@ -886,7 +886,8 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Null(await cards.ChooseAsync(_pad.Id, near.Id, default));
         _dialogs.Pick = second.Id.ToString("D");
         Assert.Equal(second.Id, await cards.ChooseAsync(_pad.Id, near.Id, default));
-        await _h.Items.DeleteBatchAsync([card]);
+        _h.Board.SelectByIds([card]);
+        await RunAsync(_h.Board.DeleteSelectedCommand);
         await Assert.ThrowsAsync<DeployException>(() => cards.AddVersionAsync(_pad.Id, card, new DeployProject(), new DeployVersion("x", default, "", 0, 0), default));
     }
 
@@ -915,7 +916,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     public async Task TheMenu_HasWhatTheRowHides_AndNothingForASpectator()
     {
         DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
-        Assert.Equal(["deploy.add", "deploy.publishAll", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.variables", "deploy.clear"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
+        Assert.Equal(["deploy.add", "deploy.publishAll", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.iisFolder", "deploy.variables", "deploy.clear"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
         Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.iisFolder", "deploy.log", "deploy.backup", "deploy.settings", "deploy.variables", "deploy.rename", "deploy.place", "deploy.pool", "deploy.folder", "deploy.openFolder",
             "deploy.copyPath", "deploy.copy", "deploy.duplicate", "deploy.clear", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
         await RunAsync(card.Rows[0].DeployCommand);

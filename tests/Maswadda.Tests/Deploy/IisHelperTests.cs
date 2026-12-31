@@ -8,6 +8,7 @@ using Maswadda.App.AppWindows.Export;
 using Maswadda.Application.Deploy;
 using Maswadda.DeployHost;
 using Maswadda.Infrastructure.Deploy;
+using Maswadda.Tests.TestDoubles;
 using Xunit;
 
 namespace Maswadda.Tests.Deploy;
@@ -40,13 +41,41 @@ public sealed class IisHelperTests : IDisposable
     }
 
     [Fact]
+    public async Task ADeployThatWaitsForItsApp_LetsOnlyThoseGoOnThatHaveNothingToDoWithIt()
+    {
+        await using Line line = await Line.OpenAsync(_b.Work);
+        DeployRequest slow = Of("Slow", "/slow", "One"), other = Of("Other", "/other", "Two"), samePool = Of("Same", "/same", "One"), inside = Of("Inside", "/slow/inside", "Three");
+        var answers = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _b.Probe.Slow = ("/slow", answers.Task);
+        Task first = Deploy(slow);
+        await Eventually.TrueAsync(() => _b.Probe.Asked.Count > 0);
+        Task[] waiting = [Deploy(samePool), Deploy(inside)];
+        await Deploy(other).WaitAsync(TimeSpan.FromSeconds(20));
+
+        // Any other change waits for all of them, and a later deploy does not overtake it.
+        Task change = line.Client.AskAsync(new DeployCommand.CreatePool("Late", new IisAccount(IisIdentity.ApplicationPool)), null, default);
+        Task late = Deploy(Of("Last", "/last", "Four"));
+        await Task.Delay(300);
+        Assert.Equal(["Other", "Slow"], _b.Work.Installed().Select(p => p.Name).Order());
+        Assert.DoesNotContain(true, waiting.Append(change).Append(late).Select(t => t.IsCompleted));
+
+        answers.SetResult();
+        await Task.WhenAll([first, .. waiting, change, late]).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(["Inside", "Last", "Other", "Same", "Slow"], _b.Work.Installed().Select(p => p.Name).Order());
+        Assert.All(_b.Work.Installed(), p => Assert.True(File.Exists(Path.Combine(_b.LiveFolder("Default Web Site", p.Target.Path), "App.dll"))));
+
+        DeployRequest Of(string name, string path, string pool) => _b.Request(_b.Net("App"), new DeployTarget("Default Web Site", path, 0, "", pool), name: name);
+        Task Deploy(DeployRequest request) => line.Client.AskAsync(new DeployCommand.Deploy(request), null, default);
+    }
+
+    [Fact]
     public async Task EveryCommand_IsTheSameOnTheOtherSide()
     {
         var binding = new IisBinding("http", "*", 80, "a");
         DeployCommand[] all =
         [
             new DeployCommand.Read(), new DeployCommand.Installed(), new DeployCommand.Status([Guid.NewGuid()]), new DeployCommand.Log(Guid.NewGuid(), 5), new DeployCommand.Changed(Guid.NewGuid()), new DeployCommand.LetSee("a", "/b"),
-            new DeployCommand.Deploy(_b.Request("C:\\x", new DeployTarget("a", "/", 1, "", "p"))), new DeployCommand.Switch(Guid.NewGuid(), "v"), new DeployCommand.DeleteVersion(Guid.NewGuid(), "v"), new DeployCommand.Remove(Guid.NewGuid()),
+            new DeployCommand.Deploy(_b.Request("C:\\x", new DeployTarget("a", "/", 1, "", "p"))), new DeployCommand.FindFolder(Guid.NewGuid(), "a", new DeployTarget("a", "/", 1, "", "p"), "C:\\x"), new DeployCommand.Switch(Guid.NewGuid(), "v"), new DeployCommand.DeleteVersion(Guid.NewGuid(), "v"), new DeployCommand.Remove(Guid.NewGuid()),
             new DeployCommand.CreatePool("p", new IisAccount(IisIdentity.ServiceAccount, "u", "secret")), new DeployCommand.SetPoolAccount("p", new IisAccount(IisIdentity.LocalService)), new DeployCommand.ChangePool("p", PoolAction.Recycle),
             new DeployCommand.CreateSite("s", binding, "p"), new DeployCommand.SetSiteBindings("s", [binding]), new DeployCommand.SetFolder("s", "/", "C:\\x"), new DeployCommand.SetPoolOf("s", "/", "p"), new DeployCommand.ChangeSite("s", SiteAction.Stop),
             new DeployCommand.Variables(Guid.NewGuid()), new DeployCommand.RevealVariable(Guid.NewGuid(), "A"), new DeployCommand.SetVariables(Guid.NewGuid(), [new VariableChange("A", "secret", true, DateTimeOffset.UnixEpoch)]),

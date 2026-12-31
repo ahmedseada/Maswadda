@@ -22,6 +22,12 @@ internal static partial class Names
         "bin", "App_Code", "App_GlobalResources", "App_LocalResources", "App_WebReferences", "App_Data", "App_Browsers", "web.config"
     };
 
+    /// <summary>IIS makes these beside wwwroot, some of them later.</summary>
+    private static readonly HashSet<string> OfInetpub = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "wwwroot", "Maswadda", "history", "logs", "temp", "custerr", "ftproot", "mailroot", "AdminScripts", "bin", "App_Data", "App_Code", "aspnet_client"
+    };
+
     public static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A name for a new website or pool.</summary>
@@ -106,7 +112,12 @@ internal static partial class Names
             ? id : throw new DeployException("This version has a name that cannot be a folder.");
 
     /// <summary>The folder of a project: readable, harmless, and never the same for two projects.</summary>
-    public static string ProjectFolder(string name, Guid id)
+    public static string ProjectFolder(string name, Guid id) => $"{SafeFolder(name)}-{id.ToString("N")[..12]}";
+
+    /// <summary>The same without its number; null when Windows or IIS keeps this name for itself.</summary>
+    public static string? PlainFolder(string name) => SafeFolder(name) is var safe && !Reserved.Contains(safe) && !OfInetpub.Contains(safe) ? safe : null;
+
+    private static string SafeFolder(string name)
     {
         var safe = new StringBuilder();
         foreach (char c in name.Take(40))
@@ -114,7 +125,7 @@ internal static partial class Names
             safe.Append(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-');
         }
 
-        return $"{(safe.ToString().Trim('-') is { Length: > 0 } s ? s : "project")}-{id.ToString("N")[..12]}";
+        return safe.ToString().Trim('-') is { Length: > 0 } s ? s : "project";
     }
 
     /// <summary>A folder of a disk or a share, without tricks: no device path, no "..", no second stream.</summary>
@@ -130,6 +141,22 @@ internal static partial class Names
 
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
     }
+
+    /// <summary>With the whole names of folders that are there: "PROGRA~1" is Program Files.</summary>
+    public static string LongFolder(string folder)
+    {
+        if (!folder.Contains('~', StringComparison.Ordinal) || Path.GetDirectoryName(folder) is not { } above)
+        {
+            return folder;
+        }
+
+        above = LongFolder(above);
+        string name = Path.GetFileName(folder);
+        return Path.Combine(above, Directory.Exists(Path.Combine(above, name)) ? new DirectoryInfo(above).EnumerateFileSystemInfos(name).FirstOrDefault()?.Name ?? name : name);
+    }
+
+    /// <summary>The name of a folder in <c>C:\inetpub</c> that IIS or Maswadda uses.</summary>
+    public static bool IsOfInetpub(string name) => OfInetpub.Contains(name);
 
     public static bool IsIn(string path, string folder) =>
         (Path.TrimEndingDirectorySeparator(path) + "\\").StartsWith(Path.TrimEndingDirectorySeparator(folder) + "\\", StringComparison.OrdinalIgnoreCase);

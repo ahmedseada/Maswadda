@@ -111,7 +111,7 @@ public sealed class DeployPublisherTests : IDisposable
     }
 
     [Fact]
-    public async Task ACancel_EndsTheWholeTree_AndTwoPublishAtMost()
+    public async Task ACancel_EndsTheWholeTree_AndOnlyRoomOrTheSameProjectIsWaitedFor()
     {
         string[] folders = [.. Enumerable.Range(1, 3).Select(i => _folder.AddNode($"app{i}", "\"build\": \"x\""))];
         foreach (string folder in folders)
@@ -119,27 +119,31 @@ public sealed class DeployPublisherTests : IDisposable
             _folder.Add(Path.Combine(folder, "hang.txt"));
         }
 
+        // Room for two on this pretended PC.
+        using var publisher = new DeployPublisher($"{Path.Combine(_folder.Root, "tools")};{Environment.SystemDirectory}", new PublishRoom(4, 16L << 30, () => 12L << 30));
         using var cancel = new CancellationTokenSource();
-        PublishTestFolder.Lines[] lines = [new(), new(), new()];
+        PublishTestFolder.Lines[] lines = [new(), new(), new(), new()];
         List<Task> all = [];
         for (int i = 0; i < 3; i++)
         {
-            all.Add(_folder.Publisher.PublishAsync(new PublishRequest(folders[i], string.Empty, _folder.New($"{i}")), lines[i], cancel.Token));
+            all.Add(publisher.PublishAsync(new PublishRequest(folders[i], string.Empty, _folder.New($"{i}")), lines[i], cancel.Token));
             await Eventually(() => lines[i].All.Count > 0);
         }
 
         await Eventually(() => lines.Count(l => l.All.Contains("hanging")) == 2);
-        Assert.Equal(["Waiting until another project is published…"], lines[2].All);
-        Assert.Contains("already", (await Assert.ThrowsAsync<DeployException>(() => _folder.PublishAsync(folders[0], string.Empty, "again"))).Message, StringComparison.Ordinal);
+        Assert.Equal(["Waiting for its turn: 2 builds keep the processors busy…"], lines[2].All);
+        Task again = publisher.PublishAsync(new PublishRequest(folders[0], string.Empty, _folder.New("again")), lines[3], cancel.Token);
+        await Eventually(() => lines[3].All.Count > 0);
+        Assert.Equal(["Waiting until the publish of it that is going on is done…"], lines[3].All);
 
         var watch = Stopwatch.StartNew();
         await cancel.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll(all));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([.. all, again]));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20));
 
         // The places are free again, and no program holds the folders.
         folders.ToList().ForEach(f => File.Delete(Path.Combine(f, "hang.txt")));
-        await _folder.PublishAsync(folders[2], string.Empty, "after");
+        await _folder.PublishAsync(folders[2], string.Empty, "after", with: publisher);
         Directory.Delete(folders[0], recursive: true);
     }
 

@@ -6,7 +6,8 @@ namespace Maswadda.Application.Deploy;
 /// <param name="Environment">One of <see cref="PublishChoices.Environments"/>.</param>
 /// <param name="Destination">A new, empty folder that gets only what is published.</param>
 /// <param name="Variables">Environment variables for the build. An npm project has them in its result for good.</param>
-public sealed record PublishRequest(string Source, string Environment, string Destination, IReadOnlyList<VariableChange>? Variables = null);
+/// <param name="Waits">Told, on any thread, what the publish waits for, and null when it goes on. Never told when it does not wait.</param>
+public sealed record PublishRequest(string Source, string Environment, string Destination, IReadOnlyList<VariableChange>? Variables = null, IProgress<string?>? Waits = null);
 
 /// <summary>What can be chosen before publishing.</summary>
 /// <param name="Name">A name for the project.</param>
@@ -18,7 +19,7 @@ public interface IDeployPublisher
 {
     Task<PublishChoices> LookAsync(string source, CancellationToken ct = default);
 
-    /// <summary>A cancel ends the command and everything it started.</summary>
+    /// <summary>Several can be asked for at once: they are built together or beside each other. A cancel ends the command and everything it started.</summary>
     Task PublishAsync(PublishRequest request, IProgress<string> output, CancellationToken ct = default);
 }
 
@@ -85,17 +86,26 @@ public sealed record IisAccount(IisIdentity Identity, string UserName = "", stri
 
 /// <param name="From">The files of the version: a folder, or the zip file of a packed one. See <see cref="DeployVersion.FilesIn"/>.</param>
 /// <param name="Variables">What the card wants to be set. What is set in IIS already stays, unless this was said later.</param>
-public sealed record DeployRequest(Guid ProjectId, string Name, DeployKind Kind, DeployVersion Version, string From, DeployTarget Target, IReadOnlyList<VariableChange>? Variables = null);
+/// <param name="Folder">The very folder that IIS runs the app from. Null for the one it has now, or the usual one of a new place; empty for the usual one again.</param>
+public sealed record DeployRequest(Guid ProjectId, string Name, DeployKind Kind, DeployVersion Version, string From, DeployTarget Target, IReadOnlyList<VariableChange>? Variables = null, string? Folder = null);
+
+/// <summary>What a deploy would do with a folder. Nothing was changed to find it out.</summary>
+/// <param name="Folder">The very folder that the app would run from.</param>
+/// <param name="Problem">Why the helper refuses it, in words for the user; null when it can be used.</param>
+/// <param name="From">Where the app runs now, when the next deploy moves it; null when it stays or is new.</param>
+public sealed record DeployFolderAnswer(string Folder, string? Problem = null, string? From = null);
 
 /// <summary>What a computer's IIS holds of one project, written by the helper, so that a newer copy of the card finds it again.</summary>
 /// <param name="Versions">What is still installed there, newest first: the live one and the backup. A computer with an older helper can have one more.</param>
 /// <param name="Backup">The last working version, which can go back; null when there is none.</param>
 /// <param name="WasThere">The one of the versions that no Deploy card made: what was at the place before Maswadda. Its files are never changed.</param>
 /// <param name="TheirPool">The application pool that <paramref name="WasThere"/> ran in, and goes back to.</param>
+/// <param name="Folder">The folder that the live version is in.</param>
 public sealed record InstalledProject(Guid ProjectId, string Name, DeployKind Kind, DeployTarget Target, string LiveVersion, IReadOnlyList<DeployVersion> Versions,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Backup = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WasThere = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TheirPool = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TheirPool = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder = null)
 {
     /// <summary>The application pool that runs it now. <see cref="Target"/> has that of the next deploy.</summary>
     [JsonIgnore]
@@ -146,6 +156,10 @@ public interface IIisManager
     /// is kept as the backup, the only one: the last version that worked.
     /// </summary>
     Task<DeployStatus> DeployAsync(DeployRequest request, IProgress<string>? steps = null, CancellationToken ct = default);
+
+    /// <summary>Which folder a deploy to this place would use, and whether it can. It is asked again, and refused, by the deploy itself.</summary>
+    /// <param name="folder">See <see cref="DeployRequest.Folder"/>.</param>
+    Task<DeployFolderAnswer> FindFolderAsync(Guid projectId, string name, DeployTarget target, string? folder = null, CancellationToken ct = default);
 
     /// <summary>Puts the backup back. What ran until then becomes the backup, unless it did not work.</summary>
     Task<DeployStatus> SwitchAsync(Guid projectId, string versionId, CancellationToken ct = default);

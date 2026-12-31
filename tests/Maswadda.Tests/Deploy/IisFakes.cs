@@ -27,6 +27,9 @@ internal sealed partial class FakeIis : IIisStore
     /// <summary>The name of a step, for example "CreateSite"; it fails once.</summary>
     public string? FailAt { get; set; }
 
+    /// <summary>Told before each step.</summary>
+    public Action<string>? Before { get; set; }
+
     /// <summary>The processes of each pool, as IIS counts them, with the applications that each of them knows.</summary>
     public List<FakeWorker> Processes { get; } = [];
 
@@ -39,9 +42,9 @@ internal sealed partial class FakeIis : IIisStore
     /// <summary>What was asked while a process from before still lived.</summary>
     public int AskedTooEarly { get; private set; }
 
-    public FakeIis WithDefaultSite()
+    public FakeIis WithDefaultSite(string? folder = null)
     {
-        Sites.Add(new StoredSite("Default Web Site", _ids++, IisRunState.Started, [new("http", "*", 80, "")], [new("/", "DefaultAppPool", @"C:\inetpub\wwwroot")]));
+        Sites.Add(new StoredSite("Default Web Site", _ids++, IisRunState.Started, [new("http", "*", 80, "")], [new("/", "DefaultAppPool", folder ?? @"C:\inetpub\wwwroot")]));
         return this;
     }
 
@@ -184,6 +187,7 @@ internal sealed partial class FakeIis : IIisStore
     private void Do(string step)
     {
         Calls.Add(step);
+        Before?.Invoke(step);
         if (FailAt == step)
         {
             FailAt = null;
@@ -292,6 +296,9 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
     /// <summary>The app never answers.</summary>
     public bool Hangs { get; set; }
 
+    /// <summary>The app at this path answers only then.</summary>
+    public (string Path, Task Until)? Slow { get; set; }
+
     /// <summary>With such a web.config the app ends when it starts.</summary>
     public Func<string, bool> EndsWith { get; set; } = _ => false;
 
@@ -332,6 +339,11 @@ internal sealed class FakeProbe(FakeIis iis) : IProbe
         if (_ends)
         {
             return new ProbeAnswer(500, "500.30");
+        }
+
+        if (Slow is { } slow && address.AbsolutePath.TrimEnd('/') == slow.Path)
+        {
+            await slow.Until.WaitAsync(ct);
         }
 
         if (Hangs)
@@ -421,6 +433,7 @@ internal sealed class IisWorkbench : IDisposable
     public IisWorkbench()
     {
         Places = new DeployPlaces(Path.Combine(Root, "Maswadda"), Path.Combine(Root, "Data", "Deploy"));
+        Iis = new FakeIis().WithDefaultSite(Directory.CreateDirectory(WwwRoot).FullName);
         Probe = new FakeProbe(Iis);
         Work = NewWork();
         Work.Open();
@@ -430,7 +443,10 @@ internal sealed class IisWorkbench : IDisposable
 
     public DeployPlaces Places { get; }
 
-    public FakeIis Iis { get; } = new FakeIis().WithDefaultSite();
+    /// <summary>The folder of Default Web Site.</summary>
+    public string WwwRoot => Path.Combine(Root, "wwwroot");
+
+    public FakeIis Iis { get; }
 
     public FakeRights Rights { get; } = new();
 
@@ -450,6 +466,9 @@ internal sealed class IisWorkbench : IDisposable
     public FakeComputer Computer { get; } = new();
 
     public IisWork Work { get; private set; }
+
+    /// <summary>False as with the folder of the app on another drive than Maswadda's.</summary>
+    public bool IsOneDisk { get; set; } = true;
 
     public long FreeSpace { get; set; } = long.MaxValue;
 
@@ -486,7 +505,26 @@ internal sealed class IisWorkbench : IDisposable
 
     public string LiveFolder(string site, string path) => Iis.Sites.Single(s => s.Name == site).At(path)!.Folder;
 
+    /// <summary>The project's folder of Maswadda, with its output and the copies of what was there before.</summary>
+    public string OwnFolder(Guid project) => Directory.GetDirectories(Places.Installed, $"*-{project.ToString("N")[..12]}").Single();
+
+    /// <summary>The folder of a version, as the list says.</summary>
+    public string FolderOf(Guid project, string version)
+    {
+        InstalledEntry entry = new InstalledList(Places, Rights).Find(project)!;
+        return Path.Combine(entry.Homes?.GetValueOrDefault(version) ?? Path.Combine(Places.Installed, entry.Folder), entry.Folders[version]);
+    }
+
+    /// <summary>The versions whose files are there. Nothing else may be left in the project's folder of Maswadda.</summary>
+    public string[] VersionsOf(Guid project)
+    {
+        InstalledEntry entry = new InstalledList(Places, Rights).Find(project)!;
+        Dictionary<string, string> all = entry.Folders.Keys.Where(v => Directory.Exists(FolderOf(project, v))).ToDictionary(v => FolderOf(project, v), v => v, StringComparer.OrdinalIgnoreCase);
+        Xunit.Assert.DoesNotContain(Directory.EnumerateDirectories(OwnFolder(project)), f => Path.GetFileName(f) != "logs" && !all.ContainsKey(f));
+        return [.. all.Values.Order(StringComparer.Ordinal)];
+    }
+
     public void Dispose() => Directory.Delete(Root, recursive: true);
 
-    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, Caller, Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer, _ => FreeSpace);
+    private IisWork NewWork() => new(Iis, Places, Rights, Accounts, Caller, Probe, Events, TimeProvider.System, TakenPorts.Contains, Patience, Computer, _ => FreeSpace, (_, _) => IsOneDisk);
 }

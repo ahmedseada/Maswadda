@@ -133,15 +133,17 @@ public sealed partial class DeployCardTests
 
         _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         DeployRow shop = Row("Shop"), billing = Row("Billing");
+        _publisher.Waits = r => r.Source == billing.Project.Source ? "Waits for Shop: both build Common" : null;
         Task first = RunAsync(shop.PublishCommand);
         await Eventually.TrueAsync(() => shop.IsBusy);
         Assert.Equal(("Updating Shop", false), (card.UpdateText, card.HasUpdates));
         Task second = RunAsync(billing.PublishCommand);
         await Eventually.TrueAsync(() => billing.PublishWay.State == DeployWayState.Next && card.UpdateTip.EndsWith("waiting", StringComparison.Ordinal));
         Assert.Equal(("Updating 1 of 2", "1 running, 1 waiting"), (card.UpdateText, card.UpdateTip));
-        Assert.Equal(("Publish next", DeployWayState.Next), (billing.PublishWay.Text, billing.PublishWay.State));
+        Assert.Equal(("Publish next", DeployWayState.Next, "Waits for Shop: both build Common"), (billing.PublishWay.Text, billing.PublishWay.State, billing.Step));
         await RunAsync(shop.CancelCommand);
         await first;
+        _publisher.Turn.SetResult();
         await Eventually.TrueAsync(() => card.UpdateText == "Updating 2 of 2");
         _publisher.Gate.SetResult();
         await second;
@@ -310,11 +312,14 @@ public sealed partial class DeployCardTests
             Task publish = RunAsync(card.Rows.Single(r => r.Name == "Shop").PublishCommand);
             await Eventually.TrueAsync(() => card.Rows.Any(r => r.IsBusy));
             await RunAsync(card.Rows.Single(r => r.Name == "Shop").DeployWayCommand);
+            _publisher.Waits = r => r.Source.EndsWith("Billing", StringComparison.Ordinal) ? "Waits for Shop: both build Common" : null;
             Task next = RunAsync(card.Rows.Single(r => r.Name == "Billing").PublishCommand);
             await SaveAsync(card, "3-updating", 480, 900);
             await SaveAsync(card, "3-updating", 320, 900);
             _publisher.Gate.SetResult();
+            _publisher.Turn.TrySetResult();
             await Task.WhenAll(publish, next);
+            _publisher.Waits = _ => null;
             await Eventually.TrueAsync(() => card.Rows.All(r => !r.IsBusy && r.Then is null));
 
             DeployRow reports = card.Rows.Single(r => r.Name == "Reports");
@@ -338,6 +343,18 @@ public sealed partial class DeployCardTests
             }
 
             reports.OpenStop = DeployPlaceInLine.None;
+            _iis.Folders = (_, target, folder) => folder is @"C:\Windows\reports" ? new(folder, "Windows is in this folder. Choose another one.")
+                : new(folder is { Length: > 0 } ? folder : $@"C:\inetpub\wwwroot{target.Path.Replace('/', '\\')}", null, folder is { Length: > 0 } ? @"C:\inetpub\wwwroot\reports" : null);
+            foreach ((string typed, string name) in new[] { (@"C:\Windows\reports", "refused"), (@"D:\Apps\reports", "moves") })
+            {
+                reports.OpenStop = DeployPlaceInLine.Live;
+                reports.Facts!.Single(f => f.Box is not null).Box!.Text = typed;
+                await Task.Delay(600);
+                await SaveAsync(card, $"4-folder-{name}", 480, 760);
+                await SaveAsync(card, $"4-folder-{name}", 320, 860);
+                reports.OpenStop = DeployPlaceInLine.None;
+            }
+
             card.Apps.Choose(card.Rows[0], isRange: false);
             card.Apps.Choose(card.Rows.Single(r => r.Name == "Files"), isRange: false);
             await SaveAsync(card, "5-chosen", 480, 760);

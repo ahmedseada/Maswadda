@@ -6,8 +6,11 @@ namespace Maswadda.DeployHost;
 /// <param name="Folder">The name of the project's folder.</param>
 /// <param name="Folders">The name of each version's folder in it, by the version's id.</param>
 /// <param name="Before">What was at this place before, when it was not ours; it comes back when the project is removed.</param>
+/// <param name="Homes">The folder that a version's folder is in, by the version's id, when that is not the project's folder.</param>
+/// <param name="Place">The one folder that IIS is to run the project from; null for what an earlier helper deployed. No other project gets it.</param>
+/// <param name="Leftover">There is something of the project in <paramref name="Place"/> that is no version, for example half a copy, and that may be deleted.</param>
 /// <param name="Times">When the files of a version were complete, by its id. Helpers before did not note it.</param>
-internal sealed record InstalledEntry(InstalledProject Project, string Folder, IReadOnlyDictionary<string, string> Folders, StoredApplication? Before = null, IReadOnlyDictionary<string, VersionTimes>? Times = null)
+internal sealed record InstalledEntry(InstalledProject Project, string Folder, IReadOnlyDictionary<string, string> Folders, StoredApplication? Before = null, IReadOnlyDictionary<string, VersionTimes>? Times = null, IReadOnlyDictionary<string, string>? Homes = null, string? Place = null, bool Leftover = false)
 {
     /// <summary>The one version to go back to. Helpers before had no word for it and kept two: then it is the newest that is not live.</summary>
     public string? Backup => Project.Backup is { } backup && backup != Project.LiveVersion && Project.Versions.Any(v => v.Id == backup)
@@ -110,7 +113,8 @@ internal sealed class InstalledList(DeployPlaces places, IRights rights)
     }
 
     private static bool IsSound(InstalledEntry entry) =>
-        IsName(entry.Folder) && entry.Folders.Values.All(IsName) && entry.Project.Versions.All(v => entry.Folders.ContainsKey(v.Id)) && entry.Project.Target is not null;
+        IsName(entry.Folder) && entry.Folders.Values.All(IsName) && entry.Project.Versions.All(v => entry.Folders.ContainsKey(v.Id)) && entry.Project.Target is not null
+        && (entry.Homes?.Values ?? []).Append(entry.Place).OfType<string>().All(h => Path.IsPathFullyQualified(h) && !h.StartsWith(@"\\", StringComparison.Ordinal));
 
     private static bool IsName(string name) => name.Length > 0 && Path.GetFileName(name) == name && name is not ("." or "..") && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
 

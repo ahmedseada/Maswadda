@@ -44,6 +44,16 @@ public sealed partial class DeployElementViewModel
             Group = ActionGroups.Edit, Order = 2, IsChecked = CurrentList.PublishFolder.Length == 0, ToolTip = "The files in the folder stay as they are"
         }).Build();
 
+    public const string IisFolderTip = "Each app of the card gets a folder with its name in it. An app that runs already moves there with its next deploy.";
+
+    /// <summary>Where IIS runs the apps of the card from, when an app has no folder of its own.</summary>
+    public IReadOnlyList<ActionDescriptor> IisFolderChoices => new ActionList()
+        .Add("deploy.iisFolder.choose", ElementCore.Data.IisFolder is null ? "Choose a Folder…" : "Change…", Act(ChooseIisFolderAsync, "Folder in IIS"), ActionGroups.Edit, 0, iconKey: "IconFolder", toolTip: ElementCore.Data.IisFolder ?? IisFolderTip)
+        .Add(new ActionDescriptor("deploy.iisFolder.usual", "Usual Folder", Act(() => ApplyAsync(core => core.SetIisFolder(null)), "Folder in IIS"))
+        {
+            Group = ActionGroups.Edit, Order = 1, IsChecked = ElementCore.Data.IisFolder is null, ToolTip = "In the folder of its website, such as C:\\inetpub\\wwwroot\\shop"
+        }).Build();
+
     /// <summary>As the environments of an Environment card: each list has its own apps, places and publish folder.</summary>
     public IReadOnlyList<ActionDescriptor> ListChoices
     {
@@ -150,6 +160,60 @@ public sealed partial class DeployElementViewModel
         await ApplyAsync(core => core.ChangeList(core.Current.Id, l => l with { PublishFolder = folder }));
         Notice = null;
     }
+
+    private async Task ChooseIisFolderAsync()
+    {
+        if (PickFolder("Choose the folder in IIS for the apps of this card") is not { } folder)
+        {
+            return;
+        }
+
+        // The helper can say it only for an app with a place. Each app shows its own answer under Live.
+        Notice = null;
+        if (Rows.FirstOrDefault(r => (r.Installed?.Target ?? r.Project.Target) is not null) is { } row
+            && await FindFolderAsync(row, (row.Installed?.Target ?? row.Project.Target)!, Path.Combine(folder, DeployNames.FolderFrom(row.Name))) is { Problem: { } problem })
+        {
+            Notice = problem;
+            return;
+        }
+
+        await ApplyAsync(core => core.SetIisFolder(folder));
+    }
+
+    /// <summary>The folder of an app in that of the card; null when the card has none.</summary>
+    internal string? IisFolderInCard(DeployProject project) => ElementCore.IisFolderOf(project with { IisFolder = null });
+
+    /// <param name="target">Where it goes; null for where it is.</param>
+    internal DeployIisFolderBox FolderBoxOf(DeployRow row, bool saves, Func<DeployTarget?>? target = null)
+    {
+        DeployTarget? now = row.Installed?.Target ?? row.Project.Target;
+        return new DeployIisFolderBox(row.Project.IisFolder, IisFolderInCard(row.Project), row.Installed?.Folder,
+            async folder => (target is null ? now : target()) is { } at ? await FindFolderAsync(row, at, folder) : null,
+            () => PickFolder($"Choose the folder that IIS runs {row.Name} from"), saves ? wish => TakeFolderAsync(row.Project.Id, wish) : null, ex => Report("Folder in IIS", ex));
+    }
+
+    /// <summary>Null when IIS was not asked yet or can't say it; the deploy asks again in any case.</summary>
+    private async Task<DeployFolderAnswer?> FindFolderAsync(DeployRow row, DeployTarget target, string? folder)
+    {
+        if (Runs is not { IsConnected: true, Iis: { } iis })
+        {
+            return null;
+        }
+
+        try
+        {
+            (Guid id, string name) = (row.Project.Id, row.Project.Name);
+            return await Task.Run(() => iis.FindFolderAsync(id, name, target, folder));
+        }
+        catch (DeployException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>It counts from the next deploy.</summary>
+    private Task TakeFolderAsync(Guid project, DeployFolderWish wish) =>
+        CanUse && ElementCore.Find(project) is { } now ? ApplyAsync(core => core.Put(now with { IisFolder = wish.Folder })) : Task.CompletedTask;
 
     private Task<string?> ProblemOfAsync(DeployFolder folder, IReadOnlyList<DeployProject> projects) => Runs?.Folder is not { } check ? Task.FromResult<string?>("This Maswadda has no part that fills publish folders.")
         : Task.Run(() => projects.Select(p => check.ProblemOf(folder.Root, folder.Name, p.Id, p.Source)).FirstOrDefault(p => p is not null));
@@ -309,19 +373,29 @@ public sealed partial class DeployElementViewModel
 
     // ---------------------------------------------------------------- IIS, for all and for the place of one
 
+    /// <summary>Asks all questions first, and then starts or stops them together.</summary>
     private async Task ToggleAllAsync(IReadOnlyList<DeployRow> rows, bool stops)
     {
+        Notice = null;
+        List<DeployToggle> all = [];
+        HashSet<string> pools = new(StringComparer.OrdinalIgnoreCase);
         foreach (DeployRow row in rows.Where(r => r.WhyNotInIis is null && r.IsUp == stops).ToList())
         {
+            // One that shares a pool with the one before is asked about, stopped and started with it.
+            if (row.WhyNotInIis is null && row.Installed is { } installed && (pools.Add(installed.LivePool) || installed.Target.Path == "/") && await AskToggleAsync(row, stops) is { } toggle)
+            {
+                all.Add(toggle);
+            }
+
             if (IsDisposed || !CanUse)
             {
                 return;
             }
+        }
 
-            if (row.WhyNotInIis is null && row.IsUp == stops) // one that shares a pool with the one before is done with it
-            {
-                await ToggleAsync(row, stops);
-            }
+        if (all.Count > 0)
+        {
+            await ToggleAsync(all, stops);
         }
     }
 
@@ -339,7 +413,7 @@ public sealed partial class DeployElementViewModel
             runs.Choose(now.Id);
             await ApplyAsync(core =>
             {
-                core.Put(now with { Target = place.Target });
+                core.Put(now with { Target = place.Target, IisFolder = place.Folder is { } wish ? wish.Folder : now.IisFolder });
                 if (place.Account is { } account)
                 {
                     core.SetAccount(place.Target.Pool, account.Identity, account.UserName);

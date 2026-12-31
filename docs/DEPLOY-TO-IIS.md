@@ -31,10 +31,12 @@ Click a stop to see and change what belongs to it:
    projects of an Environment card. The card finds out what each one is; a folder that is published already is taken as it is.
    They are on the card at once. Adding builds nothing.
 2. Choose **Update** at the top. It lists what waits, with a tick for the publish and one for the deploy of each app, and why. Take out what you
-   don't want, or show the rest to do it once more. Nothing starts before you choose the button under the list. A deploy starts as soon as its own
-   publish is done, and an app that fails doesn't stop the others.
+   don't want, or show the rest to do it once more. Nothing starts before you choose the button under the list. Apps are built and deployed at the
+   same time where that is safe ([what goes together](#what-is-published-at-the-same-time)). A deploy starts as soon as its own publish is done, and
+   an app that fails doesn't stop the others.
 
    For one app, choose **Publish** or **Deploy** on its line. While it builds, a click on **Deploy** lets the deploy follow; another click takes that back.
+   One that has to wait says **Publish next**, and for what. **Cancel** takes it out.
    **Publish All** in the **…** menu builds every app and doesn't touch IIS.
 
    Or choose **Publish** in an Environment card: the project goes into the Deploy card of the pad.
@@ -52,6 +54,25 @@ Choose one in the **…** menu of the card, for all apps, or under **Published**
 also copied to `<publish folder>\<name of the app>`, also when you publish from the Environment card. The card keeps its own copy of the
 newest publish. Renaming an app renames its folder there, if the card made it. If the copy fails, the card says why
 and the version is still in the card. The path stays on this PC: an export or a shared card doesn't have it.
+
+### What is published at the same time
+
+| Projects | How |
+|---|---|
+| .NET projects that share libraries, with the same configuration | The libraries are built once for all of them, then the projects at the same time |
+| Projects that share nothing: other solutions, npm and Angular beside .NET | At the same time |
+| The same project twice, two projects of one npm workspace, or one .NET solution in two configurations | One after the other, because they write the same files |
+| .NET projects with something special: a target or program of your own in the project files, native AOT, Blazor WebAssembly, an own output folder | Alone, as `dotnet publish` does it. Those that share its libraries wait |
+
+How many are built at once depends on the processors and the free memory of the PC, and builds run with a lower priority, so the PC stays usable.
+With little free memory it is one at a time. A build that fails or is cancelled stops no other one. When a shared library does not build, only the
+projects that need it fail, each with the compiler's error. The published files are the same as from a publish alone. All of this
+is true for **Publish** in an Environment card too.
+
+**Update** and **Deploy All…** put each app on IIS as soon as it is ready, and one that fails does not stop the others. The files
+are copied and IIS is changed for one project after another: each change can be taken back only while nobody else changes IIS. The first
+answers of the apps, which take longest, are waited for together, but not for apps that share a pool or are inside each other. Something else that you do in IIS on
+the card meanwhile waits until these deploys are done.
 
 ### Clear what was published
 
@@ -210,11 +231,47 @@ that folder too, with its `web.config`, until the next deploy. Apps that share a
 read the other's. Give an app with a password a pool of its own. An export holds only the names of secrets, unless you tick
 **Include these secret values**.
 
+## Where the files go
+
+| The app is | Its usual folder |
+|---|---|
+| Under a website, such as `/shop` in Default Web Site | `C:\inetpub\wwwroot\shop`: the website's folder, wherever it is, and then the address of the app |
+| At a website of its own, or below one that a Deploy card made | `C:\inetpub\Shop`, beside wwwroot |
+
+The app runs from exactly this folder, and it is the same one after every deploy. If somebody else's files are in it already, they stay, and
+the app gets a folder beside wwwroot, with a number behind its name when that one is taken too.
+
+You can choose another folder. For all apps of the card: **…** at the top, **Folder in IIS**; each app gets a folder with its name in it. For one
+app: click **Live** and type its **Folder**, or **Browse…**; the window that asks where a new app goes has it too. **Usual folder** goes back. It may
+be on another drive. An app stays where it is until you choose something else, and moves with its next deploy.
+
+Refused, each with the reason:
+
+- a whole drive, Windows, Program Files and ProgramData, the folders of IIS itself, and Maswadda's own;
+- the folder of another app or website, and one in it or around it;
+- a folder that a website would show at another address than the app's own;
+- a network folder, a link, a drive that can be taken out, or one that is not NTFS;
+- a folder with files that no Deploy card put there.
+
+What is behind it:
+
+- A new version first runs from `C:\inetpub\Maswadda`, outside every website, while the one before is still in the folder. When it answers, the
+  files from before become the backup in `C:\inetpub\Maswadda`, the new ones go into the folder, and IIS goes there. So the app starts twice in a
+  deploy, IIS always has a complete folder, and other apps in its pool are not stopped but get new processes twice.
+- If the files cannot go in, for example because an editor has one open, or the PC goes off, the app runs on from `C:\inetpub\Maswadda`. The card
+  says so, and the next deploy tries again.
+- A version that does not start leaves the one before in the folder, so **Restore** is back at once.
+- The backup, half copies and the output of the apps are never in a website's folder. An app's own folder is closed for everybody but
+  administrators and its pool. It is closed for the pool too until IIS has the app at its address, and again before IIS loses it.
+- An app that an earlier Maswadda deployed runs on where it is, and moves with its next deploy. A card exported by an earlier Maswadda does not
+  know this: export it again before you use it on the same server.
+- When you remove an app, files that somebody added to its folder after the deploy stay there, for administrators only.
+
 ## Open its folder in IIS
 
 Point at an app and choose the folder button, click **Live** and **Open** beside its folder, or use **Open Folder in IIS** in its menu. It opens the folder that IIS runs the app from.
 Deployed folders are closed for everybody but administrators and the app's pool, so the click lets your Windows user read this one folder.
-Every deploy makes a new folder, which is closed again until you click. To change files there, Windows asks for an administrator.
+Every deploy closes the folder again until you click. To change files there, Windows asks for an administrator.
 
 ## Update
 
@@ -227,7 +284,7 @@ You can deploy the version that IIS has already, as often as you like. Choose th
 **Deploy Again…**. The question of the first deploy opens with the place and the pool it has now, and
 you can change them, the account and the variables. **Update** has a tick for each such app when you show the rest.
 
-- The files go into a clean folder, so nothing of the old one is mixed in. IIS goes to the new folder, and only then the old one is deleted.
+- The files go into a clean folder, so nothing of the old one is mixed in. The old files are deleted only when the new ones have run.
 - If the copy fails, or the app worked before and does not start now, what ran before goes on.
 - Files that somebody changed or added in the live folder since the deploy are lost. The question and the update say how many there are and name some, and the update asks once more before it loses them.
 - The backup stays as it is. It is not replaced by a copy of the same version.

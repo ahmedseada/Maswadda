@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Deploy;
 
@@ -6,8 +7,15 @@ namespace Maswadda.App.Elements;
 /// <summary>The update of several apps: shows what it would do, and does it. A deploy follows as soon as its own publish is done.</summary>
 public sealed partial class DeployElementViewModel
 {
-    /// <summary>IIS takes one deploy at a time from this card, so that two apps never make the same pool or website together.</summary>
-    private readonly SemaphoreSlim _deploying = new(1, 1);
+    /// <summary>The helper takes a limited number of questions at the same time.</summary>
+    private const int MostDeploys = 8;
+
+    private readonly SemaphoreSlim _deploying = new(MostDeploys, MostDeploys);
+
+    /// <summary>The deploys that began and are not over, also of another update.</summary>
+    private readonly List<GoingDeploy> _goingDeploys = [];
+
+    private sealed record GoingDeploy(DeployRow Row, DeployPlace Place, Task<bool> Done);
 
     private DeployUpdate? _update;
 
@@ -61,6 +69,7 @@ public sealed partial class DeployElementViewModel
         DeployRow[] publishes = [.. update.Items.Where(i => i.Publishes).Select(i => i.Row)];
         DeployUpdateItem[] deploys = [.. update.Items.Where(i => i.Deploys)];
         List<(DeployRow Row, DeployPlace Place)> placed = [];
+        IReadOnlyList<IisSite> sites = [];
         if (deploys.Length > 0)
         {
             if (!await ConnectAsync() || !deploys.All(i => IsReady(i.Row.Project)) || !await MayLoseAsync(deploys) || Runs?.Iis is not { } iis)
@@ -69,6 +78,7 @@ public sealed partial class DeployElementViewModel
             }
 
             IisPicture picture = await Task.Run(() => iis.ReadAsync());
+            sites = picture.Sites;
             foreach (DeployUpdateItem item in deploys)
             {
                 // A place that the card knows needs no window, unless a password belongs to it or something else is there on this computer.
@@ -91,7 +101,12 @@ public sealed partial class DeployElementViewModel
         CloseUpdate(update);
         Dictionary<DeployRow, DeployRun?> before = publishes.ToDictionary(r => r, r => r.Run);
         Task publishing = PublishAllAsync(publishes);
-        await Task.WhenAll([publishing, .. placed.Select(p => DeployAfterAsync(p.Row, before.TryGetValue(p.Row, out DeployRun? run) ? PublishedAsync(p.Row, run, publishing) : null, p.Place))]);
+        ConcurrentQueue<string> left = [];
+        await Task.WhenAll([publishing, .. placed.Select(p => DeployAfterAsync(p.Row, before.TryGetValue(p.Row, out DeployRun? run) ? PublishedAsync(p.Row, run, publishing) : null, p.Place, sites, left))]);
+        if (!left.IsEmpty && !IsDisposed)
+        {
+            Notice = string.Join(' ', left); // at the end: the others clear it when they begin
+        }
     }
 
     /// <summary>The sheet names what is lost. What no backup keeps is asked once more.</summary>
@@ -103,7 +118,7 @@ public sealed partial class DeployElementViewModel
             $"{string.Join("\n\n", lost)}\n\nIIS has {(lost.Length == 1 ? "this version" : "these versions")} already, so no backup is made of these files.", "Deploy again", DialogTone.Danger);
     }
 
-    /// <summary>Waits for the publish that starts now, also when it stands in line first.</summary>
+    /// <summary>Waits for the publish that starts now, also when it has to wait for another one first.</summary>
     /// <param name="before">The run that the app had before.</param>
     /// <param name="all">All publishes of this update; it ends when one never starts.</param>
     private async Task<bool> PublishedAsync(DeployRow row, DeployRun? before, Task all)
@@ -149,44 +164,90 @@ public sealed partial class DeployElementViewModel
         else if (row.Run is { IsOver: false } run && await ConnectAsync() && IsReady(row.Project) && await AskPlaceAsync(row, always: false) is { } place)
         {
             var never = new TaskCompletionSource();
-            _ = Guard("Deploy", () => DeployAfterAsync(row, PublishedAsync(row, null, never.Task), place));
+            IReadOnlyList<IisSite> sites = Runs?.Picture?.Sites ?? [];
+            _ = Guard("Deploy", () => DeployAfterAsync(row, PublishedAsync(row, null, never.Task), place, sites, []));
         }
     }
 
-    /// <summary>Puts the app on IIS when its publish went well, its turn has come and the user did not leave the deploy out meanwhile.</summary>
+    /// <summary>
+    /// Puts the app on IIS as soon as its publish went well, whatever becomes of the others, unless the user leaves the deploy out meanwhile.
+    /// It waits only for one before it that makes the pool or the website that it is going to use too.
+    /// </summary>
     /// <param name="publish">Null when the version is there already.</param>
-    private async Task<bool> DeployAfterAsync(DeployRow row, Task<bool>? publish, DeployPlace place)
+    /// <param name="sites">The websites that IIS has.</param>
+    /// <param name="left">Gets what was not deployed because of another app.</param>
+    private async Task<bool> DeployAfterAsync(DeployRow row, Task<bool>? publish, DeployPlace place, IReadOnlyList<IisSite> sites, ConcurrentQueue<string> left)
     {
-        row.Then = place;
-        NotifyRows();
-        bool isDone = false;
-        if (publish is null || await publish)
+        bool isNewSite = sites.All(s => !IisPlaces.Same(s.Name, place.Target.Site));
+        GoingDeploy going;
+        var begins = new TaskCompletionSource();
+        lock (_goingDeploys)
         {
-            await _deploying.WaitAsync();
-            try
+            GoingDeploy[] before = [.. _goingDeploys.Where(g => g.Row != row && ((g.Place.Account is not null && IisPlaces.Same(g.Place.Target.Pool, place.Target.Pool)) || (isNewSite && IisPlaces.Same(g.Place.Target.Site, place.Target.Site))))];
+            _goingDeploys.Add(going = new GoingDeploy(row, place, GoAsync(before)));
+        }
+
+        begins.SetResult();
+        try
+        {
+            return await going.Done;
+        }
+        finally
+        {
+            lock (_goingDeploys)
             {
-                if (ReferenceEquals(row.Then, place) && !IsDisposed && ElementCore.Find(row.Project.Id) is { } project && NewestOf(project) is { } newest)
+                _goingDeploys.Remove(going);
+            }
+        }
+
+        async Task<bool> GoAsync(GoingDeploy[] before)
+        {
+            await begins.Task;
+            row.Then = place;
+            NotifyRows();
+            bool isDone = false;
+            if ((publish is null || await publish) && await AreDoneAsync(before))
+            {
+                await _deploying.WaitAsync();
+                try
                 {
-                    row.Then = null;
-                    isDone = await PutAsync(project, newest, place);
+                    if (ReferenceEquals(row.Then, place) && !IsDisposed && ElementCore.Find(row.Project.Id) is { } project && NewestOf(project) is { } newest)
+                    {
+                        row.Then = null;
+                        isDone = await PutAsync(project, newest, place);
+                    }
+                }
+                finally
+                {
+                    _deploying.Release();
                 }
             }
-            finally
+
+            if (ReferenceEquals(row.Then, place))
             {
-                _deploying.Release();
+                row.Then = null;
             }
+
+            if (!IsDisposed)
+            {
+                NotifyRows();
+            }
+
+            return isDone;
         }
 
-        if (ReferenceEquals(row.Then, place))
+        async Task<bool> AreDoneAsync(GoingDeploy[] before)
         {
-            row.Then = null;
-        }
+            foreach (GoingDeploy other in before)
+            {
+                if (!await other.Done)
+                {
+                    left.Enqueue($"{row.Name} was not deployed: {other.Row.Name} did not get into IIS, and both use {place.Target.Site} in the pool {place.Target.Pool}.");
+                    return false;
+                }
+            }
 
-        if (!IsDisposed)
-        {
-            NotifyRows();
+            return true;
         }
-
-        return isDone;
     }
 }

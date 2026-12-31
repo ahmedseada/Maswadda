@@ -41,7 +41,7 @@ public sealed class IisHandoverTests : IDisposable
         _b.Iis.Overtaken = 1;
         _b.Iis.Calls.Clear();
         Assert.Equal(DeployState.Running, (await DeployAsync(id, "v2", 2, kind)).State);
-        Assert.Equal(2, _b.Iis.Calls.Count(c => c == "RecyclePool"));
+        Assert.Equal(3, _b.Iis.Calls.Count(c => c == "RecyclePool")); // the third brings the version into the folder of the app
         AssertNewAnswers();
     }
 

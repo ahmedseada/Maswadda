@@ -12,6 +12,8 @@ public sealed partial class DeployRow
     private const int MostPoolsInMenu = 14;
 
     private DeployPlaceInLine _openStop;
+    private DeployIisFolderBox? _folderBox;
+    private (DeployTarget, string?) _folderAt;
 
     public ICommand SourceStopCommand { get; private set; } = null!;
 
@@ -39,6 +41,7 @@ public sealed partial class DeployRow
             }
 
             _openStop = value;
+            _folderBox = null;
             if (value == DeployPlaceInLine.Source)
             {
                 LookForEnvironments();
@@ -145,10 +148,28 @@ public sealed partial class DeployRow
                 ? new("Backup", $"{DeployTexts.Day(backup.PublishedAt)}{(_installed!.IsTheirs(backup.Id) ? ", from before Maswadda" : string.Empty)}", $"The last working version, of {DateOf(backup)}. It is in IIS.", null, null,
                     [new("fact.restore", "Restore", RestoreCommand) { ToolTip = RestoreTip }, new("fact.deleteBackup", "Delete…", DeleteBackupCommand) { ToolTip = "Deletes the backup in IIS" }])
                 : new("Backup", "None yet", "The next deploy keeps what is live now as the backup", null, null, []));
-            facts.Add(DeployIisFolder.FactOf(_card.Runs?.Picture, _installed!.Target, IisFolderCommand, IisFolderTip));
+            facts.Add(FolderFact());
             facts.Add(new("In IIS", IsUp ? "It is started" : "It is stopped", string.Empty, null, null, [new("fact.toggle", ToggleText, ToggleCommand) { ToolTip = ToggleTip }, new("fact.remove", "Remove from IIS…", RemoveFromIisCommand) { ToolTip = WhyNotInIis ?? "The card keeps the app and its published files" }]));
         }
 
+        else if (Project.Target is not null)
+        {
+            facts.Add(FolderFact());
+        }
+
         return facts;
+    }
+
+    /// <summary>The box stays while the user types, and is a new one when the folder was changed somewhere else.</summary>
+    private DeployFact FolderFact()
+    {
+        (DeployTarget, string?) at = (_installed?.Target ?? Project.Target!, _installed?.Folder);
+        if (_folderBox is null || (!_folderBox.IsTyping && (_folderAt != at || !_folderBox.IsOf(Project.IisFolder, _card.IisFolderInCard(Project)))))
+        {
+            (_folderBox, _folderAt) = (_card.FolderBoxOf(this, saves: true), at);
+            _ = _folderBox.LookAsync();
+        }
+
+        return new("Folder", "Its files in IIS", "The folder that IIS runs it from", null, null, _installed is null ? [] : [new("fact.iisFolder", "Open", IisFolderCommand) { ToolTip = IisFolderTip }]) { Box = _folderBox };
     }
 }

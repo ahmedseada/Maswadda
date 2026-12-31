@@ -308,10 +308,24 @@
     </DataTemplate>
 
     <!-- One line of a stop's sheet: what it is, its value that a click changes, and what can be done there. -->
+    <!-- The folder in IIS is typed, and the helper says what is wrong with it. -->
+    <DataTemplate x:Key="DeployFolderBoxTemplate">
+        <StackPanel>
+            <elements:DeployFolderTextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" MaxLength="250" FlowDirection="LeftToRight" Style="{StaticResource EnvironmentBoxStyle}" ToolTip="{Binding Text}" AutomationProperties.Name="Folder in IIS"/>
+            <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource DangerBrush}" FontSize="11.5" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}"/>
+            <TextBlock Text="{Binding MoveText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" Visibility="{Binding MoveText, Converter={StaticResource NullToVisibility}}"/>
+            <WrapPanel Margin="-6,2,0,0">
+                <Button Content="Browse…" Command="{Binding BrowseCommand}" Style="{StaticResource DeployLinkStyle}" ToolTip="Choose the folder" AutomationProperties.Name="Browse for the folder in IIS"/>
+                <Button Content="Usual folder" Command="{Binding UsualCommand}" Style="{StaticResource DeployLinkStyle}" ToolTip="In the folder of its website" Visibility="{Binding CanBeUsual, Converter={StaticResource BoolToVisibility}}"/>
+                <Button Content="Folder of this card" Command="{Binding OfCardCommand}" Style="{StaticResource DeployLinkStyle}" ToolTip="In the folder that the card has for all its apps" Visibility="{Binding CanBeOfCard, Converter={StaticResource BoolToVisibility}}"/>
+            </WrapPanel>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate x:Key="DeployFactTemplate">
         <DockPanel MinHeight="23">
-            <TextBlock Text="{Binding Label}" FontSize="11.5" Width="72" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Actions}" ItemTemplate="{StaticResource DeployActionTemplate}" Focusable="False">
+            <TextBlock x:Name="Label" Text="{Binding Label}" FontSize="11.5" Width="72" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+            <ItemsControl x:Name="Actions" DockPanel.Dock="Right" ItemsSource="{Binding Actions}" ItemTemplate="{StaticResource DeployActionTemplate}" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal"/>
@@ -326,12 +340,20 @@
                     </DockPanel>
                 </elements:DeployMenuButton>
                 <TextBlock x:Name="Only" Text="{Binding Value}" ToolTip="{Binding Tip}" FontSize="11.5" Margin="6,0,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                <ContentPresenter x:Name="Box" Content="{Binding Box}" ContentTemplate="{StaticResource DeployFolderBoxTemplate}" Margin="6,2,0,0" Visibility="Collapsed"/>
             </Grid>
         </DockPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding CanChange}" Value="False">
                 <Setter TargetName="Change" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="Only" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Box, Converter={StaticResource NullToVisibility}}" Value="Visible">
+                <Setter TargetName="Only" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Box" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Label" Property="VerticalAlignment" Value="Top"/>
+                <Setter TargetName="Label" Property="Margin" Value="0,5,0,0"/>
+                <Setter TargetName="Actions" Property="VerticalAlignment" Value="Top"/>
             </DataTrigger>
             <DataTrigger Binding="{Binding Tip}" Value="">
                 <Setter TargetName="Only" Property="ToolTip" Value="{x:Null}"/>

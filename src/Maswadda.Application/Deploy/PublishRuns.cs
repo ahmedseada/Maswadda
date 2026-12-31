@@ -47,6 +47,9 @@ public sealed class PublishRun : IProgress<string>
     /// <summary>Why it failed, or what did not work beside it, for the user.</summary>
     public string Reason { get; private set; } = string.Empty;
 
+    /// <summary>What it waits for, for the user; null while it is built.</summary>
+    public string? WaitsFor { get; internal set; }
+
     /// <summary>Its end, however it went; it never fails.</summary>
     public Task Ended { get; internal set; } = Task.CompletedTask;
 
@@ -115,7 +118,7 @@ public sealed class PublishRuns(IDeployPublisher publisher, IDeployFiles files, 
     private readonly SemaphoreSlim _remembering = new(1, 1);
     private readonly object _gate = new();
 
-    /// <summary>Raised with the service's id when its publish started or ended, on any thread.</summary>
+    /// <summary>Raised with the service's id when its publish started, waits, goes on or ended, on any thread.</summary>
     public event Action<Guid>? Changed;
 
     /// <summary>There are Deploy cards to publish into.</summary>
@@ -177,7 +180,7 @@ public sealed class PublishRuns(IDeployPublisher publisher, IDeployFiles files, 
             var added = new DeployProject { Id = project, Name = item.Name, Kind = choices.Kind, Source = item.Source, Environment = environment };
             IReadOnlyList<VariableChange> variables = await cards.BuildVariablesAsync(card, added, ct).ConfigureAwait(false);
             DeployVersion version = await files.AddAsync(card, project, environment,
-                (folder, stop) => publisher.PublishAsync(new PublishRequest(item.Source, environment, folder, variables), run, stop), ct).ConfigureAwait(false);
+                (folder, stop) => publisher.PublishAsync(new PublishRequest(item.Source, environment, folder, variables, new Waits(this, run)), run, stop), ct).ConfigureAwait(false);
             try
             {
                 await cards.AddVersionAsync(boardId, card, added, version, ct).ConfigureAwait(false);
@@ -205,6 +208,15 @@ public sealed class PublishRuns(IDeployPublisher publisher, IDeployFiles files, 
         }
 
         Changed?.Invoke(item.AppId);
+    }
+
+    private sealed class Waits(PublishRuns runs, PublishRun run) : IProgress<string?>
+    {
+        public void Report(string? value)
+        {
+            run.WaitsFor = value;
+            runs.Changed?.Invoke(run.Item.AppId);
+        }
     }
 
     /// <summary>The version is on the card already, so nothing here makes the publish a failed one.</summary>

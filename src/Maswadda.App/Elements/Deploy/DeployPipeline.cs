@@ -82,11 +82,14 @@ public sealed record DeployTrouble(DeployPlaceInLine At, string Text, ActionDesc
 /// <param name="Command">Runs when the value is clicked; null when it opens <paramref name="Choices"/> or can't be changed.</param>
 public sealed record DeployFact(string Label, string Value, string Tip, ICommand? Command, Func<IReadOnlyList<ActionDescriptor>>? Choices, IReadOnlyList<ActionDescriptor> Actions) : IDeployMenu
 {
+    /// <summary>Set for a folder in IIS, which is typed.</summary>
+    public DeployIisFolderBox? Box { get; init; }
+
     public bool CanChange => Command is not null || Choices is not null;
 
     public string FullName => $"{Label}: {Value}";
 
-    internal string Key { get; } = $"{Label}|{Value}|{Tip}|{Command is not null}|{Choices is not null}|{string.Join('|', Actions.Select(a => $"{a.Label}{a.ToolTip}{a.IsEnabled}"))}";
+    internal string Key => $"{Label}|{Value}|{Box?.GetHashCode()}|{Tip}|{Command is not null}|{Choices is not null}|{string.Join('|', Actions.Select(a => $"{a.Label}{a.ToolTip}{a.IsEnabled}"))}";
 
     public IReadOnlyList<ActionDescriptor> BuildMenu() => Choices?.Invoke() ?? [];
 }

@@ -12,7 +12,8 @@ namespace Maswadda.App.Elements;
 /// <summary>Where a project goes.</summary>
 /// <param name="Account">Whom its pool runs as, with the password of the moment; null leaves the pool as it is or as IIS makes one.</param>
 /// <param name="Replaces">What is there now and no Deploy card made: the user says yes to it by name first.</param>
-public sealed record DeployPlace(DeployTarget Target, IisAccount? Account, string? Replaces = null);
+/// <param name="Folder">Another folder in IIS; null when the user changed nothing about it.</param>
+public sealed record DeployPlace(DeployTarget Target, IisAccount? Account, string? Replaces = null, DeployFolderWish? Folder = null);
 
 /// <summary>What the small IIS window was filled in with.</summary>
 public sealed record DeployForm(string Name, string Pool, IReadOnlyList<IisBinding> Bindings, IisAccount? Account);
@@ -343,18 +344,31 @@ public sealed class DeployPlaceViewModel : ObservableObject
     public bool Accept(string password)
     {
         ArgumentNullException.ThrowIfNull(password);
-        Problem = FindProblem() ?? IisPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0 || IsChoice) : null);
+        Problem = FindProblem() ?? (Folder?.Problem is null ? null : "Choose another folder, or the usual one.") ?? IisPlaces.ProblemOfName(Pool, "The application pool") ?? (IsNewPool ? Account.Problem(password.Length > 0 || IsChoice) : null);
         if (Problem is not null)
         {
             return false;
         }
 
-        IisBinding? first = SiteNow?.Bindings.Count > 0 ? SiteNow.Bindings[0] : null;
-        DeployTarget target = IsOwnSite
-            ? new DeployTarget(SiteText, "/", IisPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
-            : new DeployTarget(SiteText, IisPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
-        Answer = new DeployPlace(target, IsNewPool ? Account.With(password) : null, Replaces);
+        Answer = new DeployPlace(Chosen, IsNewPool ? Account.With(password) : null, Replaces, Folder?.Wish);
         return true;
+    }
+
+    /// <summary>The folder that IIS runs it from.</summary>
+    public DeployIisFolderBox? Folder { get; set; }
+
+    /// <summary>The place that is chosen now; null while it is none.</summary>
+    internal DeployTarget? Target => FindProblem() is null ? Chosen : null;
+
+    private DeployTarget Chosen
+    {
+        get
+        {
+            IisBinding? first = SiteNow?.Bindings.Count > 0 ? SiteNow.Bindings[0] : null;
+            return IsOwnSite
+                ? new DeployTarget(SiteText, "/", IisPlaces.PortFrom(Port) ?? 0, HostName.Trim(), Pool.Trim())
+                : new DeployTarget(SiteText, IisPlaces.CleanPath(Path), first?.Port ?? 0, first?.HostName ?? string.Empty, Pool.Trim());
+        }
     }
 
     private string? FindProblem()
@@ -393,6 +407,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
             _kind = kind;
             Problem = null;
             OnPropertyChanged(string.Empty);
+            _ = Folder?.LookAsync(MomentAfter);
         }
     }
 
@@ -403,8 +418,12 @@ public sealed class DeployPlaceViewModel : ObservableObject
             field = value ?? string.Empty;
             Problem = null;
             OnPropertyChanged(string.Empty);
+            _ = Folder?.LookAsync(MomentAfter);
         }
     }
+
+    /// <summary>In milliseconds: another place has another usual folder.</summary>
+    private const int MomentAfter = 350;
 }
 
 public enum DeployFormKind

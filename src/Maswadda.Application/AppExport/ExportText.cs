@@ -67,6 +67,14 @@ public sealed partial class ExportText
         return _names?.Replace(text, _ => Hide()) ?? text;
     }
 
+    /// <summary>
+    /// A folder that the user chose for the other computer too, as the one of an app in IIS. Null when it tells about this PC or its user:
+    /// it holds a name, a secret, or is in a folder of this PC.
+    /// </summary>
+    public string? FolderForOthers(string? folder) =>
+        folder is { Length: > 0 } && (_known.Any(k => folder.Contains(k, StringComparison.OrdinalIgnoreCase)) || _folders?.IsMatch(folder) == true || _names?.IsMatch(folder) == true || folder.Contains(@"\Users\", StringComparison.OrdinalIgnoreCase))
+            ? null : folder;
+
     /// <summary>The same for a card that keeps JSON: its texts are cleaned one by one, so it stays readable.</summary>
     public string CleanJson(string json)
     {

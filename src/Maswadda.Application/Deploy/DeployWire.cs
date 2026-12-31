@@ -10,6 +10,7 @@ namespace Maswadda.Application.Deploy;
 [JsonDerivedType(typeof(Read), "read")]
 [JsonDerivedType(typeof(Installed), "installed")]
 [JsonDerivedType(typeof(Deploy), "deploy")]
+[JsonDerivedType(typeof(FindFolder), "find-folder")]
 [JsonDerivedType(typeof(Switch), "switch")]
 [JsonDerivedType(typeof(DeleteVersion), "delete-version")]
 [JsonDerivedType(typeof(Remove), "remove")]
@@ -38,7 +39,7 @@ public abstract partial record DeployCommand
     /// <summary>Changes wait for each other; reading does not wait.</summary>
     [JsonIgnore]
     public bool OnlyReads => this is Read or Installed or Status or Log or Changed or Variables or RevealVariable or ComputerVariables or IisStart
-        or PoolSettings or CheckAccount or CheckPoolAccount or PoolLogins;
+        or PoolSettings or CheckAccount or CheckPoolAccount or PoolLogins or FindFolder;
 
     public sealed record Read : DeployCommand;
 
@@ -53,6 +54,8 @@ public abstract partial record DeployCommand
     public sealed record LetSee(string Site, string Path) : DeployCommand;
 
     public sealed record Deploy(DeployRequest Request) : DeployCommand;
+
+    public sealed record FindFolder(Guid Project, string Name, DeployTarget Target, string? Folder) : DeployCommand;
 
     public sealed record Switch(Guid Project, string Version) : DeployCommand;
 

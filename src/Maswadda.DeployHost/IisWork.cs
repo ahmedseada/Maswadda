@@ -6,9 +6,10 @@ namespace Maswadda.DeployHost;
 
 /// <summary>
 /// The rules of publishing to IIS: where files go, who may read them, in which order IIS is changed, and what is taken back when
-/// a step fails. IIS, Windows' rights and accounts are behind small interfaces. One change runs at a time.
+/// a step fails. IIS, Windows' rights and accounts are behind small interfaces. One change runs at a time; only while a deploy waits for
+/// the first answer of its app, others may be deployed (<see cref="Turns"/>).
 /// </summary>
-internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRights rights, IAccounts accounts, IAsCaller caller, IProbe probe, IWindowsEvents events, TimeProvider clock, Func<int, bool>? isPortTaken = null, Patience? patience = null, IComputer? computer = null, Func<string, long>? freeSpace = null)
+internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRights rights, IAccounts accounts, IAsCaller caller, IProbe probe, IWindowsEvents events, TimeProvider clock, Func<int, bool>? isPortTaken = null, Patience? patience = null, IComputer? computer = null, Func<string, long>? freeSpace = null, Func<string, string, bool>? isSameDisk = null)
 {
     private const string LogFolder = "logs";
     private const string SiteFolders = "_sites";
@@ -19,7 +20,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
     /// <summary>Before the first command.</summary>
     public void Open() => _list.Secure();
 
-    public IReadOnlyList<InstalledProject> Installed() => [.. _list.All().Select(e => e.Project with { Backup = e.Backup })];
+    public IReadOnlyList<InstalledProject> Installed() => [.. _list.All().Select(e => e.Project with { Backup = e.Backup, Folder = FolderOf(e, e.Project.LiveVersion) })];
 
     public IisPicture Read()
     {
@@ -31,7 +32,16 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             [.. now.Pools.Select(p => new IisPool(p.Name, p.State, p.Identity, p.UserName, [.. now.InPool(p.Name).Select(u => u.Site.Name + (u.Application.Path == "/" ? string.Empty : u.Application.Path))], made.HasPool(p.Name)))]);
     }
 
-    public async Task<DeployStatus> DeployAsync(DeployRequest request, Action<string> step, CancellationToken ct)
+    /// <summary>What a deploy touches while it waits for the app: its place, the one it leaves, and their pools.</summary>
+    public DeployTouch ReachOf(DeployRequest request)
+    {
+        InstalledProject? before = _list.All().FirstOrDefault(e => e.Project.ProjectId == request.ProjectId)?.Project;
+        return new DeployTouch(request.ProjectId, [(request.Target.Site, request.Target.Path), .. before is null ? [] : new[] { (before.Target.Site, before.Target.Path) }],
+            [request.Target.Pool, .. before is null ? [] : new[] { before.LivePool, before.Target.Pool }]);
+    }
+
+    /// <param name="turn">Lets others change IIS while this one only waits for its app; null when nobody else does.</param>
+    public async Task<DeployStatus> DeployAsync(DeployRequest request, Action<string> step, CancellationToken ct, Turn? turn = null)
     {
         // Everything that can be known is checked before anything is changed.
         string version = Names.Version(request.Version.Id);
@@ -72,6 +82,14 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         string projectName = before?.Folder ?? Names.ProjectFolder(request.Name, request.ProjectId);
         string project = Path.Combine(places.Installed, projectName);
         string logs = Path.Combine(project, LogFolder);
+        (string place, string? refused) = PlaceFor(request.Folder, request.Name, request.ProjectId, target.Site, path, before, now, all);
+        if (refused is not null)
+        {
+            throw new DeployException(refused);
+        }
+
+        // A folder that holds nothing gets the files at once. Otherwise they wait beside it until they have run.
+        bool isFree = IsFree(place);
         InstalledEntry entry;
         Handover handover;
         var undo = new Undo();
@@ -80,9 +98,15 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             step("Preparing the folder");
             rights.Secure(places.Installed, everyoneReads: false);
             rights.Secure(project, everyoneReads: false);
-            string folder = NewFolder(project, version);
+            string folder = NewFolder(project, version), prepared = folder;
             using VersionCopy copy = VersionCopy.Read(request.Version, from, folder, caller, ct);
+            if (copy.Files.TooLongIn(place) is { } longest)
+            {
+                throw new DeployException($"The path of this file is too long for IIS in {place}: {longest}");
+            }
+
             CheckSpace(project, copy.Files.Bytes);
+            CheckSpace(place, copy.Files.Bytes);
 
             if (isAgain)
             {
@@ -92,7 +116,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
             // What works now is kept before anything else, so that a copy that fails leaves everything as it is.
             Kept? kept = await KeepAsync(before, isUpdate, now, there, version, project, copy.Files.Bytes, undo, step, ct).ConfigureAwait(false);
-            undo.Add(() => DeleteFolder(folder));
+            undo.Add(() => DeleteFolder(prepared));
 
             // Until the copy is complete only administrators see it.
             Directory.CreateDirectory(folder);
@@ -113,6 +137,25 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
 
             DateTime made = clock.GetUtcNow().UtcDateTime;
+            if (isFree)
+            {
+                step($"Putting the files into {place}");
+                folder = place;
+                DeleteIfEmpty(place);
+                if (!Directory.Exists(place) && _isSameDisk(prepared, place))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(place)!);
+                    Directory.Move(prepared, place);
+                    undo.Add(() => DeleteFolder(place));
+                }
+                else
+                {
+                    undo.Add(() => DeleteFolder(place));
+                    await CopyWholeAsync(prepared, place, step, ct).ConfigureAwait(false);
+                    DeleteFolder(prepared);
+                }
+            }
+
             ct.ThrowIfCancellationRequested();
             if (pool is null)
             {
@@ -121,7 +164,14 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
 
             StoredPool? oldPool = isUpdate && there is not null ? now.Pool(there.Pool) : null;
-            Grant(pool, request.Kind, folder, logs, oldPool);
+
+            // A website above answers at this address until IIS has the application, so its account must not read the files before that.
+            bool opensLater = site is not null && there is null;
+            if (!opensLater)
+            {
+                Grant(pool, request.Kind, folder, logs, oldPool);
+            }
+
             CheckPool(now, target.Pool, folder, site is null ? null : (site.Name, path));
 
             // From here on nothing stops half way: it is done, or taken back.
@@ -147,6 +197,10 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             {
                 undo.Add(there is null ? () => iis.RemoveApplication(site.Name, path) : () => PutBack(site.Name, there));
                 iis.SetApplication(site.Name, path, target.Pool, folder);
+                if (opensLater)
+                {
+                    Grant(pool, request.Kind, folder, logs);
+                }
             }
 
             step("Starting");
@@ -156,10 +210,16 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
             // Versions from another place are made for its address there. The card still has them to deploy here.
             Dictionary<string, string> folders = new() { [version] = Path.GetFileName(folder) };
+            Dictionary<string, string> homes = isFree ? new() { [version] = Path.GetDirectoryName(place)! } : [];
             Dictionary<string, VersionTimes> times = new() { [version] = new VersionTimes(made, made) };
             if (kept is not null)
             {
                 folders[kept.Version.Id] = kept.Folder;
+                if (kept.Home is not null)
+                {
+                    homes[kept.Version.Id] = kept.Home;
+                }
+
                 if (before?.Times?.GetValueOrDefault(kept.Version.Id) is { } since)
                 {
                     times[kept.Version.Id] = since;
@@ -168,7 +228,8 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
             DeployVersion[] versions = [.. new[] { request.Version with { Packed = null }, kept?.Version }.OfType<DeployVersion>().OrderByDescending(v => v.PublishedAt)];
             StoredApplication? replaced = isUpdate ? before!.Before : there is null || OwnerOf(all, site!, there) is not null ? null : there;
-            entry = new InstalledEntry(new InstalledProject(request.ProjectId, request.Name, request.Kind, target, version, versions, kept?.Version.Id, kept is { TheirPool: not null } ? kept.Version.Id : null, kept?.TheirPool), projectName, folders, replaced, times);
+            entry = new InstalledEntry(new InstalledProject(request.ProjectId, request.Name, request.Kind, target, version, versions, kept?.Version.Id, kept is { TheirPool: not null } ? kept.Version.Id : null, kept?.TheirPool), projectName, folders, replaced, times, homes, place);
+            entry = entry with { Leftover = !isFree && (before is { Leftover: true } || FoldersOf(before).Except(FoldersOf(entry), StringComparer.OrdinalIgnoreCase).Any(f => Names.IsIn(f, place))) };
             if (before is null)
             {
                 undo.Add(() => _list.Forget(request.ProjectId));
@@ -199,27 +260,41 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             step("Removing it from where it was");
             try
             {
+                Close(before, but: FolderOf(entry, version));
                 TakeOut(before);
             }
             catch (DeployException ex)
             {
+                OpenAgain(before, now);
                 step($"It is still at its old place too: {ex.Message}");
             }
         }
 
         // After that: the process from before holds its files until it has ended.
+        // Nothing of IIS changes until then, unless this one may have to be taken back.
+        if (!goesBack)
+        {
+            turn?.LetOthers();
+        }
+
         DeployStatus status = await FinishAsync(entry, handover, step, ct).ConfigureAwait(false);
         if (goesBack && status.State == DeployState.FailedToStart)
         {
-            throw await PutBackAsync(before!, there!, undo, status.Reason, step, ct).ConfigureAwait(false);
+            throw await PutBackAsync(before!, there!, undo, status.Reason, FolderOf(entry, version), step, ct).ConfigureAwait(false);
         }
 
-        if (before is not null && before.Folders.Values.Except(entry.Folders.Values, StringComparer.OrdinalIgnoreCase).Any())
+        (entry, DeployStatus? moved) = await BringInAsync(entry, status, turn, step, ct).ConfigureAwait(false);
+        status = moved ?? status;
+        await (turn?.TakeAgainAsync() ?? Task.CompletedTask).ConfigureAwait(false);
+
+        string[] gone = [.. FoldersOf(before).Except(FoldersOf(entry), StringComparer.OrdinalIgnoreCase)];
+        if (gone.Length > 0)
         {
             step(isAgain ? "Deleting the files that ran before" : "Deleting the backup from before");
         }
 
-        CleanUp(project);
+        CleanUp(project, gone);
+        Tidy(before);
         return status;
     }
 
@@ -239,7 +314,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             ? $"The application pool {poolName}, in which it ran, is not in IIS any more. Make one with this name, and then restore it."
             : $"The application pool {poolName} is not in IIS any more. Deploy the project again.");
         StoredApplication? there = site.At(target.Path);
-        if (there is not null && !Names.IsIn(there.Folder, places.Installed))
+        if (there is not null && !Names.IsIn(there.Folder, places.Installed) && !_list.All().Any(e => Holds(e, there.Folder)))
         {
             throw new DeployException("Something else is at this place in IIS now. Deploy the project again to put it back.");
         }
@@ -280,11 +355,16 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         if (isBroken && status.State != DeployState.FailedToStart)
         {
             // It did not work, so it is nothing to go back to. When both do not, nobody can say which one is of use.
-            _list.Save(Without(switched, live!));
-            CleanUp(ProjectOf(entry));
+            string gone = FolderOf(entry, live!);
+            switched = Without(switched, live!) with { Leftover = switched.Leftover || (switched.Place is { } place && Names.Same(gone, place)) };
+            _list.Save(switched);
+            CleanUp(ProjectOf(entry), gone);
         }
 
-        return status;
+        (switched, DeployStatus? moved) = await BringInAsync(switched, status, null, _ => { }, ct).ConfigureAwait(false);
+        CleanUp(ProjectOf(switched));
+        Tidy(entry);
+        return moved ?? status;
     }
 
     public void DeleteVersion(Guid projectId, string version)
@@ -300,6 +380,8 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             throw new DeployException("This is the version that runs now. Only the backup can be deleted.");
         }
 
+        InstalledEntry whole = entry;
+
         // From a time with two of them: the one before does not take its place.
         foreach (string gone in entry.Backup == version ? [.. entry.Project.Versions.Select(v => v.Id).Where(v => v != entry.Project.LiveVersion)] : new[] { version })
         {
@@ -307,22 +389,53 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
 
         _list.Save(entry);
-        CleanUp(ProjectOf(entry));
+        CleanUp(ProjectOf(entry), [.. FoldersOf(whole).Except(FoldersOf(entry), StringComparer.OrdinalIgnoreCase)]);
+        Tidy(whole);
     }
 
     public void Remove(Guid projectId)
     {
         InstalledEntry entry = Find(projectId);
-        TakeOut(entry);
+        StoredIis now = iis.Read();
+
+        // At the address of the app a website above answers again, so nobody may read the files any more, also when some of them stay.
+        Close(entry);
+        try
+        {
+            TakeOut(entry);
+        }
+        catch
+        {
+            OpenAgain(entry, now);
+            throw;
+        }
+
         _list.Forget(projectId);
 
-        // IIS lets an app end by itself, and until then it holds its files.
-        string project = ProjectOf(entry);
-        DeleteFolder(project);
-        for (int i = 0; i < 60 && Directory.Exists(project); i++)
+        // IIS lets an app end by itself, and until then it holds its files. What somebody else put into the folder stays.
+        Dictionary<string, HashSet<string>> all = entry.Folders.Keys.DistinctBy(v => FolderOf(entry, v), StringComparer.OrdinalIgnoreCase).ToDictionary(v => FolderOf(entry, v), v => AddedTo(entry, v), StringComparer.OrdinalIgnoreCase);
+        all[ProjectOf(entry)] = [];
+        if (entry is { Leftover: true, Place: { } place })
         {
-            Thread.Sleep(250);
-            DeleteFolder(project);
+            all.TryAdd(place, []);
+        }
+
+        for (int i = 0; i <= 60 && all.Count > 0; i++)
+        {
+            if (i > 0)
+            {
+                Thread.Sleep(250);
+            }
+
+            foreach (string gone in all.Where(f => DeleteOurs(f.Key, f.Value)).Select(f => f.Key).ToArray())
+            {
+                all.Remove(gone);
+            }
+        }
+
+        foreach (string home in HomesOf(entry))
+        {
+            DeleteIfEmpty(home);
         }
     }
 
@@ -548,9 +661,18 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             throw new DeployException("This folder is not there.");
         }
 
-        if (Names.IsIn(folder, places.Installed) || Names.IsIn(places.Installed, folder))
+        if (_list.All().SelectMany(e => FoldersOf(e).Append(e.Place).OfType<string>()).Append(places.Installed).Any(ours => Names.IsIn(folder, ours)) || Names.IsIn(places.Installed, folder))
         {
             throw new DeployException("This folder belongs to the projects that Deploy cards installed. Choose another one.");
+        }
+
+        StoredIis changed = now with { Sites = [.. now.Sites.Select(s => s != site ? s : s with { Applications = [.. s.Applications.Select(a => a != application ? a : a with { Folder = folder })] })] };
+        foreach (InstalledEntry entry in _list.All())
+        {
+            if (FoldersOf(entry).Where(f => !Names.IsIn(f, places.Installed)).Any(f => ShownAt(changed, f, entry.Project.Target.Site, entry.Project.Target.Path) is not null && ShownAt(now, f, entry.Project.Target.Site, entry.Project.Target.Path) is null))
+            {
+                throw new DeployException($"“{entry.Project.Name}” is in this folder, and the website could show its files at another address. Choose another one.");
+            }
         }
 
         iis.SetApplication(site.Name, application.Path, application.Pool, folder);
@@ -675,17 +797,17 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
     private string LogsOf(InstalledEntry entry) => Path.Combine(ProjectOf(entry), LogFolder);
 
-    private string FolderOf(InstalledEntry entry, string version) => Path.Combine(ProjectOf(entry), entry.Folders[version]);
+    private string FolderOf(InstalledEntry entry, string version) => Path.Combine(entry.Homes?.GetValueOrDefault(version) ?? ProjectOf(entry), entry.Folders[version]);
 
     /// <summary>The project that this application of IIS is, by its place and by its folder.</summary>
     private InstalledEntry? OwnerOf(IEnumerable<InstalledEntry> all, StoredSite site, StoredApplication application) =>
-        all.FirstOrDefault(e => IsAt(e, site.Name, application.Path) && Names.IsIn(application.Folder, ProjectOf(e)));
+        all.FirstOrDefault(e => IsAt(e, site.Name, application.Path) && Holds(e, application.Folder));
 
     /// <summary>The version that IIS runs; null when it runs none of them.</summary>
     private string? Live(InstalledEntry entry, StoredIis now)
     {
         string? folder = now.Site(entry.Project.Target.Site)?.At(entry.Project.Target.Path)?.Folder;
-        return folder is null ? null : entry.Folders.FirstOrDefault(f => Names.Same(Path.TrimEndingDirectorySeparator(folder), Path.Combine(ProjectOf(entry), f.Value))).Key;
+        return folder is null ? null : entry.Folders.Keys.FirstOrDefault(v => Names.Same(Path.TrimEndingDirectorySeparator(folder), FolderOf(entry, v)));
     }
 
     private IisBinding NewBinding(StoredIis now, IisBinding binding, StoredSite? site = null)
@@ -790,7 +912,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         StoredIis now = iis.Read();
         DeployTarget target = entry.Project.Target;
         string poolName = entry.Project.LivePool;
-        if (now.Site(target.Site) is { } site && site.At(target.Path) is { } application && Names.IsIn(application.Folder, ProjectOf(entry)))
+        if (now.Site(target.Site) is { } site && site.At(target.Path) is { } application && Holds(entry, application.Folder))
         {
             poolName = application.Pool;
             bool isAlone = site.Applications.All(a => a == application || (a.Path == "/" && IsPlaceholder(a.Folder)));
@@ -853,7 +975,8 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
     }
 
     /// <summary>Deletes every folder of a project that no version uses and IIS does not run, and old output.</summary>
-    private void CleanUp(string project)
+    /// <param name="gone">Folders of versions that are no more, also outside the project's folder.</param>
+    private void CleanUp(string project, params string[] gone)
     {
         try
         {
@@ -864,10 +987,15 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
 
             StoredIis now = iis.Read();
+            foreach (string folder in gone.Where(g => !Names.IsIn(g, places.Installed) && !FoldersOf(entry).Any(f => Names.IsIn(g, f)) && !now.Sites.Any(s => s.Applications.Any(a => Names.IsIn(a.Folder, g)))))
+            {
+                DeleteFolder(folder);
+            }
+
             foreach (string folder in Directory.EnumerateDirectories(project))
             {
                 string name = Path.GetFileName(folder);
-                if (!Names.Same(name, LogFolder) && !entry.Folders.Values.Any(f => Names.Same(f, name)) && !now.Sites.Any(s => s.Applications.Any(a => Names.IsIn(a.Folder, folder))))
+                if (!Names.Same(name, LogFolder) && !FoldersOf(entry).Any(f => Names.Same(f, folder)) && !now.Sites.Any(s => s.Applications.Any(a => Names.IsIn(a.Folder, folder))))
                 {
                     DeleteFolder(folder);
                 }

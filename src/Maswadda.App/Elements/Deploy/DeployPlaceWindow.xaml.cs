@@ -14,6 +14,7 @@ public partial class DeployPlaceWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         Loaded += (_, _) => MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        Loaded += (_, _) => _ = viewModel.Folder?.LookAsync();
         Closed += (_, _) => Account.Clear();
     }
 

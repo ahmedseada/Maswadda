@@ -19,7 +19,7 @@ public sealed partial class DeployCardTests
     private PretendBin Bin => field ??= new PretendBin(Path.Combine(_folder, "bin"));
 
     [Fact]
-    public async Task Publish_BuildsAtOnce_InTheLine_WithWhatTheRowHas()
+    public async Task Publish_BuildsAtOnce_WithWhatTheRowHas()
     {
         _publisher.Choices = _publisher.Choices with { Environments = ["production", "staging"] };
         DeployElementViewModel card = await AddAsync(Project("shop", versions: 0, source: Source("shop")) with { Environment = "staging", Folder = Path.Combine(Out, "shop") }, Project("api", source: Source("api")), Project("site"));
@@ -29,11 +29,11 @@ public sealed partial class DeployCardTests
 
         _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task first = RunAsync(shop.PublishCommand), second = RunAsync(api.PublishCommand);
-        await Eventually.TrueAsync(() => _publisher.Requests.Count == 1 && api.StateText == "Waiting");
+        await Eventually.TrueAsync(() => _publisher.Requests.Count == 2);
         Assert.Equal((false, "It is being published"), (shop.PublishCommand.CanExecute(null), shop.PublishTip));
         _publisher.Gate.SetResult();
         await Task.WhenAll(first, second);
-        Assert.Equal((false, 0, "staging", 1, 2), (card.ShowsUpdate, _dialogs.Asked.Count, _publisher.Requests[0].Environment, shop.Project.Versions.Count, _publisher.Requests.Count));
+        Assert.Equal((false, 0, "staging", 1, 2), (card.ShowsUpdate, _dialogs.Asked.Count, _publisher.Requests.Single(r => r.Source == shop.Project.Source).Environment, shop.Project.Versions.Count, _publisher.Requests.Count));
         Assert.True(File.Exists(Path.Combine(Out, "shop", "shop.dll")));
         Assert.Empty(_iis.Taken());
 
