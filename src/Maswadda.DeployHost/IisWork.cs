@@ -6,7 +6,8 @@ namespace Maswadda.DeployHost;
 
 /// <summary>
 /// The rules of publishing to IIS: where files go, who may read them, in which order IIS is changed, and what is taken back when
-/// a step fails. IIS, Windows' rights and accounts are behind small interfaces. One change runs at a time.
+/// a step fails. IIS, Windows' rights and accounts are behind small interfaces. One change runs at a time; only while a deploy waits for
+/// the first answer of its app, others may be deployed (<see cref="Turns"/>).
 /// </summary>
 internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRights rights, IAccounts accounts, IAsCaller caller, IProbe probe, IWindowsEvents events, TimeProvider clock, Func<int, bool>? isPortTaken = null, Patience? patience = null, IComputer? computer = null, Func<string, long>? freeSpace = null)
 {
@@ -31,7 +32,16 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             [.. now.Pools.Select(p => new IisPool(p.Name, p.State, p.Identity, p.UserName, [.. now.InPool(p.Name).Select(u => u.Site.Name + (u.Application.Path == "/" ? string.Empty : u.Application.Path))], made.HasPool(p.Name)))]);
     }
 
-    public async Task<DeployStatus> DeployAsync(DeployRequest request, Action<string> step, CancellationToken ct)
+    /// <summary>What a deploy touches while it waits for the app: its place, the one it leaves, and their pools.</summary>
+    public DeployTouch ReachOf(DeployRequest request)
+    {
+        InstalledProject? before = _list.All().FirstOrDefault(e => e.Project.ProjectId == request.ProjectId)?.Project;
+        return new DeployTouch(request.ProjectId, [(request.Target.Site, request.Target.Path), .. before is null ? [] : new[] { (before.Target.Site, before.Target.Path) }],
+            [request.Target.Pool, .. before is null ? [] : new[] { before.LivePool, before.Target.Pool }]);
+    }
+
+    /// <param name="turn">Lets others change IIS while this one only waits for its app; null when nobody else does.</param>
+    public async Task<DeployStatus> DeployAsync(DeployRequest request, Action<string> step, CancellationToken ct, Turn? turn = null)
     {
         // Everything that can be known is checked before anything is changed.
         string version = Names.Version(request.Version.Id);
@@ -208,7 +218,14 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
         }
 
         // After that: the process from before holds its files until it has ended.
+        // Nothing of IIS changes until then, unless this one may have to be taken back.
+        if (!goesBack)
+        {
+            turn?.LetOthers();
+        }
+
         DeployStatus status = await FinishAsync(entry, handover, step, ct).ConfigureAwait(false);
+        await (turn?.TakeAgainAsync() ?? Task.CompletedTask).ConfigureAwait(false);
         if (goesBack && status.State == DeployState.FailedToStart)
         {
             throw await PutBackAsync(before!, there!, undo, status.Reason, step, ct).ConfigureAwait(false);

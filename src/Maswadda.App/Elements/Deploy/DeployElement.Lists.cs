@@ -326,19 +326,29 @@ public sealed partial class DeployElementViewModel
 
     // ---------------------------------------------------------------- IIS, for all and for the place of one
 
+    /// <summary>Asks all questions first, and then starts or stops them together.</summary>
     private async Task ToggleAllAsync(bool stops)
     {
+        Notice = null;
+        List<DeployToggle> all = [];
+        HashSet<string> pools = new(StringComparer.OrdinalIgnoreCase);
         foreach (DeployRow row in Rows.Where(r => r.WhyNotInIis is null && r.IsUp == stops).ToList())
         {
+            // One that shares a pool with the one before is asked about, stopped and started with it.
+            if (row.WhyNotInIis is null && row.Installed is { } installed && (pools.Add(installed.LivePool) || installed.Target.Path == "/") && await AskToggleAsync(row, stops) is { } toggle)
+            {
+                all.Add(toggle);
+            }
+
             if (IsDisposed || !CanUse)
             {
                 return;
             }
+        }
 
-            if (row.WhyNotInIis is null && row.IsUp == stops) // one that shares a pool with the one before is done with it
-            {
-                await ToggleAsync(row, stops);
-            }
+        if (all.Count > 0)
+        {
+            await ToggleAsync(all, stops);
         }
     }
 

@@ -35,8 +35,11 @@ public sealed class DeployRun
     /// <summary>What it does now.</summary>
     public string Text { get; private set; } = string.Empty;
 
-    /// <summary>Others are published before it.</summary>
-    public bool IsWaiting { get; internal set; }
+    /// <summary>Another publish has to end before it, or this PC has no room for it yet.</summary>
+    public bool IsWaiting => WaitsFor is not null;
+
+    /// <summary>What it waits for, for the user.</summary>
+    public string? WaitsFor { get; internal set; }
 
     public bool IsOver { get; internal set; }
 
@@ -139,8 +142,6 @@ public sealed class DeployRuns : IDisposable
     private readonly ConcurrentDictionary<(Guid Card, Guid Project, string Version), bool> _there = new();
     private readonly ConcurrentDictionary<Guid, long> _asked = new();
     private readonly Lock _looking = new();
-    private readonly Lock _lineGate = new();
-    private Task _line = Task.CompletedTask;
     private readonly Dictionary<Guid, long> _lookOf = [];
     private readonly List<DeployReach> _changing = [];
     private long _looks;
@@ -501,31 +502,16 @@ public sealed class DeployRuns : IDisposable
         return isDone;
     }
 
-    /// <summary>A place behind every publish that stands in line already, on any card.</summary>
-    /// <returns>What ends when its turn comes, and what lets the next one go; call that in any case.</returns>
-    internal (Task Before, Action Leave) StandInLine()
+    /// <summary>What the publish of a project waits for, or null when it goes on.</summary>
+    internal IProgress<string?> WaitsOf(Guid project, DeployRun run) => new Waits(why =>
     {
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_lineGate)
-        {
-            Task before = _line;
-            _line = Task.WhenAll(before, done.Task); // one that leaves early lets nobody overtake those before it
-            return (before, () => done.TrySetResult());
-        }
-    }
+        run.WaitsFor = why;
+        Changed?.Invoke(project);
+    });
 
-    internal async Task WaitAsync(Guid project, DeployRun run, Task before, CancellationToken ct)
+    private sealed class Waits(Action<string?> report) : IProgress<string?>
     {
-        if (before.IsCompleted)
-        {
-            return;
-        }
-
-        run.IsWaiting = true;
-        Changed?.Invoke(project);
-        await before.WaitAsync(ct).ConfigureAwait(false);
-        run.IsWaiting = false;
-        Changed?.Invoke(project);
+        public void Report(string? value) => report(value);
     }
 
     public Progress ReportTo(Guid project, DeployRun run) => new(text =>

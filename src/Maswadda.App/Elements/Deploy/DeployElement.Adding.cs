@@ -23,7 +23,7 @@ public sealed partial class DeployElementViewModel
 
     public ICommand PasteCommand { get; private set; } = null!;
 
-    public static string PublishAllText => "Builds a new version of every project of this list, one after another. IIS is not touched.";
+    public static string PublishAllText => "Builds a new version of every project of this list, as many at the same time as this PC has room for. IIS is not touched.";
 
     /// <summary>Publishes every project of the list that has a source, each with its own environment and folder.</summary>
     public ICommand PublishAllCommand { get; private set; } = null!;

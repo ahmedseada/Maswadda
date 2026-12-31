@@ -46,37 +46,57 @@ public sealed partial class DeployCardTests
     }
 
     [Fact]
-    public async Task PublishAll_TakesOneAfterAnother_AndAFailureOrACancelStopsOnlyThatOne()
+    public async Task PublishAll_BeginsAllAtOnce_SaysWhatOneWaitsFor_AndAFailureOrACancelStopsOnlyThatOne()
     {
         DeployElementViewModel card = await AddAsync();
         Assert.Equal((false, false), (card.HasSources, card.PublishAllCommand.CanExecute(null)));
         await RunAsync(card.DropCommand, new[] { Source("a"), Source("b"), Source("c") });
         Assert.Equal((true, true), (card.HasSources, card.PublishAllCommand.CanExecute(null)));
         _publisher.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _publisher.Waits = r => Path.GetFileName(r.Source) == "c" ? "Waiting for a: both build Common" : null;
         Task all = RunAsync(card.PublishAllCommand);
-        await Eventually.TrueAsync(() => _publisher.Requests.Count == 1 && card.Rows[1].StateText == "Waiting" && card.Rows[2].StateText == "Waiting");
+        await Eventually.TrueAsync(() => _publisher.Requests.Count == 3 && card.Rows[2].StateText == "Waiting");
+        Assert.Equal(("Waiting for a: both build Common", "Publishing", "Publishing"), (card.Rows[2].StateHint, card.Rows[0].StateText, card.Rows[1].StateText));
         Assert.False(card.HasAsk);
 
-        // One that waits can be taken out of the line, and one more can join it.
+        // One can be stopped, one that waited goes on, and one more can join.
         await RunAsync(card.Rows[1].CancelCommand);
         await Eventually.TrueAsync(() => !card.Rows[1].IsBusy);
+        _publisher.Turn.SetResult();
+        await Eventually.TrueAsync(() => card.Rows[2].StateText == "Publishing");
         await RunAsync(card.DropCommand, new[] { Source("d") });
         Task more = RunAsync(card.PublishAllCommand);
-        await Eventually.TrueAsync(() => card.Rows[3].StateText == "Waiting");
-        Assert.Single(_publisher.Requests);
+        await Eventually.TrueAsync(() => _publisher.Requests.Count == 5);
         _publisher.Gate.SetResult();
         await Task.WhenAll(all, more);
-        Assert.Equal(["a", "c"], _publisher.Requests.Take(2).Select(r => Path.GetFileName(r.Source)));
-        Assert.Equal(["a", "b", "c", "d"], _publisher.Requests.Select(r => Path.GetFileName(r.Source)).Order());
+        Assert.Equal(["a", "b", "b", "c", "d"], _publisher.Requests.Select(r => Path.GetFileName(r.Source)).Order());
         Assert.All(card.Rows, r => Assert.Equal((false, 1), (r.IsBusy, r.Project.Versions.Count)));
 
-        // A build that fails is said on its row, and the next one is built all the same.
+        // A build that fails is said on its row, and the others are built all the same.
         _publisher.Gate = null;
         _publisher.Fails = new DeployException("It does not build.");
         await RunAsync(card.PublishAllCommand);
-        Assert.Equal(8, _publisher.Requests.Count);
+        Assert.Equal(9, _publisher.Requests.Count);
         Assert.All(card.Rows, r => Assert.Equal("It does not build.", r.Reason));
         Assert.Empty(_iis.Taken());
+    }
+
+    [Fact]
+    public async Task DeployAll_GoesOnWithTheOthers_WhenOneFails()
+    {
+        DeployElementViewModel card = await AddAsync(Project("bad"), Project("good one"), Project("good two"));
+        _iis.DeployFails = new DeployException("It did not start.");
+        await RunAsync(card.DeployAllCommand);
+        Assert.Equal(["It did not start.", null, null], card.Rows.Select(r => r.Reason));
+        Assert.Equal(3, _iis.Taken().Count(c => c.StartsWith("deploy", StringComparison.Ordinal)));
+
+        // One that needs what the failed one was going to make does not go alone.
+        DeployElementViewModel shared = await AddAsync(Of("bad", "/"), Of("good api", "/api"));
+        await RunAsync(shared.DeployAllCommand);
+        Assert.Equal(["deploy bad fresh/"], _iis.Taken());
+        Assert.StartsWith("good api was not deployed: bad did not get into IIS", shared.Notice, StringComparison.Ordinal);
+
+        DeployProject Of(string name, string path) => Project(name) with { Target = new("fresh", path, 8099, "", "fresh") };
     }
 
     [Fact]

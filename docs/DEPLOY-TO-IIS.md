@@ -8,8 +8,8 @@ and it does the same there.
 1. Add a Deploy card and drop project folders or project files on it, paste them, or choose **+ Add project**. You can also take the
    projects of an Environment card. The card finds out what each one is; a folder that is published already is taken as it is.
    They are on the card at once. Adding builds nothing.
-2. **Publish all** builds every project of the list, one after another, with the environment and publish folder of each one. Those that wait say
-   "Waiting", and Cancel takes one out. **Deploy…** asks first: which projects, their names and environments, where the files go, and whether to
+2. **Publish all** builds the projects of the list at the same time, with the environment and publish folder of each one
+   ([what goes together](#what-is-published-at-the-same-time)). One that waits says "Waiting"; point at it to see for what. Cancel takes one out. **Deploy…** asks first: which projects, their names and environments, where the files go, and whether to
    publish, deploy or both. The first publish of a single project asks the same. Nothing goes to IIS unless the button says so.
 
    Or choose **Publish** in an Environment card: the project goes into the Deploy card of the pad.
@@ -27,6 +27,25 @@ Choose one at the bottom of the card, for all projects, or in the setup of one p
 also copied to `<publish folder>\<name of the project>`, also when you publish from the Environment card. The card keeps its own copy of the
 newest publish. Renaming a project renames its folder there, if the card made it. If the copy fails, the card says why
 and the version is still in the card. The path stays on this PC: an export or a shared card doesn't have it.
+
+### What is published at the same time
+
+| Projects | How |
+|---|---|
+| .NET projects that share libraries, with the same configuration | The libraries are built once for all of them, then the projects at the same time |
+| Projects that share nothing: other solutions, npm and Angular beside .NET | At the same time |
+| The same project twice, two projects of one npm workspace, or one .NET solution in two configurations | One after the other, because they write the same files |
+| .NET projects with something special: a target or program of your own in the project files, native AOT, Blazor WebAssembly, an own output folder | Alone, as `dotnet publish` does it. Those that share its libraries wait |
+
+How many are built at once depends on the processors and the free memory of the PC, and builds run with a lower priority, so the PC stays usable.
+With little free memory it is one at a time. A build that fails or is cancelled stops no other one. When a shared library does not build, only the
+projects that need it fail, each with the compiler's error. The published files are the same as from a publish alone. All of this
+is true for **Publish** in an Environment card too.
+
+**Deploy all** and **Publish and deploy** put each project on IIS as soon as it is ready, and one that fails does not stop the others. The files
+are copied and IIS is changed for one project after another: each change can be taken back only while nobody else changes IIS. The first
+answers of the apps, which take longest, are waited for together, but not for apps that share a pool or are inside each other. Something else that you do in IIS on
+the card meanwhile waits until these deploys are done.
 
 ### Clear what was published
 

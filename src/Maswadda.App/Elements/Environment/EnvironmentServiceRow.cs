@@ -237,6 +237,7 @@ public sealed class EnvironmentServiceRow : ObservableObject, ICardLine
     /// <summary>The last publish until the next action on the row.</summary>
     private string PublishText => Publish is not { } publish || publish.Id == _seenPublish ? string.Empty : publish.State switch
     {
+        PublishState.Publishing when publish.WaitsFor is { } what => what + "…",
         PublishState.Publishing => $"Publishing{Of(publish)}…",
         PublishState.Done => $"Published{Of(publish)}.",
         PublishState.Failed => $"Not published. {publish.Reason}",

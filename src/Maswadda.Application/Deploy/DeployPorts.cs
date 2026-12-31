@@ -6,7 +6,8 @@ namespace Maswadda.Application.Deploy;
 /// <param name="Environment">One of <see cref="PublishChoices.Environments"/>.</param>
 /// <param name="Destination">A new, empty folder that gets only what is published.</param>
 /// <param name="Variables">Environment variables for the build. An npm project has them in its result for good.</param>
-public sealed record PublishRequest(string Source, string Environment, string Destination, IReadOnlyList<VariableChange>? Variables = null);
+/// <param name="Waits">Told, on any thread, what the publish waits for, and null when it goes on. Never told when it does not wait.</param>
+public sealed record PublishRequest(string Source, string Environment, string Destination, IReadOnlyList<VariableChange>? Variables = null, IProgress<string?>? Waits = null);
 
 /// <summary>What can be chosen before publishing.</summary>
 /// <param name="Name">A name for the project.</param>
@@ -18,7 +19,7 @@ public interface IDeployPublisher
 {
     Task<PublishChoices> LookAsync(string source, CancellationToken ct = default);
 
-    /// <summary>A cancel ends the command and everything it started.</summary>
+    /// <summary>Several can be asked for at once: they are built together or beside each other. A cancel ends the command and everything it started.</summary>
     Task PublishAsync(PublishRequest request, IProgress<string> output, CancellationToken ct = default);
 }
 

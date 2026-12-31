@@ -239,9 +239,14 @@ public sealed class AppExporter(
 
             long packedBytes = 0;
             HashSet<string> secrets = new(StringComparer.OrdinalIgnoreCase);
-            foreach (DeployedVersion version in plan.Deployed.Versions)
+            DeployedVersion[] versions = [.. plan.Deployed.Versions];
+            var zips = new DeployVersion[versions.Length];
+
+            // Packing is work for one processor, and each version has a file of its own.
+            await Parallel.ForAsync(0, versions.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 8), CancellationToken = ct },
+                async (i, stop) => zips[i] = await PackAsync(versions[i], Path.Combine(data, versions[i].Target), copy, secrets, stop).ConfigureAwait(false)).ConfigureAwait(false);
+            foreach ((DeployedVersion version, DeployVersion packed) in versions.Zip(zips))
             {
-                DeployVersion packed = await PackAsync(version, Path.Combine(data, version.Target), copy, secrets, ct).ConfigureAwait(false);
                 packedBytes += packed.StoredBytes;
                 CanvasItem card = plan.Pad.Cards.First(c => c.Id == version.Card);
                 DeployElementCore core = DeployElementCore.Load(card.TextContent);
@@ -309,7 +314,14 @@ public sealed class AppExporter(
         return made.Files == 0 ? throw new ExportException($"“{version.Name}” has no files. Publish it again, and then export.")
             : version.Version with { Bytes = made.Bytes, Files = made.Files, Packed = made.Packed };
 
-        void Look(string path, long length, Func<string> read) => secrets.UnionWith(PublishedSite.SecretsIn(path, length, version.IsApp, read));
+        void Look(string path, long length, Func<string> read)
+        {
+            string[] found = [.. PublishedSite.SecretsIn(path, length, version.IsApp, read)];
+            lock (secrets)
+            {
+                secrets.UnionWith(found);
+            }
+        }
     }
 
     /// <summary>The folder the app gets, when there is nothing with its name yet.</summary>
@@ -478,13 +490,16 @@ public sealed class AppExporter(
         }
     }
 
+    /// <summary>Safe for several threads.</summary>
     private sealed class Copying(long total, IProgress<double>? progress)
     {
+        private readonly Lock _gate = new();
         private long _done;
         private int _percent;
+        private long _written;
 
         /// <summary>Without the published files.</summary>
-        public long Written { get; private set; }
+        public long Written => Interlocked.Read(ref _written);
 
         /// <summary>The content only: no dates, no owner and no mark of where it came from.</summary>
         public async Task FileAsync(string source, string target, CancellationToken ct, bool isPublished = false)
@@ -497,19 +512,22 @@ public sealed class AppExporter(
             while ((read = await from.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
             {
                 await to.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                Written += isPublished ? 0 : read;
+                Interlocked.Add(ref _written, isPublished ? 0 : read);
                 Add(read);
             }
         }
 
         public void Add(long bytes)
         {
-            _done += bytes;
-            int percent = (int)Math.Min(99, _done * 100 / Math.Max(1, total));
-            if (percent > _percent)
+            lock (_gate)
             {
-                _percent = percent;
-                progress?.Report(percent / 100.0);
+                _done += bytes;
+                int percent = (int)Math.Min(99, _done * 100 / Math.Max(1, total));
+                if (percent > _percent)
+                {
+                    _percent = percent;
+                    progress?.Report(percent / 100.0);
+                }
             }
         }
     }
