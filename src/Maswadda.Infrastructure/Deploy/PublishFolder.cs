@@ -264,7 +264,7 @@ public sealed class PublishFolder(MaswaddaStorageOptions options) : IPublishFold
         string target = Path.Combine(clean, name);
         return PublishPlaces.ProblemOfPlace(clean, target, options.DataDirectory, source)
             ?? (mark.Find(name) is not { } filled ? Directory.EnumerateFileSystemEntries(target).Any() ? $"{target} has files that Maswadda did not put there." : $"{target} was not made by Maswadda."
-                : filled.ProjectId != projectId ? $"{target} holds the files of another project."
+                : filled.ProjectId != projectId ? $"{target} holds the files of another app."
                 : ChangedIn(target, filled, ct) is { } changed ? $"“{changed}” in {target} was changed or added after the last publish."
                 : null);
     }
@@ -300,7 +300,7 @@ public sealed class PublishFolder(MaswaddaStorageOptions options) : IPublishFold
         }
 
         return PublishMark.Read(clean).Find(name) is not { } filled ? $"{target} has files that Maswadda did not put there. Empty the folder, or choose another name."
-            : filled.ProjectId != projectId ? $"{target} holds the files of another project. Choose another name."
+            : filled.ProjectId != projectId ? $"{target} holds the files of another app. Choose another name."
             : ChangedIn(target, filled, ct) is { } changed ? $"“{changed}” in {target} was changed or added after the last publish, and replacing the folder would delete it. Move that file somewhere else, then publish again."
             : null;
     }

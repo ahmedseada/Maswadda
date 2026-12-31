@@ -270,7 +270,7 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
             rig.Theme = theme;
             (ExportAsAppWindow window, ExportAsAppViewModel dialog) = await ShowAsync(open, new MadeApp(@"D:\Apps\Company server", 290_000_000, 68_000_000, [@"config\mail.json"]));
             Assert.StartsWith("up to ", dialog.SmallSize, StringComparison.Ordinal);
-            Assert.StartsWith("The published files go along as one zip file for each project: 5,012 files, ", dialog.DeployedText, StringComparison.Ordinal);
+            Assert.StartsWith("The published files go along as one zip file for each deployed app: 5,012 files, ", dialog.DeployedText, StringComparison.Ordinal);
             Assert.Null(dialog.PackedText);
             CardPictures.Save((FrameworkElement)window.Content, $"zip-export-{theme}", 2);
             await dialog.ExportCommand.ExecuteAsync(null);
