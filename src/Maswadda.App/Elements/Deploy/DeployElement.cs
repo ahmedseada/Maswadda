@@ -72,7 +72,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         MakeAddCommands();
         MakeListCommands();
         MakeVariablesCommand();
-        ShowAppsCommand = new RelayCommand(() => ShowPart(null));
+        ShowAppsCommand = new RelayCommand(() => ShowPart(null, ShowsIis && _cameFromMap ? new DeployMap(this) : null));
+        ShowMapCommand = new RelayCommand(ShowMap);
         ShowIisCommand = new RelayCommand(ShowIis, () => CanUse, ex => Report("IIS", ex));
         OpenIisPageCommand = new RelayCommand(() => Open(IisPage));
         OpenBundlePageCommand = new RelayCommand(() => Open(HostingBundlePage));
@@ -145,13 +146,13 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
 
     public bool ShowsLog => Log is not null;
 
-    public bool ShowsApps => !ShowsIis && !ShowsLog && !ShowsUpdate;
+    public bool ShowsApps => !ShowsIis && !ShowsLog && !ShowsUpdate && !ShowsMap;
 
     /// <summary>The line with "Update". An empty card has only its example.</summary>
-    public bool ShowsTop => ShowsApps && !IsEmpty;
+    public bool ShowsTop => (ShowsApps || ShowsMap) && !IsEmpty;
 
     /// <summary>The list is in the header; a card without a frame has none.</summary>
-    public bool ShowsChooser => IsFrameless && ShowsApps;
+    public bool ShowsChooser => IsFrameless && (ShowsApps || ShowsMap);
 
     public bool ShowsHint => IsEmpty && ShowsApps;
 
@@ -476,11 +477,12 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
     }
 
-    private void ShowPart(DeployIisView? iis)
+    private void ShowPart(DeployIisView? iis, DeployMap? map = null)
     {
+        _cameFromMap = iis is not null && Map is not null;
         Log?.Dispose();
         Iis?.Leave();
-        (Log, Iis, _update) = (null, iis, null);
+        (Log, Iis, Map, _update) = (null, iis, map, null);
         Notify(nameof(Update));
         NotifyParts();
     }
@@ -497,7 +499,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
     }
 
-    private void NotifyParts() => Notify(nameof(ShowsIis), nameof(ShowsLog), nameof(ShowsUpdate), nameof(ShowsApps), nameof(ShowsTop), nameof(ShowsHint), nameof(ShowsChooser), nameof(ShowsConnect), nameof(NeedsIis), nameof(Note));
+    private void NotifyParts() => Notify(nameof(ShowsIis), nameof(ShowsLog), nameof(ShowsUpdate), nameof(ShowsMap), nameof(ShowsApps), nameof(ShowsTop), nameof(ShowsHint), nameof(ShowsChooser), nameof(ShowsConnect), nameof(NeedsIis), nameof(Note));
 
     private void NotifyAll()
     {
@@ -507,7 +509,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
 
         Iis?.Update();
-        Notify(nameof(IsEmpty), nameof(ShowsTop), nameof(ShowsHint), nameof(IsConnected), nameof(ShowsConnect), nameof(NeedsIis), nameof(NeedsBundle), nameof(CanUse),
+        Notify(nameof(IsEmpty), nameof(ShowsMap), nameof(ShowsApps), nameof(ShowsTop), nameof(ShowsHint), nameof(IsConnected), nameof(ShowsConnect), nameof(NeedsIis), nameof(NeedsBundle), nameof(CanUse),
             nameof(ListName), nameof(ListChoices), nameof(AddChoices));
         NotifyRows();
         RaiseCanExecute(ConnectCommand, AddFolderCommand, AddFileCommand, PasteCommand, ShowIisCommand);
@@ -592,7 +594,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     /// Puts the newest version on IIS, with <paramref name="publishes"/> a new one. The first time on a computer, for another place, and for
     /// a version that IIS has already, it asks where.
     /// </summary>
-    internal async Task DeployAsync(DeployRow row, bool publishes = false, bool askPlace = false)
+    internal async Task DeployAsync(DeployRow row, bool publishes = false, bool askPlace = false, DeployWish? wish = null)
     {
         if (!await ConnectAsync() || !IsReady(row.Project))
         {
@@ -606,7 +608,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return;
         }
 
-        if (await AskPlaceAsync(row, askPlace, isAgain: !publishes && !askPlace && row.IsNewestLive) is not { } place)
+        if (await AskPlaceAsync(row, askPlace, isAgain: !publishes && !askPlace && row.IsNewestLive, wish: wish) is not { } place)
         {
             return;
         }
@@ -659,7 +661,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
 
     /// <summary>Where it is, or what the user chooses in the window.</summary>
     /// <param name="isAgain">IIS has this version already: the window shows how it is there.</param>
-    private async Task<DeployPlace?> AskPlaceAsync(DeployRow row, bool always, IisPicture? known = null, bool isAgain = false)
+    private async Task<DeployPlace?> AskPlaceAsync(DeployRow row, bool always, IisPicture? known = null, bool isAgain = false, DeployWish? wish = null)
     {
         if (Runs is not { Iis: { } iis } runs)
         {
@@ -680,7 +682,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
 
         // The user chose it on the row already.
-        DeployPlace? place = (!always && runs.IsChosen(project.Id) ? KnownPlace(row, project, picture) : null) ?? await runs.Windows.AskPlaceAsync(isAgain ? AgainQuestion(row, project, picture, changed) : Question(row, project, picture));
+        DeployPlace? place = (!always && runs.IsChosen(project.Id) ? KnownPlace(row, project, picture) : null) ?? await runs.Windows.AskPlaceAsync(isAgain ? AgainQuestion(row, project, picture, changed) : Question(row, project, picture, wish: wish));
         if (place?.Replaces is { } other && !await ConfirmAsync($"Put {project.Name} in place of “{other}”?",
             $"No Deploy card made what is there now. It stops answering, and a copy of it is kept as the backup, so you can restore it. Its folder stays as it is, and removing {project.Name} from IIS puts it back.", "Deploy"))
         {
@@ -692,9 +694,9 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return null;
         }
 
-        if (place?.Folder is { } wish)
+        if (place?.Folder is { } folder)
         {
-            await TakeFolderAsync(project.Id, wish);
+            await TakeFolderAsync(project.Id, folder);
         }
 
         return place;
@@ -705,13 +707,18 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         row.Installed is null && project.Target is { } target && Question(row, project, picture) is var question && question.Accept(string.Empty)
         && question.Answer is { Replaces: null } known && known.Target.Path == target.Path && IisPlaces.Same(known.Target.Site, target.Site) ? known : null;
 
-    private DeployPlaceViewModel Question(DeployRow row, DeployProject project, IisPicture picture, bool isChoice = false)
+    private DeployPlaceViewModel Question(DeployRow row, DeployProject project, IisPicture picture, bool isChoice = false, DeployWish? wish = null)
     {
         DeployTarget? now = row.Installed?.Target ?? project.Target;
         var question = new DeployPlaceViewModel(project.Name, picture, now, now is null ? null : ElementCore.AccountOf(now.Pool), row.Installed is not null, [.. Runs!.Installed.Where(i => i.ProjectId != project.Id)], isChoice)
         {
             IsNewer = row.Installed is not null && project.Versions.All(v => v.Id != row.Live || Runs.IsGone(Id, project.Id, v.Id))
         };
+        if (wish is not null)
+        {
+            question.Suggest(wish);
+        }
+
         question.Account.Checks = LoginCheck;
         question.Folder = FolderBoxOf(row, saves: false, () => question.Target);
         return question;
@@ -987,6 +994,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
 
         AddCardActions(actions, ActionPlacement.ContextMenu);
+        actions.Add("deploy.map", ShowsMap ? "Show Apps" : "Show Map", ShowsMap ? ShowAppsCommand : ShowMapCommand, ActionGroups.Element, 5, ActionPlacement.ContextMenu, toolTip: "The websites with the apps in them");
         actions.Add("deploy.iis", ShowsIis ? "Show Apps" : "Show IIS", ShowsIis ? ShowAppsCommand : ShowIisCommand, ActionGroups.Element, 5, ActionPlacement.ContextMenu, toolTip: "Websites and application pools of this computer");
     }
 

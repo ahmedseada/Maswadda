@@ -35,6 +35,9 @@ public sealed partial class DeployIisView : ObservableObject
     /// <summary>Asks the list to show and choose this line.</summary>
     public event Action<DeployIisRow>? Revealed;
 
+    /// <summary>The line to show when the list is there.</summary>
+    internal DeployIisRow? Wanted { get; set; }
+
     public DeployIisRows Rows { get; } = [];
 
     /// <summary>The first picture is on its way.</summary>
@@ -213,6 +216,7 @@ public sealed partial class DeployIisView : ObservableObject
 
         if (Find() is { } row)
         {
+            Wanted = Revealed is null ? row : null;
             Revealed?.Invoke(row);
         }
 

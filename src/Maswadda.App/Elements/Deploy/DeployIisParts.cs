@@ -107,6 +107,11 @@ public sealed class DeployIisList : ListBox
         {
             view.Revealed += Reveal;
             view.Select(SelectedItems.OfType<DeployIisRow>());
+            if (view.Wanted is { } row)
+            {
+                view.Wanted = null;
+                _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Reveal(row));
+            }
         }
     }
 

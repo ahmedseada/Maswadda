@@ -1,0 +1,136 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:elements="clr-namespace:Maswadda.App.Elements">
+
+    <!-- The map of the Deploy card: websites as areas, the pools in them as edges, and the apps with their paths. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployStyles.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployPipeline.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Maswadda.App;component/Elements/Deploy/DeployViews.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <Style x:Key="DeployMapTileStyle" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource ElementInsetBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ElementInsetBorderBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="Padding" Value="8,4,10,4"/>
+        <Setter Property="Margin" Value="0,0,6,6"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Tile" CornerRadius="6" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <DockPanel>
+                            <Ellipse DockPanel.Dock="Left" Style="{StaticResource DeployDotStyle}" Margin="0,0,7,0"/>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Path}" FontSize="11" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMutedBrush}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsLeaving}" Value="True">
+                            <Setter TargetName="Tile" Property="Opacity" Value="0.4"/>
+                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <DataTemplate x:Key="DeployMapAppTemplate">
+        <elements:DeployRowPanel>
+            <elements:DeployMapTile Command="{Binding OpenCommand}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding FullName}" AutomationProperties.HelpText="Opens the setup"/>
+        </elements:DeployRowPanel>
+    </DataTemplate>
+
+    <ItemsPanelTemplate x:Key="DeployMapAppsPanel">
+        <WrapPanel/>
+    </ItemsPanelTemplate>
+
+    <ItemsPanelTemplate x:Key="DeployMapSitesPanel">
+        <elements:DeployColumns ColumnFrom="200" Fills="True"/>
+    </ItemsPanelTemplate>
+
+    <!-- What a drop does stands in place of the words of the place, so that nothing moves away from under the mouse. -->
+    <Style x:Key="DeployMapHintStyle" TargetType="TextBlock" BasedOn="{StaticResource DeployQuietTextStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+    </Style>
+
+    <DataTemplate x:Key="DeployMapPoolTemplate">
+        <Border x:Name="Pool" Background="Transparent" CornerRadius="4" Margin="0,2,0,4" Padding="0,0,0,2">
+            <DockPanel>
+                <Border x:Name="Edge" DockPanel.Dock="Left" Width="3" CornerRadius="1.5" Background="{DynamicResource TextMutedBrush}" Opacity="0.5" Margin="0,2,7,2"/>
+                <Grid DockPanel.Dock="Top" MinHeight="20" Margin="0,0,0,2">
+                    <elements:DeployMenuButton x:Name="Words" Style="{StaticResource DeployLinkStyle}" Padding="2,1" FontSize="11" HorizontalAlignment="Left" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name, StringFormat='Application pool {0}'}">
+                        <TextBlock TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMutedBrush}">
+                            <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Run Text="{Binding Text, Mode=OneWay}"/>
+                        </TextBlock>
+                    </elements:DeployMenuButton>
+                    <TextBlock Text="{Binding Hint}" Style="{StaticResource DeployMapHintStyle}" Margin="3,0,0,0"/>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource DeployMapAppTemplate}" ItemsPanel="{StaticResource DeployMapAppsPanel}" Margin="0,0,-6,-6" Focusable="False" AutomationProperties.Name="{Binding Name, StringFormat='Apps in {0}'}"/>
+            </DockPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Color, Converter={StaticResource NullToVisibility}}" Value="Visible">
+                <Setter TargetName="Edge" Property="Background" Value="{Binding Color, Converter={StaticResource HexToBrush}}"/>
+                <Setter TargetName="Edge" Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Hint, Converter={StaticResource NullToVisibility}}" Value="Visible">
+                <Setter TargetName="Pool" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter TargetName="Words" Property="Visibility" Value="Hidden"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="DeployMapSiteTemplate">
+        <Border x:Name="Site" Style="{StaticResource ElementFieldPanelStyle}" Padding="11,6,10,6" Margin="0,0,0,8">
+            <StackPanel>
+                <DockPanel MinHeight="24" Margin="0,0,-4,2">
+                    <elements:DeployMenuButton DockPanel.Dock="Right" Style="{StaticResource DeployRowButtonStyle}" ToolTip="More" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}">
+                        <Path Data="{StaticResource IconMoreHorizontal}" Style="{StaticResource DeployGlyphStyle}"/>
+                    </elements:DeployMenuButton>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding StateText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="6,0"/>
+                    <TextBlock x:Name="Title" Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Tip}"/>
+                    <Grid>
+                        <TextBlock x:Name="Address" Text="{Binding Address}" Style="{StaticResource DeployQuietTextStyle}" Margin="8,1,0,0"/>
+                        <TextBlock Text="{Binding Hint}" Style="{StaticResource DeployMapHintStyle}" Margin="8,1,0,0"/>
+                    </Grid>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding Pools}" ItemTemplate="{StaticResource DeployMapPoolTemplate}" Focusable="False"/>
+                <Button Content="{Binding OthersText}" Command="{Binding ShowInIisCommand}" Style="{StaticResource DeployLinkStyle}" Padding="2,1" HorizontalAlignment="Left" Foreground="{DynamicResource TextMutedBrush}" ToolTip="Shows them in IIS" Visibility="{Binding OthersText, Converter={StaticResource NullToVisibility}}"/>
+            </StackPanel>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Hint, Converter={StaticResource NullToVisibility}}" Value="Visible">
+                <Setter TargetName="Site" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                <Setter TargetName="Address" Property="Visibility" Value="Hidden"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="DeployMapTemplate">
+        <elements:DeployMapView>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Background="Transparent">
+                <StackPanel>
+                    <TextBlock Text="{Binding EmptyText}" Style="{StaticResource DeployQuietTextStyle}" TextWrapping="Wrap" Margin="4,8,0,8" Visibility="{Binding EmptyText, Converter={StaticResource NullToVisibility}}"/>
+                    <TextBlock Text="{Binding HomelessText}" Style="{StaticResource DeployQuietTextStyle}" Margin="3,2,0,5" Visibility="{Binding HomelessText, Converter={StaticResource NullToVisibility}}"/>
+                    <ItemsControl ItemsSource="{Binding Homeless}" ItemTemplate="{StaticResource DeployMapAppTemplate}" ItemsPanel="{StaticResource DeployMapAppsPanel}" Focusable="False" Margin="0,0,-6,2" AutomationProperties.Name="Not in IIS yet"/>
+                    <ItemsControl ItemsSource="{Binding Sites}" ItemTemplate="{StaticResource DeployMapSiteTemplate}" ItemsPanel="{StaticResource DeployMapSitesPanel}" Focusable="False" AutomationProperties.Name="Websites"/>
+                    <Button Content="{Binding OthersText}" Command="{Binding OthersCommand}" Style="{StaticResource DeployLinkStyle}" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Left" ToolTip="Websites without an app of this card. An app can be dragged onto them too." Visibility="{Binding OthersText, Converter={StaticResource NullToVisibility}}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </elements:DeployMapView>
+    </DataTemplate>
+</ResourceDictionary>

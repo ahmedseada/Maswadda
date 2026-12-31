@@ -149,6 +149,7 @@ public sealed partial class DeployElementViewModel
         }
 
         Apps.Arrange();
+        Map?.Update();
         Notify(nameof(HasUpdates), nameof(UpdateText), nameof(UpdateTip), nameof(MoreChoices), nameof(Note));
         NotifyChosen();
     }

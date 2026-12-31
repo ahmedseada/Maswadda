@@ -400,7 +400,7 @@ public sealed partial class DeployElementViewModel
     }
 
     /// <summary>Chooses where an app goes before anything of it is in IIS. It changes the card only.</summary>
-    internal async Task ChoosePlaceAsync(DeployRow row)
+    internal async Task ChoosePlaceAsync(DeployRow row, DeployWish? wish = null)
     {
         if (!await ConnectAsync() || Runs is not { Iis: { } iis } runs)
         {
@@ -408,7 +408,7 @@ public sealed partial class DeployElementViewModel
         }
 
         IisPicture picture = await Task.Run(() => iis.ReadAsync());
-        if (await runs.Windows.AskPlaceAsync(Question(row, row.Project, picture, isChoice: true)) is { } place && !IsDisposed && CanUse && ElementCore.Find(row.Project.Id) is { } now)
+        if (await runs.Windows.AskPlaceAsync(Question(row, row.Project, picture, isChoice: true, wish)) is { } place && !IsDisposed && CanUse && ElementCore.Find(row.Project.Id) is { } now)
         {
             runs.Choose(now.Id);
             await ApplyAsync(core =>
