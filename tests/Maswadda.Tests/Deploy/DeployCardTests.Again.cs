@@ -97,7 +97,7 @@ public sealed partial class DeployCardTests
         string said = Assert.Single(_dialogs.Asked);
         Assert.Contains("shop: shop, again\napi: api, again\nweb: web", said, StringComparison.Ordinal);
         Assert.Contains("1 file was changed or added in api since the deploy and will be deleted: appsettings.json", said, StringComparison.Ordinal);
-        Assert.Equal(["deploy shop shop/", "deploy api api/", "deploy web web/"], _iis.Taken());
+        Assert.Equal(["deploy api api/", "deploy shop shop/", "deploy web web/"], _iis.Taken().Order());
 
         // All are live: the question still opens, with all of them ticked.
         await RunAsync(card.DeployAllCommand);

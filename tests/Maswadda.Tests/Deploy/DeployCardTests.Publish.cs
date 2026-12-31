@@ -110,7 +110,7 @@ public sealed partial class DeployCardTests
         Assert.Empty(_publisher.Requests);
         _dialogs.Asked.Clear();
         await RunAsync(card.Ask.AcceptCommand);
-        Assert.Equal(["deploy shop shop/", "deploy store store/"], _iis.Taken());
+        Assert.Equal(["deploy shop shop/", "deploy store store/"], _iis.Taken().Order()); // each when it is ready
         Assert.StartsWith("Publish and deploy 2 projects?", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
 
         using DeployRuns next = Runs(_h);
