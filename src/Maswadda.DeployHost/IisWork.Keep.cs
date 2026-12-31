@@ -282,7 +282,7 @@ internal sealed partial class IisWork
         File.Delete(part);
         try
         {
-            if (!carrying.Links || !CreateHardLinkW(part, source, 0))
+            if (!Link(carrying, file, part))
             {
                 DateTime written;
                 await using (FileStream from = Open(carrying, file))
@@ -312,6 +312,18 @@ internal sealed partial class IisWork
         {
             File.Delete(part);
         }
+    }
+
+    /// <summary>The file is held open meanwhile, so that no folder above it can become a link to another place after the look at it.</summary>
+    private static bool Link(Carrying carrying, string file, string part)
+    {
+        if (!carrying.Links)
+        {
+            return false;
+        }
+
+        using FileStream held = Open(carrying, file);
+        return CreateHardLinkW(part, Path.Combine(carrying.From, file), 0);
     }
 
     /// <summary>The clock of a disk can be some milliseconds behind.</summary>
