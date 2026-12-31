@@ -15,6 +15,7 @@ namespace Maswadda.Application.Deploy;
 [JsonDerivedType(typeof(Remove), "remove")]
 [JsonDerivedType(typeof(Status), "status")]
 [JsonDerivedType(typeof(Log), "log")]
+[JsonDerivedType(typeof(Changed), "changed")]
 [JsonDerivedType(typeof(CreatePool), "create-pool")]
 [JsonDerivedType(typeof(SetPoolAccount), "set-pool-account")]
 [JsonDerivedType(typeof(ChangePool), "pool")]
@@ -35,7 +36,7 @@ public abstract record DeployCommand
 {
     /// <summary>Changes wait for each other; reading does not wait.</summary>
     [JsonIgnore]
-    public bool OnlyReads => this is Read or Installed or Status or Log or Variables or RevealVariable or ComputerVariables or IisStart;
+    public bool OnlyReads => this is Read or Installed or Status or Log or Changed or Variables or RevealVariable or ComputerVariables or IisStart;
 
     public sealed record Read : DeployCommand;
 
@@ -44,6 +45,8 @@ public abstract record DeployCommand
     public sealed record Status(IReadOnlyList<Guid> Projects) : DeployCommand;
 
     public sealed record Log(Guid Project, int Limit) : DeployCommand;
+
+    public sealed record Changed(Guid Project) : DeployCommand;
 
     public sealed record Deploy(DeployRequest Request) : DeployCommand;
 

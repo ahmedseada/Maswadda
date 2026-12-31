@@ -61,7 +61,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), onError: ex => Report("State of the Projects", ex));
         WatchCommand = new AsyncRelayCommand(() => RefreshAsync(isWatch: true), onError: ex => Report("State of the Projects", ex));
         OpenNoticeCommand = new RelayCommand(() => Open(NoticeAddress ?? string.Empty));
-        DeployAllCommand = new AsyncRelayCommand(() => DeployAllAsync([.. Rows.Where(r => r.IsNewestNotLive)], publishes: false), () => CanUse && !_isBusy && Rows.Any(r => r.IsNewestNotLive && r.WhyNotDeploy is null), ex => Report("Deploy All", ex));
+        DeployAllCommand = new AsyncRelayCommand(DeployEverythingAsync, () => CanUse && !_isBusy && Rows.Any(r => r.WhyNotNewest is null), ex => Report("Deploy All", ex));
         MakeAddCommands();
         MakeListCommands();
         MakeVariablesCommand();
@@ -585,8 +585,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     // ---------------------------------------------------------------- deploying
 
     /// <summary>
-    /// Puts the newest version on IIS, with <paramref name="publishes"/> a new one. The first time on a computer, and for another place, it
-    /// asks where.
+    /// Puts the newest version on IIS, with <paramref name="publishes"/> a new one. The first time on a computer, for another place, and for
+    /// a version that IIS has already, it asks where.
     /// </summary>
     internal async Task DeployAsync(DeployRow row, bool publishes = false, bool askPlace = false)
     {
@@ -595,23 +595,21 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             return;
         }
 
-        // Somebody else can have deployed it since the card looked.
+        // It can have changed since the card looked.
         if (!publishes && !askPlace && row.WhyNotNewest is { } why)
         {
-            if (row.WhyNotDeploy is not null || !row.IsNewestLive)
-            {
-                Notice = $"{row.Name}: {why}";
-            }
-            else
-            {
-                await KeepLiveAsync([row.Project]);
-            }
-
+            Notice = $"{row.Name}: {why}";
             return;
         }
 
-        if (await AskPlaceAsync(row, askPlace) is not { } place)
+        if (await AskPlaceAsync(row, askPlace, isAgain: !publishes && !askPlace && row.IsNewestLive) is not { } place)
         {
+            return;
+        }
+
+        if (askPlace && row.Installed is { } there && IsSamePlace(there.Target, place.Target))
+        {
+            await PutInPoolAsync(there.Target.Site, there.Target.Path, there.LivePool, place.Target.Pool, place.Account);
             return;
         }
 
@@ -628,6 +626,19 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     }
 
     private DeployVersion? NewestOf(DeployProject project) => project.Versions.FirstOrDefault(v => !Runs!.IsGone(Id, project.Id, v.Id));
+
+    /// <summary>A website keeps its address, any other application its path.</summary>
+    private static bool IsSamePlace(DeployTarget now, DeployTarget next) =>
+        IisPlaces.Same(now.Site, next.Site) && IisPlaces.Same(now.Path, next.Path) && (now.Path != "/" || (now.Port == next.Port && IisPlaces.Same(now.HostName, next.HostName)));
+
+    /// <summary>All that the list has published. When IIS has some of it already, the question on the card says which.</summary>
+    private async Task DeployEverythingAsync()
+    {
+        if (await ConnectAsync() && Rows.Where(r => r.WhyNotNewest is null).ToList() is { Count: > 0 } rows)
+        {
+            await (rows.Count > 1 && rows.Any(r => r.IsNewestLive) ? AskAsync(rows, DeployAct.Deploy) : DeployAllAsync(rows, publishes: false));
+        }
+    }
 
     /// <param name="publishes">Each one with a source gets a new version first.</param>
     private async Task DeployAllAsync(IReadOnlyList<DeployRow> rows, bool publishes)
@@ -646,8 +657,8 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         IisPicture picture = await Task.Run(() => Runs!.Iis!.ReadAsync());
         List<(DeployProject Project, DeployPlace Place)> all = [];
         List<string> direct = [];
-        DeployRow[] free = [.. rows.Where(r => !r.IsBusy)], live = [.. free.Where(r => !IsPublished(r) && r.IsNewestLive)];
-        foreach (DeployRow row in free.Where(r => IsPublished(r) || (r.Newest is not null && !r.IsNewestLive)))
+        DeployRow[] free = [.. rows.Where(r => !r.IsBusy && (IsPublished(r) || r.Newest is not null))], live = [.. free.Where(r => !IsPublished(r) && r.IsNewestLive)];
+        foreach (DeployRow row in free)
         {
             if (!IsReady(row.Project))
             {
@@ -668,10 +679,18 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             }
 
             all.Add((row.Project, place));
-            direct.Add($"{row.Name}: {place.Target.Site}{(place.Target.Path == "/" ? string.Empty : place.Target.Path)}");
+            direct.Add($"{row.Name}: {place.Target.Site}{(place.Target.Path == "/" ? string.Empty : place.Target.Path)}{(live.Contains(row) ? ", again" : string.Empty)}");
         }
 
-        if (all.Count > 0 && !await ConfirmAsync($"{DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy)} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", $"{string.Join('\n', direct)}\n\nWhat is there now is kept as the backup.", "Deploy", DialogTone.Info))
+        string[] lost = await Task.WhenAll(live.Select(async r => DeployTexts.Lost(await ChangedFilesAsync(r.Project.Id), r.Name)));
+        string[] notes =
+        [
+            string.Join('\n', direct), .. lost.Where(l => l.Length > 0),
+            live.Length < all.Count ? "What is there now is kept as the backup." : string.Empty,
+            live.Length > 0 ? $"{(live.Length == all.Count ? "IIS has these versions" : "What is deployed again is in IIS")} already. It gets clean folders, and its backup stays as it is." : string.Empty
+        ];
+        string act = live.Length == all.Count ? DeployAsk.Again : DeployAsk.TextOf(publishes ? DeployAct.PublishAndDeploy : DeployAct.Deploy);
+        if (all.Count == 0 || !await ConfirmAsync($"{act} {(all.Count == 1 ? "1 project" : $"{all.Count} projects")}?", string.Join("\n\n", notes.Where(n => n.Length > 0)), live.Length == all.Count ? DeployAsk.Again : "Deploy", DialogTone.Info))
         {
             return;
         }
@@ -684,50 +703,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             }
         }
 
-        await KeepLiveAsync([.. live.Select(r => r.Project)]);
-
         bool IsPublished(DeployRow row) => publishes && row.Project.Source.Length > 0;
-    }
-
-    /// <summary>These run their newest version, so no files are copied. What their variables on the card say is brought to IIS, and the card says what was done.</summary>
-    private async Task KeepLiveAsync(IReadOnlyList<DeployProject> projects)
-    {
-        List<string> same = [], changed = [], said = [];
-        foreach (DeployProject project in projects)
-        {
-            if (Runs is not { } runs || IsDisposed)
-            {
-                return;
-            }
-
-            IReadOnlyList<WishResult> brought = Variables is { } variables ? await variables.BringAsync(CardOf(project.List, runs), project.Id) : [];
-            if (brought.FirstOrDefault(b => b.Problem is not null) is { } refused)
-            {
-                said.Add($"{project.Name} did not take its changed environment variables and has its old values: {refused.Problem}");
-            }
-            else
-            {
-                (brought.Count > 0 ? changed : same).Add(project.Name);
-            }
-        }
-
-        if (changed.Count > 0)
-        {
-            said.Insert(0, $"{Already(changed)} Changed environment variables were set.");
-        }
-
-        if (same.Count > 0)
-        {
-            said.Insert(0, Already(same));
-        }
-
-        if (said.Count > 0 && !IsDisposed)
-        {
-            Notice = string.Join(' ', said);
-        }
-
-        static string Already(List<string> names) => names is [var one] ? $"{one} already runs its newest version."
-            : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} already run their newest versions.";
     }
 
     /// <summary>What an ASP.NET Core project needs on this computer is there.</summary>
@@ -743,26 +719,29 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     }
 
     /// <summary>Where it is, or what the user chooses in the window.</summary>
-    private async Task<DeployPlace?> AskPlaceAsync(DeployRow row, bool always, IisPicture? known = null)
+    /// <param name="isAgain">IIS has this version already: the window shows how it is there.</param>
+    private async Task<DeployPlace?> AskPlaceAsync(DeployRow row, bool always, IisPicture? known = null, bool isAgain = false)
     {
         if (Runs is not { Iis: { } iis } runs)
         {
             return null;
         }
 
-        if (!always && row.Installed is { } installed)
+        if (!always && !isAgain && row.Installed is { } installed)
         {
             return new DeployPlace(installed.Target, null);
         }
 
+        Task<ChangedFiles>? lost = isAgain ? ChangedFilesAsync(row.Project.Id) : null;
         IisPicture picture = known ?? await Task.Run(() => iis.ReadAsync());
+        ChangedFiles? changed = lost is null ? null : await lost;
         if (IsDisposed || !CanUse || ElementCore.Find(row.Project.Id) is not { } project)
         {
             return null;
         }
 
         // The user chose it on the row already.
-        DeployPlace? place = (!always && runs.IsChosen(project.Id) ? KnownPlace(row, project, picture) : null) ?? await runs.Windows.AskPlaceAsync(Question(row, project, picture));
+        DeployPlace? place = (!always && runs.IsChosen(project.Id) ? KnownPlace(row, project, picture) : null) ?? await runs.Windows.AskPlaceAsync(isAgain ? AgainQuestion(row, project, picture, changed) : Question(row, project, picture));
         if (place?.Replaces is { } other && !await ConfirmAsync($"Put {project.Name} in place of “{other}”?",
             $"No Deploy card made what is there now. It stops answering, and a copy of it is kept as the backup, so you can restore it. Its folder stays as it is, and removing {project.Name} from IIS puts it back.", "Deploy"))
         {
@@ -780,8 +759,38 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     private DeployPlaceViewModel Question(DeployRow row, DeployProject project, IisPicture picture, bool isChoice = false)
     {
         DeployTarget? now = row.Installed?.Target ?? project.Target;
-        return new DeployPlaceViewModel(project.Name, picture, now, now is null ? null : ElementCore.AccountOf(now.Pool), row.Installed is not null, [.. Runs!.Installed.Where(i => i.ProjectId != project.Id)], isChoice);
+        return new DeployPlaceViewModel(project.Name, picture, now, now is null ? null : ElementCore.AccountOf(now.Pool), row.Installed is not null, [.. Runs!.Installed.Where(i => i.ProjectId != project.Id)], isChoice)
+        {
+            IsNewer = row.Installed is not null && project.Versions.All(v => v.Id != row.Live || Runs.IsGone(Id, project.Id, v.Id))
+        };
     }
+
+    /// <summary>The question of the first deploy, with what the project has now. The account and the variables can be changed from it.</summary>
+    private DeployPlaceViewModel AgainQuestion(DeployRow row, DeployProject project, IisPicture picture, ChangedFiles? changed)
+    {
+        DeployPlaceViewModel question = Question(row, project, picture);
+        question.ShowAgain(DeployTexts.Lost(changed ?? ChangedFiles.NotKnown), row.VariablesCommand.CanExecute(null) ? row.VariablesCommand : null, new AsyncRelayCommand(async () =>
+        {
+            await ChangeAccountAsync(question.Pool);
+            if (Runs?.Iis is { } iis)
+            {
+                question.Take(await Task.Run(() => iis.ReadAsync()));
+            }
+        }, onError: ex => Report("Account", ex)));
+        return question;
+    }
+
+    private Task<ChangedFiles> ChangedFilesAsync(Guid project) => Task.Run(async () =>
+    {
+        try
+        {
+            return Runs?.Iis is { } iis ? await iis.GetChangedFilesAsync(project).ConfigureAwait(false) : ChangedFiles.NotKnown;
+        }
+        catch (DeployException)
+        {
+            return ChangedFiles.NotKnown;
+        }
+    });
 
     private async Task<bool> PutAsync(DeployProject project, DeployVersion version, DeployPlace place)
     {
@@ -937,11 +946,12 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
     /// <summary>
     /// Does something in IIS in the background. It ends when the state of what it reaches is known; what went wrong is said on the card.
     /// </summary>
-    internal async Task ActAsync(DeployReach reach, Func<Task> work)
+    /// <returns>Whether it went well.</returns>
+    internal async Task<bool> ActAsync(DeployReach reach, Func<Task> work)
     {
         if (Runs is not { } runs)
         {
-            return;
+            return false;
         }
 
         string? problem = null;
@@ -962,6 +972,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
 
         LookLater();
+        return problem is null;
     }
 
     /// <summary>Looks at what was changed in IIS, and at the rest in the background.</summary>
@@ -1001,7 +1012,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
 
             actions.Add("deploy.ask", "Publish or Deploy…", AskAllCommand, ActionGroups.Element, 1, Menu, toolTip: AskAllText, iconKey: "IconDeployUp");
             actions.Add("deploy.variables", "Environment Variables…", VariablesCommand, ActionGroups.Element, 8, Menu, toolTip: WhyNotScan ?? "What the projects of this list read from the environment. A value here is for all of them.", iconKey: "IconSettings");
-            actions.Add("deploy.all", "Deploy All New Versions…", DeployAllCommand, ActionGroups.Element, 2, Menu, toolTip: "Every project with a version that IIS does not run yet");
+            actions.Add("deploy.all", "Deploy All…", DeployAllCommand, ActionGroups.Element, 2, Menu, toolTip: "Every project with a version. What IIS has already is deployed again only when you tick it.");
         }
 
         if (HasInstalled)

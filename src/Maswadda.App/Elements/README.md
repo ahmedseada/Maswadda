@@ -540,6 +540,10 @@ Only a click of the user of this computer publishes, deploys or changes IIS. Age
   working version at each deploy, a folder of ours as it is and anything else as a copy with the same rights. Files that were there before
   (`InstalledProject.WasThere`) are never written to and run in `TheirPool`, so ask `LivePool` for the pool that runs a project now;
   `Target.Pool` is that of the next deploy. `DeployBackupView` shows it.
+- No action is blocked because IIS has the version already (`DeployRow.IsNewestLive`): it is called "Redeploy" and always asks. The helper makes a
+  clean folder, keeps the backup from before, and puts back what ran when the new files do not start (`IisWork.PutBackAsync`). `IisWork.Changed`
+  finds what somebody changed in the live folder; a helper that writes a web.config notes it with `WithConfigTimes`.
+- `DeployElementViewModel.ChangePoolAsync` is the one way to another application pool, for the row, a move that changes only the pool, and the IIS view.
 - `DeployNames` makes the names. A rename also renames the folder in the publish folder, never anything in IIS.
 - A disabled action has its reason in a `WhyNot…` of `DeployRow`, and buttons and menu both show it. Give a new action one too.
 - The lines of the Deploy and Environment cards are `CardLinePanel`s. Delete is for the line with the keyboard and never for the card; the

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Input;
 using Maswadda.App.AppWindows;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Deploy;
@@ -123,7 +124,7 @@ public enum DeployPlaceKind
 /// <summary>Before the first deploy on a computer: where a project goes, in which pool, and as whom.</summary>
 public sealed class DeployPlaceViewModel : ObservableObject
 {
-    private readonly IisPicture _picture;
+    private IisPicture _picture;
     private readonly DeployTarget? _now;
     private readonly bool _isThere;
     private readonly IReadOnlyList<InstalledProject> _others;
@@ -189,12 +190,43 @@ public sealed class DeployPlaceViewModel : ObservableObject
     /// <summary>See the constructor.</summary>
     public bool IsChoice { get; }
 
-    public string Title => IsChoice ? $"Place of {Project}" : _isThere ? $"Move {Project}" : $"Deploy {Project}";
+    /// <summary>IIS has this version already, and gets it once more.</summary>
+    public bool IsAgain { get; private set; }
 
-    public string OkText => IsChoice ? "Save" : _isThere ? "Move" : "Deploy";
+    /// <summary>The card has no files of the live version, so its newest one goes to the new place.</summary>
+    public bool IsNewer { get; init; }
 
-    /// <summary>What a move does to the place it leaves.</summary>
-    public string MoveText => IsChoice ? "Nothing is deployed now. The password of a service account is asked at the deploy." : _isThere ? "It leaves its old place in IIS once it is at the new one, and the older versions there go. The card still has its own files of them." : string.Empty;
+    public string Title => $"{(IsChoice ? "Place of" : IsAgain ? DeployAsk.Again : _isThere ? "Move" : "Deploy")} {Project}";
+
+    public string OkText => IsChoice ? "Save" : IsAgain ? DeployAsk.Again : _isThere ? "Move" : "Deploy";
+
+    /// <summary>What it does to what is there now.</summary>
+    public string MoveText => IsChoice ? "Nothing is deployed now. The password of a service account is asked at the deploy."
+        : IsAgain ? "IIS has this version already. Its files go into a clean folder, and what runs now is deleted once they work. The backup stays, unless you choose another place."
+        : _isThere ? $"It leaves its old place in IIS once it is at the new one, and the backup there goes.{(IsNewer ? " The card has no files of the live version, so its newest publish goes there." : string.Empty)} Only another pool copies no files."
+        : string.Empty;
+
+    /// <summary>What a redeploy cleans away; empty when nothing is lost.</summary>
+    public string LostText { get; private set; } = string.Empty;
+
+    /// <summary>Null when it reads none.</summary>
+    public ICommand? VariablesCommand { get; private set; }
+
+    /// <summary>Changes whom the pool runs as.</summary>
+    public ICommand? AccountCommand { get; private set; }
+
+    public bool CanChangeAccount => AccountCommand is not null && !IsNewPool;
+
+    /// <summary>Asks about a version that IIS has already.</summary>
+    /// <param name="lost">What it cleans away; empty for nothing.</param>
+    public void ShowAgain(string lost, ICommand? variables, ICommand account) => (IsAgain, LostText, VariablesCommand, AccountCommand) = (true, lost, variables, account);
+
+    /// <summary>IIS was changed from the window.</summary>
+    internal void Take(IisPicture picture)
+    {
+        _picture = picture;
+        OnPropertyChanged(string.Empty);
+    }
 
     public IReadOnlyList<string> OtherSites { get; }
 
@@ -264,6 +296,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
         {
             Set(ref _pool, value);
             OnPropertyChanged(nameof(IsNewPool));
+            OnPropertyChanged(nameof(CanChangeAccount));
             OnPropertyChanged(nameof(PoolText));
         }
     }
@@ -272,7 +305,7 @@ public sealed class DeployPlaceViewModel : ObservableObject
 
     /// <summary>What is known of a pool that is there: its account is changed in the IIS view, because others can use it too.</summary>
     public string PoolText => PoolNow is not { } pool ? string.Empty
-        : $"Runs as {DeployFormViewModel.AccountText(pool).ToLowerInvariantFirst()}{(pool.Uses.Count > 0 ? $", shared with {string.Join(", ", pool.Uses.Take(3))}{(pool.Uses.Count > 3 ? "…" : string.Empty)}" : string.Empty)}. Change its account in the IIS view.";
+        : $"Runs as {DeployFormViewModel.AccountText(pool).ToLowerInvariantFirst()}{(pool.Uses.Count > 0 ? $", shared with {string.Join(", ", pool.Uses.Take(3))}{(pool.Uses.Count > 3 ? "…" : string.Empty)}" : string.Empty)}.{(AccountCommand is null ? " Change its account in the IIS view." : string.Empty)}";
 
     public DeployAccountViewModel Account { get; }
 
@@ -555,6 +588,16 @@ internal static partial class DeployTexts
 
         int start = (most - 1) / 3;
         return text.Length <= most ? text : $"{text[..start]}…{text[^(most - 1 - start)..]}";
+    }
+
+    /// <summary>What a deploy of the same version cleans away.</summary>
+    /// <param name="project">To name it among several.</param>
+    public static string Lost(ChangedFiles changed, string? project = null)
+    {
+        string where = project is null ? "there" : $"in {project}";
+        return !changed.IsKnown ? $"Files that somebody changed or added {where} since the deploy will be deleted."
+            : changed.Count == 0 ? string.Empty
+            : $"{(changed.Count == 1 ? "1 file was" : $"{changed.Count} files were")} changed or added {where} since the deploy and will be deleted: {string.Join(", ", changed.Some)}{(changed.Count > changed.Some.Count ? "…" : string.Empty)}";
     }
 
     public static string? LinkText(string? address) => address is null ? null : $"Open {new Uri(address).Host}";

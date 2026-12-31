@@ -106,6 +106,14 @@ public sealed record InstalledProject(Guid ProjectId, string Name, DeployKind Ki
     public string PoolOf(string version) => IsTheirs(version) && TheirPool is { } pool ? pool : Target.Pool;
 }
 
+/// <summary>Files that somebody changed or added in the live version since its deploy.</summary>
+/// <param name="IsKnown">False for what an older helper deployed, and for what was there before Maswadda.</param>
+/// <param name="Some">The names of the first ones, in the folder.</param>
+public sealed record ChangedFiles(bool IsKnown, int Count, IReadOnlyList<string> Some)
+{
+    public static ChangedFiles NotKnown { get; } = new(false, 0, []);
+}
+
 public enum DeployLogSource
 {
     /// <summary>The app's own stdout files.</summary>
@@ -152,6 +160,9 @@ public interface IIisManager
     Task<IReadOnlyDictionary<Guid, DeployStatus>> GetStatusAsync(IReadOnlyCollection<Guid> projectIds, CancellationToken ct = default);
 
     Task<IReadOnlyList<DeployLogLine>> ReadLogAsync(Guid projectId, int limit = 500, CancellationToken ct = default);
+
+    /// <summary>What a deploy of the version that is live already would clean away.</summary>
+    Task<ChangedFiles> GetChangedFilesAsync(Guid projectId, CancellationToken ct = default);
 
     Task CreatePoolAsync(string name, IisAccount account, CancellationToken ct = default);
 

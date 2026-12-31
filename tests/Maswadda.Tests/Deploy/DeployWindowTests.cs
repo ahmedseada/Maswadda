@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Maswadda.App.Elements;
+using Maswadda.App.ViewModels;
 using Maswadda.Application.Deploy;
 using Maswadda.Tests.Elements;
 using Maswadda.Tests.TestDoubles;
@@ -59,6 +60,10 @@ public sealed class DeployWindowTests
             await PictureAsync(new DeployFormWindow(new DeployFormViewModel(DeployFormKind.Pool, Picture)), "new-pool", theme);
 
             await PictureAsync(new DeployPlaceWindow(new DeployPlaceViewModel("Shop API", Picture, null, null, isThere: false) { IsDefaultSite = true, Path = "/" }), "place-replaces", theme);
+
+            var again = new DeployPlaceViewModel("Shop API", Picture, new DeployTarget("Default Web Site", "/shop", 80, "", Picture.Pools[0].Name), null, isThere: true);
+            again.ShowAgain("5 files were changed or added there since the deploy and will be deleted: appsettings.json, a.txt, files\\b.txt…", new RelayCommand(() => { }), new RelayCommand(() => { }));
+            await PictureAsync(new DeployPlaceWindow(again), "place-again", theme);
 
             DeployPlaceViewModel question = New();
             question.IsDefaultSite = true;

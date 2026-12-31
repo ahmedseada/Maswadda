@@ -58,6 +58,7 @@ internal sealed partial class IisWork
 
         // An account that the pool had before can still be among the readers.
         Grant(PoolIn(now, application.Pool), entry.Project.Kind, folder, LogsOf(entry));
+        string[] own = WithOwnConfig(entry);
         IReadOnlyList<CardVariable> before = WebConfig.SetVariablesOf(folder);
         IReadOnlyList<CardVariable> wanted = Merge(before, changes, always: true);
         DeployStatus status = await WriteAsync(wanted).ConfigureAwait(false);
@@ -69,6 +70,7 @@ internal sealed partial class IisWork
                 Carry(folder, other, _ => { });
             }
 
+            _list.Save(WithConfigTimes(Find(projectId), own));
             return new VariableResult(status);
         }
 
@@ -80,6 +82,7 @@ internal sealed partial class IisWork
             .. written.Select(c => (before.FirstOrDefault(b => Names.Same(b.Name, c.Name)) ?? new CardVariable(c.Name, null, c.IsSecret, c.SetAt, c.IsOfProject)) with { SetAt = c.SetAt })
         ];
         DeployStatus back = await WriteAsync(kept).ConfigureAwait(false);
+        _list.Save(WithConfigTimes(Find(projectId), own));
         return new VariableResult(back, status.Reason ?? "The app did not start.");
 
         async Task<DeployStatus> WriteAsync(IReadOnlyList<CardVariable> variables)

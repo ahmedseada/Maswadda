@@ -68,6 +68,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
         StoredApplication? there = site?.At(path);
         bool isUpdate = before is not null && IsAt(before, target.Site, path);
+        bool isAgain = isUpdate && there is not null && Live(before!, now) == version, goesBack = false;
         string projectName = before?.Folder ?? Names.ProjectFolder(request.Name, request.ProjectId);
         string project = Path.Combine(places.Installed, projectName);
         string logs = Path.Combine(project, LogFolder);
@@ -82,6 +83,12 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             string folder = NewFolder(project, version);
             CopyList files = VersionCopy.Read(from, folder, caller, ct);
             CheckSpace(project, files.Bytes);
+
+            if (isAgain)
+            {
+                step("Looking whether what is there now works");
+                goesBack = !await FailsAsync(before!, now, ct).ConfigureAwait(false);
+            }
 
             // What works now is kept before anything else, so that a copy that fails leaves everything as it is.
             Kept? kept = await KeepAsync(before, isUpdate, now, there, version, project, files.Bytes, undo, step, ct).ConfigureAwait(false);
@@ -105,6 +112,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                 }
             }
 
+            DateTime made = clock.GetUtcNow().UtcDateTime;
             ct.ThrowIfCancellationRequested();
             if (pool is null)
             {
@@ -130,10 +138,10 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                     iis.SetApplication(target.Site, path, target.Pool, folder);
                 }
 
-                StoredSite made = iis.Read().Site(target.Site) ?? throw new DeployException("IIS did not make the website.");
+                StoredSite own = iis.Read().Site(target.Site) ?? throw new DeployException("IIS did not make the website.");
                 Made without = _list.Made();
                 undo.Add(() => _list.Save(without));
-                _list.Save(without.With(new MadeSite(made.Name, made.Id, ByItself: true)));
+                _list.Save(without.With(new MadeSite(own.Name, own.Id, ByItself: true)));
             }
             else
             {
@@ -148,14 +156,19 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
             // Versions from another place are made for its address there. The card still has them to deploy here.
             Dictionary<string, string> folders = new() { [version] = Path.GetFileName(folder) };
+            Dictionary<string, VersionTimes> times = new() { [version] = new VersionTimes(made, made) };
             if (kept is not null)
             {
                 folders[kept.Version.Id] = kept.Folder;
+                if (before?.Times?.GetValueOrDefault(kept.Version.Id) is { } since)
+                {
+                    times[kept.Version.Id] = since;
+                }
             }
 
             DeployVersion[] versions = [.. new[] { request.Version, kept?.Version }.OfType<DeployVersion>().OrderByDescending(v => v.PublishedAt)];
             StoredApplication? replaced = isUpdate ? before!.Before : there is null || OwnerOf(all, site!, there) is not null ? null : there;
-            entry = new InstalledEntry(new InstalledProject(request.ProjectId, request.Name, request.Kind, target, version, versions, kept?.Version.Id, kept is { TheirPool: not null } ? kept.Version.Id : null, kept?.TheirPool), projectName, folders, replaced);
+            entry = new InstalledEntry(new InstalledProject(request.ProjectId, request.Name, request.Kind, target, version, versions, kept?.Version.Id, kept is { TheirPool: not null } ? kept.Version.Id : null, kept?.TheirPool), projectName, folders, replaced, times);
             if (before is null)
             {
                 undo.Add(() => _list.Forget(request.ProjectId));
@@ -166,7 +179,11 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
 
             _list.Save(entry);
-            undo.Forget();
+            if (!goesBack)
+            {
+                undo.Forget();
+            }
+
             if (oldPool is not null && oldPool != pool)
             {
                 Grant(pool, request.Kind, folder, logs);
@@ -192,9 +209,14 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
 
         // After that: the process from before holds its files until it has ended.
         DeployStatus status = await FinishAsync(entry, handover, step, ct).ConfigureAwait(false);
+        if (goesBack && status.State == DeployState.FailedToStart)
+        {
+            throw await PutBackAsync(before!, there!, undo, status.Reason, step, ct).ConfigureAwait(false);
+        }
+
         if (before is not null && before.Folders.Values.Except(entry.Folders.Values, StringComparer.OrdinalIgnoreCase).Any())
         {
-            step("Deleting the backup from before");
+            step(isAgain ? "Deleting the files that ran before" : "Deleting the backup from before");
         }
 
         CleanUp(project);
@@ -234,7 +256,9 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             CheckPool(now, pool.Name, folder, (site.Name, target.Path));
             if (entry.Project.Kind == DeployKind.AspNetCore && live is not null && !entry.IsTheirs(live) && !entry.IsTheirs(version))
             {
+                string[] own = WithOwnConfig(entry);
                 Carry(FolderOf(entry, live), folder, _ => { });
+                switched = WithConfigTimes(switched, own);
             }
 
             ct.ThrowIfCancellationRequested();

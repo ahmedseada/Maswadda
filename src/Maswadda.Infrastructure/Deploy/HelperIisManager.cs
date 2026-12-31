@@ -78,6 +78,8 @@ public sealed class HelperIisManager(HelperFolder helper) : IIisManager, IIisVar
     public async Task<IReadOnlyList<DeployLogLine>> ReadLogAsync(Guid projectId, int limit = 500, CancellationToken ct = default) =>
         await AskAsync<DeployLogLine[]>(new DeployCommand.Log(projectId, limit), null, ct).ConfigureAwait(false);
 
+    public Task<ChangedFiles> GetChangedFilesAsync(Guid projectId, CancellationToken ct = default) => AskAsync<ChangedFiles>(new DeployCommand.Changed(projectId), null, ct);
+
     public Task CreatePoolAsync(string name, IisAccount account, CancellationToken ct = default) => DoAsync(new DeployCommand.CreatePool(name, account), ct);
 
     public Task SetPoolAccountAsync(string name, IisAccount account, CancellationToken ct = default) => DoAsync(new DeployCommand.SetPoolAccount(name, account), ct);

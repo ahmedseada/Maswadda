@@ -408,6 +408,75 @@ public sealed partial class DeployElementViewModel
         }
     }
 
+    /// <summary>Asks for the application pool of what is at a place of IIS, and puts it there. No files are copied.</summary>
+    internal async Task ChangePoolAsync(string name, string site, string path, string now)
+    {
+        const string New = "+new"; // a pool's name has no plus
+
+        if (Runs is not { Iis: { } iis } runs || Dialogs is not { } dialogs)
+        {
+            return;
+        }
+
+        Notice = null;
+        IisPicture picture = await Task.Run(() => iis.ReadAsync());
+        string? selected = picture.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, now))?.Name;
+        if (await dialogs.PickAsync("Application pool", $"{name} runs in the one you choose. Its files stay as they are.",
+            [.. picture.Pools.Select(p => new DialogChoice(p.Name, p.Name, DeployFormViewModel.AccountText(p))), new DialogChoice(New, "New pool…")], selectedKey: selected) is not { } choice || IsDisposed || !CanUse)
+        {
+            return;
+        }
+
+        if (choice.Key != New)
+        {
+            await PutInPoolAsync(site, path, now, choice.Key);
+        }
+        else if (await runs.Windows.AskFormAsync(new DeployFormViewModel(DeployFormKind.Pool, picture)) is { Account: { } account } form && !IsDisposed && CanUse)
+        {
+            await PutInPoolAsync(site, path, now, form.Name, account);
+        }
+    }
+
+    /// <param name="account">Of a pool that is made first; null when it is there.</param>
+    private async Task PutInPoolAsync(string site, string path, string now, string pool, IisAccount? account = null)
+    {
+        if (Runs is not { Iis: { } iis } runs || IisPlaces.Same(pool, now))
+        {
+            return;
+        }
+
+        bool isDone = await ActAsync(new DeployReach([site], [now, pool], []), async () =>
+        {
+            if (account is not null)
+            {
+                await iis.CreatePoolAsync(pool, account).ConfigureAwait(false);
+            }
+
+            try
+            {
+                await iis.SetPoolOfAsync(site, path, pool).ConfigureAwait(false);
+            }
+            catch (DeployException) when (account is not null)
+            {
+                await iis.DeletePoolAsync(pool).ConfigureAwait(false); // nothing needs it
+                throw;
+            }
+        });
+
+        // The card remembers it for the next deploy and for an export.
+        if (isDone && !IsDisposed && CanUse && runs.Installed.FirstOrDefault(i => IisPlaces.Same(i.Target.Site, site) && IisPlaces.Same(i.Target.Path, path)) is { } installed && ElementCore.Find(installed.ProjectId) is { } project)
+        {
+            await ApplyAsync(core =>
+            {
+                core.Put(project with { Target = installed.Target });
+                if (runs.Picture?.Pools.FirstOrDefault(p => IisPlaces.Same(p.Name, installed.Target.Pool)) is { } used)
+                {
+                    core.SetAccount(used.Name, used.Identity, used.UserName);
+                }
+            });
+        }
+    }
+
     /// <summary>Changes whom a pool runs as.</summary>
     internal async Task ChangeAccountAsync(string name)
     {

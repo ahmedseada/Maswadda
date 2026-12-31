@@ -16,6 +16,8 @@ public sealed class DeployAskItem : ObservableObject
     private string _problem = string.Empty;
     private string? _own;
     private string _folderText = string.Empty;
+    private bool _isAgain;
+    private bool _isTicked;
 
     /// <param name="environments">The usual one first.</param>
     /// <param name="cannotBuild">Why its source can't be published now; null when it can.</param>
@@ -30,6 +32,19 @@ public sealed class DeployAskItem : ObservableObject
     public DeployProject Project { get; }
 
     internal string? CannotBuild { get; }
+
+    /// <summary>The card has a version of it on this PC.</summary>
+    internal bool HasFiles { get; set; }
+
+    /// <summary>IIS has the newest version of the card already.</summary>
+    internal bool IsLive { get; set; }
+
+    /// <summary>What is chosen now would deploy the version once more that IIS has.</summary>
+    public bool IsAgain
+    {
+        get => _isAgain;
+        internal set => SetProperty(ref _isAgain, value);
+    }
 
     /// <summary>There is a source to build; a folder that is published already has none.</summary>
     public bool CanBuild => Project.Source.Length > 0;
@@ -66,10 +81,20 @@ public sealed class DeployAskItem : ObservableObject
         get => _isChecked;
         set
         {
+            _isTicked = true;
             if (SetProperty(ref _isChecked, value))
             {
                 Changed?.Invoke();
             }
+        }
+    }
+
+    /// <summary>The tick that fits, as long as the user set none.</summary>
+    internal void Suggest(bool isChecked)
+    {
+        if (!_isTicked)
+        {
+            SetProperty(ref _isChecked, isChecked, nameof(IsChecked));
         }
     }
 
@@ -107,6 +132,8 @@ public sealed class DeployAskItem : ObservableObject
 /// </summary>
 public sealed class DeployAsk : ObservableObject
 {
+    internal const string Again = "Redeploy";
+
     private static readonly TimeSpan CheckAfter = TimeSpan.FromMilliseconds(250);
 
     private readonly DeployElementViewModel _card;
@@ -126,6 +153,7 @@ public sealed class DeployAsk : ObservableObject
             item.Changed = Changed;
         }
 
+        Suggest();
         Changed();
     }
 
@@ -152,12 +180,33 @@ public sealed class DeployAsk : ObservableObject
         {
             if (SetProperty(ref _act, value))
             {
+                Suggest();
                 Changed();
             }
         }
     }
 
-    public string ActText => TextOf(Act);
+    public string ActText => IsOnlyAgain ? Again : TextOf(Act);
+
+    /// <summary>Everything that is ticked is in IIS already.</summary>
+    private bool IsOnlyAgain => Items.Any(i => i.IsChecked) && Items.All(i => !i.IsChecked || i.IsAgain);
+
+    private DeployAskItem[] AgainItems => [.. Items.Where(i => i.IsAgain)];
+
+    /// <summary>One tick for all that IIS has already.</summary>
+    public bool HasAgain => HasTicks && AgainItems.Length > 1;
+
+    public bool? IsAgainTicked
+    {
+        get => AgainItems.Select(i => i.IsChecked).Distinct().ToList() is [var one] ? one : null;
+        set
+        {
+            foreach (DeployAskItem item in AgainItems)
+            {
+                item.IsChecked = value == true;
+            }
+        }
+    }
 
     /// <summary>What the button does; choosing one here does nothing yet.</summary>
     public IReadOnlyList<ActionDescriptor> ActChoices =>
@@ -165,7 +214,7 @@ public sealed class DeployAsk : ObservableObject
 
     public bool HasActs => Acts.Count > 1;
 
-    public string ActTip => TipOf(Act);
+    public string ActTip => IsOnlyAgain ? DeployRow.AgainHint : TipOf(Act);
 
     /// <summary>The question where the copy goes makes sense.</summary>
     public bool HasWhere => CanBuild && Act != DeployAct.Deploy;
@@ -300,6 +349,23 @@ public sealed class DeployAsk : ObservableObject
         if (_card.PickFolder($"Choose the folder for {Items[0].Name}") is { } folder)
         {
             Items[0].Own = folder;
+        }
+    }
+
+    /// <summary>
+    /// Ticks what the act is for. What IIS has already is not deployed again without a tick of the user, unless there is nothing else.
+    /// </summary>
+    private void Suggest()
+    {
+        foreach (DeployAskItem item in Items)
+        {
+            item.IsAgain = item.IsLive && (Act == DeployAct.Deploy || (Act == DeployAct.PublishAndDeploy && !item.CanBuild));
+        }
+
+        bool isAll = Items.All(i => i.IsAgain);
+        foreach (DeployAskItem item in Items)
+        {
+            item.Suggest(!HasTicks || isAll || (!item.IsAgain && (Act != DeployAct.Deploy || item.HasFiles)));
         }
     }
 

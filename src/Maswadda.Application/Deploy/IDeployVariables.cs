@@ -47,10 +47,6 @@ public interface IDeployVariables
     /// <summary>What goes into <see cref="DeployRequest.Variables"/>, right before the deploy. It never asks.</summary>
     Task<IReadOnlyList<VariableChange>> ForDeployAsync(IVariableCard card, Guid project, CancellationToken ct = default);
 
-    /// <summary>In place of a deploy when the version runs already: brings to IIS what it would bring and what is not there. It never asks.</summary>
-    /// <returns>One for each variable that was missing or different; empty when there was nothing to do.</returns>
-    Task<IReadOnlyList<WishResult>> BringAsync(IVariableCard card, Guid project, CancellationToken ct = default);
-
     /// <summary>What goes into <see cref="PublishRequest.Variables"/>.</summary>
     Task<IReadOnlyList<VariableChange>> ForBuildAsync(IVariableCard card, Guid project, CancellationToken ct = default);
 

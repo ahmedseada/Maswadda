@@ -77,7 +77,9 @@ is not touched. "Remove from IIS" puts it back.
 | Follow a publish or deploy | Choose the log beside **Cancel** while it runs. New lines come by themselves |
 | Start, stop, restart, open, see the log | Point at the project. A button that can't be used says why |
 | Start or stop everything | **Start all** and **Stop all** at the top |
-| Change its name, environment, folder, place or account | Click its name |
+| Change its name, environment, folder, place, pool or account | Click its name |
+| Deploy a version again | See "Deploy again" below |
+| Put it into another application pool | Click its name, then **Change…** beside its pool, or right-click, **Application Pool…**. Choose one that is there or **New pool…**. No files are copied |
 | Move, copy or duplicate it | Right-click the project |
 | Take it off the card | Point at it and choose **×**, or press Delete on its line. On a narrow card: click its name, then **Remove…**. IIS is not touched |
 | Change the order | Drag it by the dots at its start, or press Alt+Up or Alt+Down |
@@ -143,8 +145,18 @@ read the other's. Give an app with a password a pool of its own. An export holds
 ## Update
 
 Publish again on your PC, export the card again and copy it to the server. The new copy finds what is installed and shows "New version, not
-deployed". Choose **Deploy** or **Deploy all**. When a project runs its newest version already, the card says so and copies nothing. Variables
-that are different on the card go to IIS all the same.
+deployed". Choose **Deploy**, or right-click the card, **Deploy All…**. A project that IIS has already in this version is listed there without a tick.
+
+## Deploy again
+
+You can deploy the version that IIS has already, as often as you like. Point at the project and choose its first button, or right-click,
+**Redeploy…**, or **Redeploy** in its backup view. The question of the first deploy opens with the place and the pool it has now, and
+you can change them, the account and the variables. **Deploy All…** has a tick for each such project and one for all of them.
+
+- The files go into a clean folder, so nothing of the old one is mixed in. IIS goes to the new folder, and only then the old one is deleted.
+- If the copy fails, or the app worked before and does not start now, what ran before goes on.
+- Files that somebody changed or added in the live folder since the deploy are lost. The question says how many there are and names some.
+- The backup stays as it is. It is not replaced by a copy of the same version.
 
 ## "IIS has … from another card"
 
@@ -166,8 +178,8 @@ with its date and size.
 
 - **Restore** puts the backup live. What ran until then becomes the backup, so you can go forth again. If it did not work, it is deleted.
 - **Delete** deletes the backup after a question. The live version always stays.
-- A version of a Deploy card is kept as it is on the disk, with what was changed in its folder. Deploying the same version again keeps the
-  folder that ran, too.
+- A version of a Deploy card is kept as it is on the disk, with what was changed in its folder. Deploying the same version again leaves the
+  backup alone.
 - What was there before Maswadda is copied. The copy leaves out the folders of other applications and virtual directories in it, and links.
   A restored one runs in the application pool that it had, with its own `web.config`. You can't set its environment variables here.
 - What is live but did not start never replaces a backup that worked. A stopped project counts as working.

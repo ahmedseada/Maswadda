@@ -282,17 +282,10 @@ public sealed class DeployIisView : ObservableObject
 
     private async Task ChangePoolAsync(DeployIisRow row)
     {
-        if (_card.Runs?.Iis is not { } iis || _picture is not { } picture || _card.Dialogs is not { } dialogs || !await MayAsync(row, "Change the pool of"))
-        {
-            return;
-        }
-
-        DialogChoice? choice = await dialogs.PickAsync("Application pool", $"{NameOf(row)} runs in the one you choose.",
-            [.. picture.Pools.Select(p => new DialogChoice(p.Name, p.Name, DeployFormViewModel.AccountText(p)))], selectedKey: row.Pool);
-        if (choice is not null && _card.CanUse && !IisPlaces.Same(choice.Key, row.Pool))
+        if (await MayAsync(row, "Change the pool of"))
         {
             (string site, string path) = PlaceOf(row);
-            await _card.ActAsync(new DeployReach([site], [row.Pool, choice.Key], []), () => iis.SetPoolOfAsync(site, path, choice.Key));
+            await _card.ChangePoolAsync(NameOf(row), site, path, row.Pool);
         }
     }
 

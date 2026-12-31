@@ -25,7 +25,7 @@ public sealed class DeployBackupRow : IDeployMenu
     /// <summary>"production, 24 MB, was there before Maswadda".</summary>
     public string Detail { get; }
 
-    /// <summary>"Restore" or "Deploy"; null when there is nothing to do with it.</summary>
+    /// <summary>"Restore", "Deploy" or "Redeploy"; null when there is nothing to do with it.</summary>
     public string? ActText { get; }
 
     public string? ActHint { get; }
@@ -92,7 +92,9 @@ public sealed class DeployBackupView : ObservableObject
         if (installed is not null && Row.Live is { } live)
         {
             DeployVersion? version = installed.Versions.Concat(Row.Project.Versions).FirstOrDefault(v => v.Id == live);
-            rows.Add(new DeployBackupRow("Live now", version is null ? "A version that is not known" : Row.DateOf(version), version, installed.IsTheirs(live)));
+            string date = version is null ? "A version that is not known" : Row.DateOf(version);
+            rows.Add(Row.IsNewestLive ? new DeployBackupRow("Live now", date, version, wasThere: false, DeployAsk.Again, Row.WhyNotNewest ?? DeployRow.AgainHint, Row.DeployCommand)
+                : new DeployBackupRow("Live now", date, version, installed.IsTheirs(live)));
         }
 
         if (Row.IsNewestNotLive && Row.Newest is { } newest)

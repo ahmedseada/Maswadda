@@ -154,8 +154,9 @@ internal sealed class PretendIis : IIisManager
             }
         }
 
-        // What was there becomes the only backup: the version that ran, or what no card made.
-        DeployVersion? backup = isMove ? null : before is not null ? before.Versions.First(v => v.Id == before.LiveVersion) : WasThere;
+        // What was there becomes the only backup: the version that ran, or what no card made. The same version again leaves the backup as it is.
+        string? kept = before is null ? null : before.LiveVersion == request.Version.Id ? before.Backup : before.LiveVersion;
+        DeployVersion? backup = isMove ? null : before is not null ? before.Versions.FirstOrDefault(v => v.Id == kept) : WasThere;
         backup = backup?.Id == request.Version.Id ? backup with { Id = backup.Id + ".before" } : backup;
         _installed[request.ProjectId] = new(request.ProjectId, request.Name, request.Kind, request.Target, request.Version.Id,
             [.. new[] { request.Version, backup }.OfType<DeployVersion>().OrderByDescending(v => v.PublishedAt)], backup?.Id, backup is not null && backup.Id == WasThere?.Id ? backup.Id : null, WasThere is null ? null : "Theirs");
@@ -272,7 +273,31 @@ internal sealed class PretendIis : IIisManager
 
     public Task SetFolderAsync(string site, string path, string folder, CancellationToken ct = default) => Do($"folder {site}{path}");
 
-    public Task SetPoolOfAsync(string site, string path, string pool, CancellationToken ct = default) => Do($"pool of {site}{path} {pool}");
+    /// <summary>What was changed in every live version; unknown when null.</summary>
+    public ChangedFiles Changed { get; set; } = new(true, 0, []);
+
+    public Task<ChangedFiles> GetChangedFilesAsync(Guid projectId, CancellationToken ct = default) => Task.FromResult(Changed);
+
+    public Exception? PoolFails { get; set; }
+
+    public Task SetPoolOfAsync(string site, string path, string pool, CancellationToken ct = default)
+    {
+        Note($"pool of {site}{path} {pool}");
+        if (PoolFails is not null)
+        {
+            throw PoolFails;
+        }
+
+        lock (_gate)
+        {
+            foreach (InstalledProject project in _installed.Values.Where(p => p.Target.Site == site && p.Target.Path == path).ToList())
+            {
+                _installed[project.ProjectId] = project.WasThere is { } theirs && project.LiveVersion == theirs ? project with { TheirPool = pool } : project with { Target = project.Target with { Pool = pool } };
+            }
+        }
+
+        return Task.CompletedTask;
+    }
 
     public Task StartSiteAsync(string name, CancellationToken ct = default) => SiteAsync(name, IisRunState.Started, "start site");
 

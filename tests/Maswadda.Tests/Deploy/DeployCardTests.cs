@@ -192,9 +192,9 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.DoesNotContain("Running", stored, StringComparison.Ordinal);
         Assert.DoesNotContain(_runs.Find(row.Project.Id)!.Lines(), l => l.Text.Contains(Password, StringComparison.Ordinal));
 
-        // The same place without a question. What is live is not deployed once more.
+        // A new version goes to the same place without a question.
         _windows.Places.Clear();
-        Assert.False(row.DeployCommand.CanExecute(null));
+        Assert.True(row.DeployCommand.CanExecute(null));
         await RunAsync(row.PublishAndDeployCommand);
         Assert.Empty(_windows.Places);
         Assert.Equal((1, 2), (row.Project.Versions.Count, _publisher.Requests.Count));
@@ -384,9 +384,11 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         _iis.Taken();
         _dialogs.Asked.Clear();
         await RunAsync(card.DeployAllCommand);
+        Assert.Equal([(false, true), (true, false), (true, false)], card.Ask!.Items.Select(i => (i.IsChecked, i.IsAgain)));
+        await RunAsync(card.Ask.AcceptCommand);
         Assert.Equal(["deploy api api/", "deploy web web/"], _iis.Taken().Where(c => c.StartsWith("deploy", StringComparison.Ordinal)));
         Assert.Contains("api: api\nweb: web", Assert.Single(_dialogs.Asked), StringComparison.Ordinal);
-        Assert.False(card.DeployAllCommand.CanExecute(null));
+        Assert.True(card.DeployAllCommand.CanExecute(null));
     }
 
     [Theory]
@@ -512,6 +514,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Equal((shop.LiveVersion, "Running"), (card.Rows[0].Live, card.Rows[0].StateText));
         Assert.Empty(_iis.Taken());
         Assert.Empty(_dialogs.Asked);
+        Assert.Equal([true, true], card.Ask!.Items.Select(i => i.IsAgain)); // the other copy did it, and the question knows
         gate.SetResult();
     }
 
@@ -598,7 +601,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
         Assert.Equal(["Live now", "Newest publish"], card.Backup.Rows.Select(r => r.Title));
         await RunAsync(card.Backup.Rows[1].ActCommand!);
         Assert.Equal((second, first, ""), (row.Live, row.Installed!.Backup, card.Backup.Hint));
-        Assert.Equal([("Live now", null, false), ("Last working version", "Restore", true)], card.Backup.Rows.Select(r => (r.Title, r.ActText, r.DeleteCommand is not null)));
+        Assert.Equal([("Live now", "Redeploy", false), ("Last working version", "Restore", true)], card.Backup.Rows.Select(r => (r.Title, r.ActText, r.DeleteCommand is not null)));
 
         _iis.Taken();
         await RunAsync(card.Backup.Rows[1].ActCommand!);
@@ -920,7 +923,7 @@ public sealed partial class DeployCardTests(ITestOutputHelper output) : IAsyncLi
     {
         DeployElementViewModel card = await AddAsync(Project("shop", source: "x"));
         Assert.Equal(["deploy.add", "deploy.publishAll", "deploy.ask", "deploy.all", "deploy.iis", "deploy.refresh", "deploy.folder", "deploy.variables", "deploy.clear"], MenuOf(card).Where(i => i.StartsWith("deploy", StringComparison.Ordinal)));
-        Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.log", "deploy.backup", "deploy.setup", "deploy.variables", "deploy.rename", "deploy.place", "deploy.folder", "deploy.openFolder",
+        Assert.Equal(["deploy.publish", "deploy.deploy", "deploy.both", "deploy.toggle", "deploy.restart", "deploy.open", "deploy.log", "deploy.backup", "deploy.setup", "deploy.variables", "deploy.rename", "deploy.place", "deploy.pool", "deploy.folder", "deploy.openFolder",
             "deploy.copyPath", "deploy.copy", "deploy.duplicate", "deploy.clear", "deploy.remove"], card.Rows[0].BuildMenu().Select(a => a.Id));
         await RunAsync(card.Rows[0].DeployCommand);
         string[] menu = [.. card.Rows[0].BuildMenu().Select(a => a.Id)];

@@ -18,7 +18,8 @@ internal sealed partial class IisWork
 
     /// <summary>
     /// What stays as the backup when <paramref name="next"/> goes live. Only what is known not to work leaves the backup from before in its
-    /// place; one that is merely stopped, or was not asked, counts as working.
+    /// place; one that is merely stopped, or was not asked, counts as working. The same version again is nothing to go back to, so the
+    /// backup from before stays then too.
     /// </summary>
     private async Task<Kept?> KeepAsync(InstalledEntry? before, bool isUpdate, StoredIis now, StoredApplication? there, string next, string project, long nextBytes, Undo undo, Action<string> step, CancellationToken ct)
     {
@@ -30,6 +31,11 @@ internal sealed partial class IisWork
 
         StoredApplication? theirs = ran is null && there is not null && !IsPlaceholder(there.Folder) && Directory.Exists(there.Folder) ? there : null;
         string? earlier = !isUpdate ? null : new[] { before!.Backup, before.Project.LiveVersion }.OfType<string>().FirstOrDefault(v => v != ran && Directory.Exists(FolderOf(before, v)));
+        if (ran == next)
+        {
+            return earlier is null ? null : Of(earlier);
+        }
+
         if (earlier is not null && (ran is not null || theirs is not null))
         {
             step("Looking whether what is there now works");
@@ -48,7 +54,7 @@ internal sealed partial class IisWork
         {
             DeployVersion kept = before!.Project.Versions.First(v => v.Id == version);
 
-            // The same version again: the folder that ran stays too, under a name of its own.
+            // The one that goes live can be the backup already. It stays, under a name of its own.
             return new Kept(kept.Id == next ? kept with { Id = next.Length <= 72 ? next + ".before" : next[..72] + ".before" } : kept, before.Folders[version],
                 before.IsTheirs(version) ? (version == ran ? there?.Pool : null) ?? before.Project.PoolOf(version) : null);
         }
@@ -129,6 +135,23 @@ internal sealed partial class IisWork
     private async Task<bool> FailsAsync(InstalledEntry entry, StoredIis now, CancellationToken ct) =>
         (await StatusOfAsync(entry, now, _list.Made(), new Lazy<IReadOnlyList<WindowsEvent>>(() => events.Read(Recent, 400)), ct).ConfigureAwait(false)).State == DeployState.FailedToStart;
 
+    /// <summary>The same version was deployed again and does not start, for example with a new variable or in another pool: what ran goes on.</summary>
+    /// <returns>What to throw.</returns>
+    private async Task<DeployException> PutBackAsync(InstalledEntry before, StoredApplication there, Undo undo, string? reason, Action<string> step, CancellationToken ct)
+    {
+        step("It does not start, so the files from before run again");
+        Handover handover = BeginHandover(there.Pool);
+        DeployException problem = Failed(new DeployException($"The new files did not start, so the ones from before run again. {reason}".Trim()), undo, ct);
+        if (iis.Read().Pool(there.Pool) is { } pool)
+        {
+            GrantVersion(before, before.Project.LiveVersion, pool);
+        }
+
+        await FinishAsync(before, handover, step, ct).ConfigureAwait(false);
+        CleanUp(ProjectOf(before));
+        return problem;
+    }
+
     private void CheckSpace(string folder, long bytes)
     {
         long free = _freeSpace(folder);
@@ -149,7 +172,8 @@ internal sealed partial class IisWork
             WasThere = entry.IsTheirs(version) ? null : entry.Project.WasThere,
             TheirPool = entry.IsTheirs(version) ? null : entry.Project.TheirPool
         },
-        Folders = entry.Folders.Where(f => f.Key != version).ToDictionary()
+        Folders = entry.Folders.Where(f => f.Key != version).ToDictionary(),
+        Times = entry.Times?.Where(t => t.Key != version).ToDictionary()
     };
 
     /// <summary>The pool may read the version. Files that were there before keep whoever could read them.</summary>

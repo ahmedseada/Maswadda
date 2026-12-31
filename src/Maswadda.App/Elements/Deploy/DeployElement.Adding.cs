@@ -290,20 +290,17 @@ public sealed partial class DeployElementViewModel
 
         Notice = null;
         DeployAct first = act ?? await runs.LastActAsync();
-        DeployAskItem[] items = await Task.WhenAll(can.Select(LookAsync));
+        DeployAskItem[] items = await Task.WhenAll(can.Select(async r =>
+        {
+            DeployAskItem item = await LookAsync(r);
+            (item.HasFiles, item.IsLive) = (r.Newest is not null, r.IsNewestLive);
+            return item;
+        }));
         await OnUiAsync(() =>
         {
             if (IsDisposed || !CanUse)
             {
                 return;
-            }
-
-            if (items.Length > 1 && first == DeployAct.Deploy)
-            {
-                foreach (DeployAskItem item in items)
-                {
-                    item.IsChecked = can.Any(r => r.Project.Id == item.Project.Id && r.IsNewestNotLive);
-                }
             }
 
             Ask = new DeployAsk(this, items, first);

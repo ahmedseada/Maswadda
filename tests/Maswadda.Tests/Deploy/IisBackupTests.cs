@@ -42,22 +42,91 @@ public sealed class IisBackupTests : IDisposable
     }
 
     [Fact]
-    public async Task TheSameVersionAgain_KeepsTheFolderThatRan()
+    public async Task TheSameVersionAgain_GetsACleanFolder_AndLeavesTheBackup()
     {
         await DeployAsync(1);
         for (int i = 0; i < 3; i++)
         {
             string ran = _b.LiveFolder("Shop", "/");
-            await File.WriteAllTextAsync(Path.Combine(ran, "changed.txt"), $"{i}");
+            await File.WriteAllTextAsync(Path.Combine(ran, "changed.txt"), "x");
             await DeployAsync(1);
             Assert.NotEqual(ran, _b.LiveFolder("Shop", "/"));
-            Assert.Equal(("v1", "v1.before", 2), (Installed.LiveVersion, Installed.Backup, Folders.Length));
-            Assert.Equal($"{i}", await File.ReadAllTextAsync(Path.Combine(ran, "changed.txt")));
+            Assert.False(Directory.Exists(ran));
+            Assert.False(File.Exists(Path.Combine(_b.LiveFolder("Shop", "/"), "changed.txt")));
+            Assert.Equal(("v1", null, 1), (Installed.LiveVersion, Installed.Backup, Folders.Length));
         }
 
-        DeployStatus back = await RestoreAsync();
-        Assert.Equal((DeployState.Running, "v1.before", "v1"), (back.State, back.LiveVersion, Installed.Backup));
-        Assert.Equal("2", await File.ReadAllTextAsync(Path.Combine(_b.LiveFolder("Shop", "/"), "changed.txt")));
+        await DeployAsync(2);
+        List<string> steps = [];
+        await DeployAsync(2, steps);
+        Assert.Contains("Deleting the files that ran before", steps);
+        Assert.Equal(("v2", "v1", 2), (Installed.LiveVersion, Installed.Backup, Folders.Length));
+        Assert.Equal((DeployState.Running, "v1"), (await RestoreAsync()) is var back ? (back.State, back.LiveVersion) : default);
+
+        // The one that goes live again is the backup now: what ran takes its place.
+        await DeployAsync(2);
+        Assert.Equal(("v2", "v1", 2), (Installed.LiveVersion, Installed.Backup, Folders.Length));
+    }
+
+    [Theory]
+    [InlineData("SetApplication")]
+    [InlineData("RecyclePool")]
+    [InlineData("StartSite")]
+    [InlineData("does not start")]
+    public async Task TheSameVersionAgain_ThatFails_LeavesWhatRuns(string how)
+    {
+        await DeployAsync(1);
+        await DeployAsync(2);
+        string ran = _b.LiveFolder("Shop", "/"), before = _b.Iis.Picture();
+        await File.WriteAllTextAsync(Path.Combine(ran, "changed.txt"), "x");
+        if (how == "does not start")
+        {
+            _b.Probe.AnswerOf = folder => folder == ran ? null : new ProbeAnswer(500, "500.30");
+        }
+        else
+        {
+            _b.Iis.FailAt = how;
+        }
+
+        DeployException ex = await Assert.ThrowsAsync<DeployException>(() => _b.DeployAsync(_b.Request(_b.Net("App"), Target with { Pool = "Q" }, _id, "v2", 2)));
+        if (how == "does not start")
+        {
+            Assert.StartsWith("The new files did not start, so the ones from before run again.", ex.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal((ran, before), (_b.LiveFolder("Shop", "/"), _b.Iis.Picture()));
+        Assert.True(File.Exists(Path.Combine(ran, "changed.txt")));
+        Assert.Equal(("v2", "v1", "P", 2), (Installed.LiveVersion, Installed.Backup, Installed.Target.Pool, Folders.Length));
+        Assert.Contains(WindowsAccounts.PoolSid("P").Value, _b.Rights.Readers[ran]);
+        Assert.Equal(DeployState.Running, (await StatusAsync()).State);
+    }
+
+    [Fact]
+    public async Task WhatWasChangedInTheLiveVersion_IsKnown_ButNotWhatTheHelperWrites()
+    {
+        await DeployAsync(1);
+        Assert.Equal((true, 0), Known(_b.Work.Changed(_id, CancellationToken.None)));
+        await _b.Work.SetVariablesAsync(_id, [new VariableChange("COLOR", "blue", false, DateTimeOffset.UtcNow)], CancellationToken.None);
+        Assert.Equal((true, 0), Known(_b.Work.Changed(_id, CancellationToken.None)));
+
+        // One is changed, one is new, and one comes with an old date.
+        string live = _b.LiveFolder("Shop", "/");
+        await Task.Delay(50);
+        await File.WriteAllTextAsync(Path.Combine(live, "App.dll"), "patched");
+        Directory.CreateDirectory(Path.Combine(live, "files"));
+        await File.WriteAllTextAsync(Path.Combine(live, "files", "old.txt"), "x");
+        File.SetLastWriteTimeUtc(Path.Combine(live, "files", "old.txt"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await File.AppendAllTextAsync(Path.Combine(live, "web.config"), " ");
+        ChangedFiles changed = _b.Work.Changed(_id, CancellationToken.None);
+        Assert.Equal((true, 3), Known(changed));
+        Assert.Equal(["App.dll", @"files\old.txt", "web.config"], changed.Some.Order(StringComparer.OrdinalIgnoreCase));
+
+        await DeployAsync(2);
+        Assert.Equal((true, 0), Known(_b.Work.Changed(_id, CancellationToken.None)));
+        await RestoreAsync();
+        Assert.Equal((true, 3), Known(_b.Work.Changed(_id, CancellationToken.None))); // the backup is as it was left
+
+        static (bool, int) Known(ChangedFiles changed) => (changed.IsKnown, changed.Count);
     }
 
     [Fact]
