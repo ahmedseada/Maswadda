@@ -83,7 +83,7 @@ public sealed record IisAccount(IisIdentity Identity, string UserName = "", stri
     public override string ToString() => $"account {Identity}";
 }
 
-/// <param name="From">The folder of the version in the card's files.</param>
+/// <param name="From">The files of the version: a folder, or the zip file of a packed one. See <see cref="DeployVersion.FilesIn"/>.</param>
 /// <param name="Variables">What the card wants to be set. What is set in IIS already stays, unless this was said later.</param>
 public sealed record DeployRequest(Guid ProjectId, string Name, DeployKind Kind, DeployVersion Version, string From, DeployTarget Target, IReadOnlyList<VariableChange>? Variables = null);
 

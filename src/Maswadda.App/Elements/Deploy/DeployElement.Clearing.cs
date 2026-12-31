@@ -241,7 +241,7 @@ public sealed partial class DeployElementViewModel
             stays.AddRange(row.Project.Versions.Select(row.WhyNotDeleted).OfType<string>().Distinct().Select(why => $"{row.Name}: {why}"));
             if (go.Length > 0)
             {
-                steps.Add(new ClearStep(row.Project, $"{row.Name}: {Several(go.Length, "version", "versions")}", go.Length, go.Sum(v => v.Bytes),
+                steps.Add(new ClearStep(row.Project, $"{row.Name}: {Several(go.Length, "version", "versions")}", go.Length, go.Sum(v => v.StoredBytes),
                     async ct =>
                     {
                         await DeleteVersionsAsync(row.Project, [.. go.Select(v => v.Id)], ct).ConfigureAwait(false);

@@ -574,11 +574,35 @@ public sealed class DeployRuns : IDisposable
             try
             {
                 IPublishFolder folder = Folder ?? throw new DeployException("This Maswadda has no part that fills publish folders.");
-                string from = FolderOf(card, project, version) is { } files && Directory.Exists(files) ? files : throw new DeployException("Its files are not on this PC any more.");
+                DeployVersion? published = found.Versions.FirstOrDefault(v => v.Id == version);
+                string from = published is not null && FilesOf(card, project, published) is { } files && Path.Exists(files) ? files : throw new DeployException("Its files are not on this PC any more.");
                 using IDisposable held = Files!.Hold(card, project, version);
                 steps.Report($"Copying to {to.Path}…");
-                await folder.PutAsync(from, to.Root, to.Name, project, found.Source, steps, ct).ConfigureAwait(false);
-                return null;
+                if (published.Packed is null)
+                {
+                    await folder.PutAsync(from, to.Root, to.Name, project, found.Source, steps, ct).ConfigureAwait(false);
+                    return null;
+                }
+
+                string unpacked = Path.Combine(Up(from, 2)!, $"{Copying}{Guid.NewGuid():N}");
+                try
+                {
+                    using (VersionZip zip = VersionZip.Open(new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read), published))
+                    {
+                        Directory.CreateDirectory(unpacked);
+                        zip.Unpack(unpacked, published.Packed.Hash, ct: ct);
+                    }
+
+                    await folder.PutAsync(unpacked, to.Root, to.Name, project, found.Source, steps, ct).ConfigureAwait(false);
+                    return null;
+                }
+                finally
+                {
+                    if (Directory.Exists(unpacked))
+                    {
+                        Directory.Delete(unpacked, recursive: true);
+                    }
+                }
             }
             catch (Exception ex) when (ex is DeployException or IOException or UnauthorizedAccessException)
             {
@@ -692,6 +716,9 @@ public sealed class DeployRuns : IDisposable
         }
     }
 
+    /// <summary>Its files: the folder of the version, or the zip file of a packed one.</summary>
+    public string? FilesOf(Guid card, Guid project, DeployVersion version) => FolderOf(card, project, version.Id) is { } folder ? version.FilesIn(folder) : null;
+
     /// <summary>The files of the version were looked for and are not there: they were deleted, or the card came without them.</summary>
     public bool IsGone(Guid card, Guid project, string version) => _there.TryGetValue((card, project, version), out bool isThere) && !isThere;
 
@@ -700,11 +727,11 @@ public sealed class DeployRuns : IDisposable
     {
         ArgumentNullException.ThrowIfNull(data);
         bool changed = false;
-        foreach ((Guid project, string version) in data.Projects.SelectMany(p => p.Versions.Select(v => (p.Id, v.Id))))
+        foreach ((Guid project, DeployVersion version) in data.Projects.SelectMany(p => p.Versions.Select(v => (p.Id, v))))
         {
-            bool isThere = FolderOf(card, project, version) is { } folder && Directory.Exists(folder);
-            changed |= IsGone(card, project, version) == isThere;
-            _there[(card, project, version)] = isThere;
+            bool isThere = Path.Exists(FilesOf(card, project, version));
+            changed |= IsGone(card, project, version.Id) == isThere;
+            _there[(card, project, version.Id)] = isThere;
         }
 
         if (changed)

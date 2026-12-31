@@ -81,8 +81,8 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             rights.Secure(places.Installed, everyoneReads: false);
             rights.Secure(project, everyoneReads: false);
             string folder = NewFolder(project, version);
-            CopyList files = VersionCopy.Read(from, folder, caller, ct);
-            CheckSpace(project, files.Bytes);
+            using VersionCopy copy = VersionCopy.Read(request.Version, from, folder, caller, ct);
+            CheckSpace(project, copy.Files.Bytes);
 
             if (isAgain)
             {
@@ -91,13 +91,13 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
             }
 
             // What works now is kept before anything else, so that a copy that fails leaves everything as it is.
-            Kept? kept = await KeepAsync(before, isUpdate, now, there, version, project, files.Bytes, undo, step, ct).ConfigureAwait(false);
+            Kept? kept = await KeepAsync(before, isUpdate, now, there, version, project, copy.Files.Bytes, undo, step, ct).ConfigureAwait(false);
             undo.Add(() => DeleteFolder(folder));
 
             // Until the copy is complete only administrators see it.
             Directory.CreateDirectory(folder);
             rights.LetRead(folder, []);
-            await VersionCopy.RunAsync(files, folder, caller, step, ct).ConfigureAwait(false);
+            await copy.RunAsync(folder, step, ct).ConfigureAwait(false);
             Directory.CreateDirectory(logs);
             if (request.Kind == DeployKind.AspNetCore)
             {
@@ -166,7 +166,7 @@ internal sealed partial class IisWork(IIisStore iis, DeployPlaces places, IRight
                 }
             }
 
-            DeployVersion[] versions = [.. new[] { request.Version, kept?.Version }.OfType<DeployVersion>().OrderByDescending(v => v.PublishedAt)];
+            DeployVersion[] versions = [.. new[] { request.Version with { Packed = null }, kept?.Version }.OfType<DeployVersion>().OrderByDescending(v => v.PublishedAt)];
             StoredApplication? replaced = isUpdate ? before!.Before : there is null || OwnerOf(all, site!, there) is not null ? null : there;
             entry = new InstalledEntry(new InstalledProject(request.ProjectId, request.Name, request.Kind, target, version, versions, kept?.Version.Id, kept is { TheirPool: not null } ? kept.Version.Id : null, kept?.TheirPool), projectName, folders, replaced, times);
             if (before is null)

@@ -67,22 +67,26 @@ public static partial class ProgramVariables
     }
 
     /// <param name="files">The app and its own libraries, together: one can hand a name over to another.</param>
-    public static IReadOnlyList<ReadName> Read(IReadOnlyList<string> files, CancellationToken ct = default)
+    public static IReadOnlyList<ReadName> Read(IReadOnlyList<string> files, CancellationToken ct = default) =>
+        Read([.. files.Select(f => (Path.GetFileName(f), (Func<Stream>)(() => File.OpenRead(f))))], ct);
+
+    /// <param name="files">Each with its name and what opens it; it is opened several times.</param>
+    public static IReadOnlyList<ReadName> Read(IReadOnlyList<(string Name, Func<Stream> Open)> files, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(files);
         var shared = new Shared();
         for (int round = 0; round < MaxRounds; round++)
         {
             shared.HasNews = false;
-            foreach (string file in files)
+            foreach ((string file, Func<Stream> open) in files)
             {
                 try
                 {
-                    using FileStream stream = File.OpenRead(file);
+                    using Stream stream = open();
                     using var program = new PEReader(stream);
                     if (program.HasMetadata)
                     {
-                        new Reader(program, Path.GetFileName(file), shared, ct).Read();
+                        new Reader(program, file, shared, ct).Read();
                     }
                 }
                 catch (Exception ex) when (ex is BadImageFormatException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or OverflowException)

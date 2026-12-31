@@ -15,12 +15,12 @@ public sealed record ExportLine(string Card, string Why)
 
 /// <summary>What the dialog asks the rest of the app for.</summary>
 /// <param name="PlanAsync">Reads what would go along.</param>
-/// <param name="ExportAsync">Writes it and returns the new folder.</param>
+/// <param name="ExportAsync">Writes it and says what it made.</param>
 /// <param name="FirstFolder">The folder offered at first.</param>
 /// <param name="PickFolder">Null when the user did not choose one.</param>
 /// <param name="Show">Shows a folder in Explorer.</param>
 public sealed record ExportServices(
-    Func<CancellationToken, Task<ExportPlan>> PlanAsync, Func<ExportPlan, ExportChoice, IProgress<double>, CancellationToken, Task<string>> ExportAsync,
+    Func<CancellationToken, Task<ExportPlan>> PlanAsync, Func<ExportPlan, ExportChoice, IProgress<double>, CancellationToken, Task<MadeApp>> ExportAsync,
     string FirstFolder, Func<string?> PickFolder, Action<string> Show, Action<Exception> OnError);
 
 /// <summary>"Export as App…": a name, a place, small or complete, and what stays here. Nothing is written before the click.</summary>
@@ -33,7 +33,7 @@ public sealed class ExportAsAppViewModel : ObservableObject
     private string _name;
     private string _folder = string.Empty;
     private string? _problem;
-    private string? _madeFolder;
+    private MadeApp? _made;
     private bool _isComplete;
     private bool _withSecretValues;
     private bool _isLoading = true;
@@ -131,13 +131,20 @@ public sealed class ExportAsAppViewModel : ObservableObject
     public bool HasWithLess => WithLess.Count > 0;
 
     /// <summary>"3 files go along as they are, 12 MB."</summary>
-    public string? FilesText => _plan is { Pad.Files.Count: > 0 and var count } plan ? $"{Many(count, "file goes", "files go")} along unchanged, {AiGuidance.FormatBytes(plan.FileBytes - plan.Deployed.Bytes)}." : null;
+    public string? FilesText => _plan is { Pad.Files.Count: > 0 and var count } plan ? $"{Many(count, "file goes", "files go")} along unchanged, {AiGuidance.FormatBytes(plan.FileBytes - plan.Deployed.MostBytes)}." : null;
 
     /// <summary>What goes along of a Deploy card, and that nobody took the passwords out of it.</summary>
-    public string? DeployedText => _plan is not { Deployed: { Files.Count: > 0 } deployed } ? null
-        : $"The published files go along unchanged, {AiGuidance.FormatBytes(deployed.Bytes)}. " + (deployed.Secrets.Count == 0
+    public string? DeployedText => _plan is not { Deployed: { Versions.Count: > 0 } deployed } ? null
+        : $"The published files go along as one zip file for each project: {Many(deployed.Files, "file", "files")}, {AiGuidance.FormatBytes(deployed.Bytes)} before packing. Deploy unpacks them. " + (deployed.Secrets.Count == 0
             ? "Settings files in them can hold passwords: give the app only to people who may see them."
-            : $"Settings in them look like passwords or keys: {string.Join(", ", deployed.Secrets.Take(5))}{(deployed.Secrets.Count > 5 ? $" and {deployed.Secrets.Count - 5} more" : string.Empty)}. Give the app only to people who may see them.");
+            : $"Settings in them look like passwords or keys: {Named(deployed.Secrets)}. Give the app only to people who may see them.");
+
+    /// <summary>What was made of the published files; null when there are none.</summary>
+    public string? PackedText => _made is { PackedBytes: > 0 } made && _plan is { Deployed: var deployed }
+        ? $"It takes {AiGuidance.FormatBytes(made.Bytes)}. The {Many(deployed.Files, "published file is", "published files are")} in {Many(deployed.Versions.Count, "zip file", "zip files")}, {AiGuidance.FormatBytes(made.PackedBytes)} instead of {AiGuidance.FormatBytes(deployed.Bytes)}." : null;
+
+    /// <summary>Settings in the folders of the published files, which were found while they were packed.</summary>
+    public string? FoundText => _made is { Secrets: { Count: > 0 } names } ? $"More settings in it look like passwords or keys: {Named(names)}. Give the app only to people who may see them." : null;
 
     /// <summary>The environment variables of a Deploy card, by name.</summary>
     public string? VariablesText => _plan is { Variables.Names: { Count: > 0 } names }
@@ -206,13 +213,18 @@ public sealed class ExportAsAppViewModel : ObservableObject
     }
 
     /// <summary>The new app's folder.</summary>
-    public string? MadeFolder
+    public string? MadeFolder => Made?.Folder;
+
+    private MadeApp? Made
     {
-        get => _madeFolder;
-        private set
+        get => _made;
+        set
         {
-            if (SetProperty(ref _madeFolder, value))
+            if (SetProperty(ref _made, value))
             {
+                OnPropertyChanged(nameof(MadeFolder));
+                OnPropertyChanged(nameof(PackedText));
+                OnPropertyChanged(nameof(FoundText));
                 OnPropertyChanged(nameof(IsDone));
                 OnPropertyChanged(nameof(IsReady));
                 OnPropertyChanged(nameof(CancelLabel));
@@ -264,7 +276,9 @@ public sealed class ExportAsAppViewModel : ObservableObject
         _exporting?.Cancel();
     }
 
-    private string Size(bool complete) => _plan is null ? string.Empty : AiGuidance.FormatBytes(_plan.BytesFor(complete));
+    private string Size(bool complete) => _plan is null ? string.Empty : (_plan.Deployed.WillBePacked ? "up to " : string.Empty) + AiGuidance.FormatBytes(_plan.BytesFor(complete));
+
+    private static string Named(IReadOnlyList<string> names) => string.Join(", ", names.Take(5)) + (names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty);
 
     private static string Many(int count, string one, string many) => $"{count:N0} {(count == 1 ? one : many)}";
 
@@ -289,7 +303,7 @@ public sealed class ExportAsAppViewModel : ObservableObject
         _exporting = exporting;
         try
         {
-            MadeFolder = await _services.ExportAsync(_plan!, new ExportChoice(Name.Trim(), Folder, IsComplete, HasSecretVariables && WithSecretValues), new Progress<double>(p => Progress = p), exporting.Token);
+            Made = await _services.ExportAsync(_plan!, new ExportChoice(Name.Trim(), Folder, IsComplete, HasSecretVariables && WithSecretValues), new Progress<double>(p => Progress = p), exporting.Token);
         }
         catch (OperationCanceledException) when (exporting.IsCancellationRequested)
         {

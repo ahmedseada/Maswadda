@@ -2,7 +2,7 @@ namespace Maswadda.Application.Deploy;
 
 /// <summary>A project of a Deploy card, as far as its environment variables need it.</summary>
 /// <param name="Source">Its folder or file; empty when it is not on this computer.</param>
-/// <param name="Folder">The published files of the version that is deployed or would be; null when there are none.</param>
+/// <param name="Folder">The published files of the version that is deployed or would be, a folder or a zip file; null when there are none.</param>
 /// <param name="Environment">What that version was published for.</param>
 /// <param name="IsDeployed">It is at its place in the IIS of this computer; before IIS was asked: it probably is.</param>
 /// <param name="Pool">The pool it runs in; null when IIS is not known.</param>

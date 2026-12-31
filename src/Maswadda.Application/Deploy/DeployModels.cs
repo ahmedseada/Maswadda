@@ -14,7 +14,22 @@ public enum DeployKind
 
 /// <summary>One published result, kept in the card's folder. <see cref="Id"/> is also the name of its folder.</summary>
 /// <param name="Environment">The npm environment or .NET configuration it was published with; empty when there was no choice.</param>
-public sealed record DeployVersion(string Id, DateTimeOffset PublishedAt, string Environment, long Bytes, int Files);
+/// <param name="Bytes">Of the files themselves, also when they are packed.</param>
+/// <param name="Packed">The files are one zip file, in an exported card. Null when the folder has them as they are.</param>
+public sealed record DeployVersion(string Id, DateTimeOffset PublishedAt, string Environment, long Bytes, int Files,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PackedFiles? Packed = null)
+{
+    /// <summary>What it takes on the disk of the card.</summary>
+    [JsonIgnore]
+    public long StoredBytes => Packed?.Bytes ?? Bytes;
+
+    /// <summary>Where its files are, when this is its folder: the folder itself, or the zip file in it.</summary>
+    public string FilesIn(string folder) => Packed is null ? folder : Path.Combine(folder, VersionZip.FileName);
+}
+
+/// <param name="Hash">Of the names, dates and content of all files.</param>
+/// <param name="Bytes">Of the zip file.</param>
+public sealed record PackedFiles(string Hash, long Bytes);
 
 /// <summary>Where a project goes in IIS. The path is that of an application in the site: "/" for the site itself, or "/shop/api".</summary>
 /// <param name="Site">The name of the website: a new one, "Default Web Site", or any other.</param>

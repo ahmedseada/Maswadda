@@ -14,7 +14,7 @@ and it does the same there.
 
    Or choose **Publish** in an Environment card: the project goes into the Deploy card of the pad.
 3. Right-click the card, then **App > Export as App…**. The window says how big the published files are and which settings in them
-   look like passwords. Settings files go along unchanged.
+   look like passwords. The files go along as one zip file for each project, so the folder is quick to copy. Nothing in them is changed.
 
 ### Names
 
@@ -51,7 +51,7 @@ The server needs IIS. ASP.NET Core projects also need Microsoft's
 [Hosting Bundle](https://learn.microsoft.com/aspnet/core/host-and-deploy/iis/hosting-bundle). The card says when one is missing, with a
 link to Microsoft's page. It installs nothing.
 
-1. Copy the whole exported folder to the server. Export a *complete* app when the server has no .NET 10 Desktop Runtime.
+1. Copy the whole exported folder to the server. Leave the zip files in it as they are: **Deploy** unpacks them into IIS. Export a *complete* app when the server has no .NET 10 Desktop Runtime.
 2. Start the program. Windows asks for an administrator, because IIS does. If you say no, the card opens and shows **Connect**.
 3. Point at a project and choose **Deploy**. The first time it asks where:
 
@@ -184,6 +184,7 @@ with its date and size.
   A restored one runs in the application pool that it had, with its own `web.config`. You can't set its environment variables here.
 - What is live but did not start never replaces a backup that worked. A stopped project counts as working.
 - If the copy can't be made, for example because the disk is full, the deploy stops and says why. IIS is unchanged.
+- The same is true when a zip file of an exported card is damaged, for example because it was not copied to its end. Copy the folder again.
 - The backup belongs to the place in IIS. A project that you move starts without one.
 
 An older Maswadda kept two versions. They stay until the next deploy, which leaves one backup.

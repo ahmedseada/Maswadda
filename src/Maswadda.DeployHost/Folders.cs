@@ -295,26 +295,74 @@ internal sealed class CopyList(string from, IReadOnlyList<CopyEntry> entries, in
     }
 }
 
-/// <summary>The published files, as the user who asked can read them.</summary>
-internal static class VersionCopy
+/// <summary>The published files, a folder or a zip file, as the user who asked can read them.</summary>
+internal sealed class VersionCopy : IDisposable
 {
-    public static CopyList Read(string from, string to, IAsCaller caller, CancellationToken ct)
+    private readonly VersionZip? _zip;
+    private readonly string _hash;
+    private readonly IAsCaller _caller;
+
+    private VersionCopy(CopyList files, VersionZip? zip, string hash, IAsCaller caller) => (Files, _zip, _hash, _caller) = (files, zip, hash, caller);
+
+    public CopyList Files { get; }
+
+    /// <summary>Looks at all names and sizes. Nothing is written yet.</summary>
+    /// <param name="from">See <see cref="DeployVersion.FilesIn"/>. Nobody can change a zip file until this is disposed.</param>
+    public static VersionCopy Read(DeployVersion version, string from, string to, IAsCaller caller, CancellationToken ct)
     {
-        CopyList all;
+        VersionZip? zip = null;
         try
         {
-            all = caller.Run(() => CopyList.Of(from, without: null, ct));
+            CopyList all;
+            if (version.Packed is not null)
+            {
+                zip = VersionZip.Open(caller.Run(() => new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read)), version);
+                all = new CopyList(from, [.. zip.Entries.Select(e => new CopyEntry(e.Path, e.IsFolder, e.Bytes, e.Written))]);
+            }
+            else
+            {
+                all = caller.Run(() => CopyList.Of(from, without: null, ct));
+            }
+
+            if (all.Files == 0)
+            {
+                throw new DeployException("This version has no files. Publish it again.");
+            }
+
+            return all.TooLongIn(to) is { } longest ? throw new DeployException($"The path of this file is too long for IIS: {longest}") : new VersionCopy(all, zip, version.Packed?.Hash ?? string.Empty, caller);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            zip?.Dispose();
             throw new DeployException("The files of this version cannot be read.", ex);
         }
-
-        return all.Files == 0 ? throw new DeployException("This version has no files. Publish it again.")
-            : all.TooLongIn(to) is { } longest ? throw new DeployException($"The path of this file is too long for IIS: {longest}")
-            : all;
+        catch
+        {
+            zip?.Dispose();
+            throw;
+        }
     }
 
-    public static Task RunAsync(CopyList all, string to, IAsCaller caller, Action<string> step, CancellationToken ct) =>
-        all.CopyAsync(to, file => caller.Run(() => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan)), "Copying the files", keepsDates: false, step, ct);
+    /// <summary>Puts them into the folder. When this throws, what is there must not be used.</summary>
+    public Task RunAsync(string to, Action<string> step, CancellationToken ct)
+    {
+        if (_zip is null)
+        {
+            return Files.CopyAsync(to, file => _caller.Run(() => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan)), "Copying the files", keepsDates: false, step, ct);
+        }
+
+        long total = Math.Max(1, Files.Bytes), done = 0;
+        int said = 0;
+        return Task.Run(() => _zip.Unpack(to, _hash, bytes =>
+        {
+            done += bytes;
+            if (done * 10 / total > said)
+            {
+                said = (int)(done * 10 / total);
+                step($"Unpacking the files, {said * 10}%");
+            }
+        }, ct), ct);
+    }
+
+    public void Dispose() => _zip?.Dispose();
 }

@@ -435,6 +435,9 @@ internal sealed class PretendPublisher : IDeployPublisher
 
     public List<PublishRequest> Requests { get; } = [];
 
+    /// <summary>A folder whose files a publish gives; null for the one small file.</summary>
+    public string? Writes { get; set; }
+
     /// <summary>Of the last publish, for more lines while it waits.</summary>
     public IProgress<string>? Output { get; private set; }
 
@@ -454,6 +457,24 @@ internal sealed class PretendPublisher : IDeployPublisher
         if (Fails is not null)
         {
             throw Fails;
+        }
+
+        if (Writes is not null)
+        {
+            foreach (FileSystemInfo entry in new DirectoryInfo(Writes).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+            {
+                string to = Path.Combine(request.Destination, Path.GetRelativePath(Writes, entry.FullName));
+                if (entry is FileInfo file)
+                {
+                    file.CopyTo(to);
+                }
+                else
+                {
+                    Directory.CreateDirectory(to);
+                }
+            }
+
+            return;
         }
 
         await File.WriteAllTextAsync(Path.Combine(request.Destination, "shop.dll"), "program", ct);

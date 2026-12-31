@@ -815,9 +815,9 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         InstalledProject? before = runs.InstalledOf(project.Id);
         bool isDone = await runs.RunAsync(project.Id, DeployState.Deploying, async (run, ct) =>
         {
-            string from = runs.FolderOf(Id, project.Id, version.Id) ?? string.Empty;
+            string from = runs.FilesOf(Id, project.Id, version) ?? string.Empty;
             using IDisposable? held = from.Length > 0 ? files.Hold(Id, project.Id, version.Id) : null; // another card can publish it meanwhile
-            if (!Directory.Exists(from))
+            if (!Path.Exists(from))
             {
                 throw new DeployException("The files of this version are not on this PC. Publish it again, or copy the card's whole folder again.");
             }

@@ -20,15 +20,33 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maswadda.App.AppWindows.Export;
 
-/// <summary>The published files of the exported Deploy cards. They go as they are.</summary>
-/// <param name="Files">Their targets are places in the data folder.</param>
-/// <param name="Secrets">The names of settings in them that look like passwords or keys, never a value.</param>
-public sealed record DeployedFiles(IReadOnlyList<ExportFile> Files, IReadOnlyList<string> Secrets)
+/// <summary>The newest published files of one project. They go as one zip file, so that nobody copies thousands of small ones.</summary>
+/// <param name="Folder">Where the version is here.</param>
+/// <param name="Target">The place of that folder in the data folder.</param>
+public sealed record DeployedVersion(Guid Card, Guid Project, string Name, bool IsApp, DeployVersion Version, string Folder, string Target);
+
+/// <summary>The published files of the exported Deploy cards.</summary>
+/// <param name="Secrets">The names of settings that look like passwords or keys, never a value. Only of the files that are in no folder: the rest is looked at while it is packed.</param>
+public sealed record DeployedFiles(IReadOnlyList<DeployedVersion> Versions, IReadOnlyList<string> Secrets)
 {
     public static DeployedFiles None { get; } = new([], []);
 
-    public long Bytes => Files.Sum(f => f.Bytes);
+    public int Files => Versions.Sum(v => v.Version.Files);
+
+    /// <summary>Before packing.</summary>
+    public long Bytes => Versions.Sum(v => v.Version.Bytes);
+
+    /// <summary>What they take at most in the export; nobody knows it better before they are packed.</summary>
+    public long MostBytes => Versions.Sum(v => v.Version.StoredBytes);
+
+    public bool WillBePacked => Versions.Any(v => v.Version.Packed is null);
 }
+
+/// <summary>An export that is done.</summary>
+/// <param name="Bytes">Of the whole folder, as good as it is known.</param>
+/// <param name="PackedBytes">Of the published files in it.</param>
+/// <param name="Secrets">What <see cref="DeployedFiles.Secrets"/> did not name yet.</param>
+public sealed record MadeApp(string Folder, long Bytes, long PackedBytes, IReadOnlyList<string> Secrets);
 
 /// <summary>The environment variables of the exported Deploy cards. On the other PC they are only suggestions until somebody sets them.</summary>
 /// <param name="Cards">What each card takes along; with true the values of secrets go in clear.</param>
@@ -49,7 +67,7 @@ public sealed record ExportPlan(AppTarget Target, ExportedPad Pad, ProgramFiles 
     /// <summary>Windows asks for an administrator when the exported app starts, because a Deploy card manages IIS.</summary>
     public bool AsksForAdministrator => Pad.Cards.Any(c => c.ItemType == CanvasItemType.Deploy);
 
-    public long FileBytes => Pad.Files.Sum(f => f.Bytes) + Deployed.Bytes;
+    public long FileBytes => Pad.Files.Sum(f => f.Bytes) + Deployed.MostBytes;
 
     public long BytesFor(bool complete) => (complete ? Program.CompleteBytes : Program.ProgramBytes) + FileBytes;
 
@@ -92,7 +110,7 @@ public sealed class AppExporter(
         ExportText text = await TextAsync(pad, ct).ConfigureAwait(false);
         ExportedPad content = ExportedPad.Of(
             pad, target.Kind == AppTargetKind.Card ? target.Id : null, text, name => padVariables.Find(name, id), FindFile, background ?? BackgroundImageStore.Default.ResolvePath, clock.UtcNow, ct);
-        return new ExportPlan(target, content, (program ?? ProgramFiles.OfThisProgram)()) { Deployed = DeployedOf(content.Cards, ct), Variables = await VariablesOfAsync(content.Cards, ct).ConfigureAwait(false) };
+        return new ExportPlan(target, content, (program ?? ProgramFiles.OfThisProgram)()) { Deployed = await DeployedOfAsync(content.Cards, ct).ConfigureAwait(false), Variables = await VariablesOfAsync(content.Cards, ct).ConfigureAwait(false) };
     }, ct);
 
     private async Task<ExportedVariables> VariablesOfAsync(IReadOnlyList<CanvasItem> cards, CancellationToken ct)
@@ -115,7 +133,7 @@ public sealed class AppExporter(
             {
                 try
                 {
-                    return project.Versions.Select(v => deployed?.FolderOf(card.Id, project.Id, v.Id)).FirstOrDefault(Directory.Exists);
+                    return project.Versions.Select(v => deployed is null ? null : v.FilesIn(deployed.FolderOf(card.Id, project.Id, v.Id))).FirstOrDefault(Path.Exists);
                 }
                 catch (ArgumentException)
                 {
@@ -128,33 +146,40 @@ public sealed class AppExporter(
     }
 
     /// <summary>The newest published files of each project of the Deploy cards. The exported card has no other version, also when this one still has.</summary>
-    private DeployedFiles DeployedOf(IReadOnlyList<CanvasItem> cards, CancellationToken ct)
+    private async Task<DeployedFiles> DeployedOfAsync(IReadOnlyList<CanvasItem> cards, CancellationToken ct)
     {
-        List<ExportFile> all = [];
+        List<DeployedVersion> all = [];
         HashSet<string> secrets = new(StringComparer.OrdinalIgnoreCase);
         string data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(storage.DataDirectory)) + Path.DirectorySeparatorChar;
         foreach (CanvasItem card in cards.Where(c => c.ItemType == CanvasItemType.Deploy))
         {
-            DeployElementCore core = DeployElementCore.Load(card.TextContent);
+            // Its text was cleaned of everything that looks like a key, and the hash of packed files does.
+            DeployElementCore core = DeployElementCore.Load(card.TextContent), here = DeployElementCore.Load((await items.GetByIdAsync(card.Id, ct).ConfigureAwait(false))?.TextContent);
             foreach (DeployProject project in core.Data.Projects.ToList())
             {
                 ct.ThrowIfCancellationRequested();
-                (DeployVersion Version, string Folder)? newest = project.Versions.OrderByDescending(v => v.PublishedAt).Select(v => (v, FolderOf(card.Id, project.Id, v.Id)))
-                    .Where(v => v.Item2 is { } there && Path.GetFullPath(there).StartsWith(data, StringComparison.OrdinalIgnoreCase) && Directory.Exists(there)).Select(v => ((DeployVersion, string)?)(v.v, v.Item2!)).FirstOrDefault();
+                (DeployVersion Version, string Folder)? newest = (here.Find(project.Id)?.Versions ?? []).OrderByDescending(v => v.PublishedAt).Select(v => (v, FolderOf(card.Id, project.Id, v.Id)))
+                    .Where(v => v.Item2 is { } there && Path.GetFullPath(there).StartsWith(data, StringComparison.OrdinalIgnoreCase) && Path.Exists(v.v.FilesIn(there))).Select(v => ((DeployVersion, string)?)(v.v, v.Item2!)).FirstOrDefault();
                 core.Put(project with { Versions = newest is { } kept ? [kept.Version] : [] });
                 if (newest?.Folder is not { } folder)
                 {
                     continue;
                 }
 
-                all.AddRange(new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Select(f => new ExportFile(f.FullName, f.FullName[data.Length..], f.Length)));
+                var version = new DeployedVersion(card.Id, project.Id, project.Name, project.Kind == DeployKind.AspNetCore, newest.Value.Version, folder, Path.GetFullPath(folder)[data.Length..]);
+                all.Add(version);
                 try
                 {
-                    secrets.UnionWith(PublishedSite.Read(folder, ct).FindSecrets(ct));
+                    using PublishedFiles? files = PublishedFiles.Open(version.Version.FilesIn(folder));
+                    foreach (string file in files?.Top ?? [])
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        secrets.UnionWith(PublishedSite.SecretsIn(file, files!.LengthOf(file)!.Value, version.IsApp, () => files.ReadText(file)));
+                    }
                 }
-                catch (TestServerException)
+                catch (Exception ex) when (ex is DeployException or IOException or UnauthorizedAccessException)
                 {
-                    // It is no website that this knows; the dialog says about every Deploy card that its files can hold passwords.
+                    // The export says what is wrong with them.
                 }
             }
 
@@ -176,10 +201,10 @@ public sealed class AppExporter(
         }
     }
 
-    /// <summary>Writes the exported app and returns its folder. After a failure or a cancel nothing of it is left.</summary>
+    /// <summary>Writes the exported app. After a failure or a cancel nothing of it is left.</summary>
     /// <param name="progress">From 0 to 1.</param>
     /// <exception cref="ExportException">Something the user can change.</exception>
-    public Task<string> ExportAsync(ExportPlan plan, ExportChoice choice, AppWindowSettings window, IProgress<double>? progress = null, CancellationToken ct = default) => Task.Run(async () =>
+    public Task<MadeApp> ExportAsync(ExportPlan plan, ExportChoice choice, AppWindowSettings window, IProgress<double>? progress = null, CancellationToken ct = default) => Task.Run(async () =>
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(choice);
@@ -212,9 +237,16 @@ public sealed class AppExporter(
                 await copy.FileAsync(file.Source, Path.Combine(options.VaultDirectory, file.Target), ct).ConfigureAwait(false);
             }
 
-            foreach (ExportFile file in plan.Deployed.Files)
+            long packedBytes = 0;
+            HashSet<string> secrets = new(StringComparer.OrdinalIgnoreCase);
+            foreach (DeployedVersion version in plan.Deployed.Versions)
             {
-                await copy.FileAsync(file.Source, Path.Combine(data, file.Target), ct).ConfigureAwait(false);
+                DeployVersion packed = await PackAsync(version, Path.Combine(data, version.Target), copy, secrets, ct).ConfigureAwait(false);
+                packedBytes += packed.StoredBytes;
+                CanvasItem card = plan.Pad.Cards.First(c => c.Id == version.Card);
+                DeployElementCore core = DeployElementCore.Load(card.TextContent);
+                core.Put(core.Find(version.Project)! with { Versions = [packed] });
+                card.UpdateText(core.Save(), clock.UtcNow);
             }
 
             foreach ((Guid card, Func<bool, DeployVariables> of) in plan.Variables.Cards)
@@ -232,7 +264,11 @@ public sealed class AppExporter(
             ct.ThrowIfCancellationRequested();
             await MoveAsync(making, result, ct).ConfigureAwait(false);
             progress?.Report(1);
-            return result;
+            return new MadeApp(result, copy.Written + packedBytes, packedBytes, [.. secrets.Except(plan.Deployed.Secrets, StringComparer.OrdinalIgnoreCase)]);
+        }
+        catch (DeployException ex)
+        {
+            throw new ExportException(ex.Message, ex);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -243,6 +279,38 @@ public sealed class AppExporter(
             await RemoveAsync(making).ConfigureAwait(false);
         }
     }, ct);
+
+    /// <summary>Makes one file of a version, or copies it when it is one already. Its files are read once: for the zip file, its hash and the names of secrets.</summary>
+    /// <returns>As it is in the export.</returns>
+    private async Task<DeployVersion> PackAsync(DeployedVersion version, string folder, Copying copy, HashSet<string> secrets, CancellationToken ct)
+    {
+        using IDisposable? held = deployed?.Hold(version.Card, version.Project, version.Version.Id);
+        string from = version.Version.FilesIn(version.Folder), to = Path.Combine(folder, VersionZip.FileName);
+        if (!Path.Exists(from))
+        {
+            throw new ExportException($"“{version.Name}” was published again or deleted meanwhile. Close this window, and export again.");
+        }
+
+        Directory.CreateDirectory(folder);
+        if (version.Version.Packed is not null)
+        {
+            await copy.FileAsync(from, to, ct, isPublished: true).ConfigureAwait(false);
+            using VersionZip zip = VersionZip.Open(new FileStream(to, FileMode.Open, FileAccess.Read, FileShare.Read), version.Version);
+            foreach (PackedEntry file in zip.Entries.Where(e => !e.IsFolder))
+            {
+                ct.ThrowIfCancellationRequested();
+                Look(file.Path, file.Bytes, () => new StreamReader(zip.OpenFile(file.Path)!).ReadToEnd());
+            }
+
+            return version.Version;
+        }
+
+        PackResult made = VersionZip.Pack(version.Folder, to, (path, content) => Look(path, content.Length, () => new StreamReader(new MemoryStream(content.ToArray())).ReadToEnd()), copy.Add, ct);
+        return made.Files == 0 ? throw new ExportException($"“{version.Name}” has no files. Publish it again, and then export.")
+            : version.Version with { Bytes = made.Bytes, Files = made.Files, Packed = made.Packed };
+
+        void Look(string path, long length, Func<string> read) => secrets.UnionWith(PublishedSite.SecretsIn(path, length, version.IsApp, read));
+    }
 
     /// <summary>The folder the app gets, when there is nothing with its name yet.</summary>
     public string PlaceOf(ExportChoice choice)
@@ -415,8 +483,11 @@ public sealed class AppExporter(
         private long _done;
         private int _percent;
 
+        /// <summary>Without the published files.</summary>
+        public long Written { get; private set; }
+
         /// <summary>The content only: no dates, no owner and no mark of where it came from.</summary>
-        public async Task FileAsync(string source, string target, CancellationToken ct)
+        public async Task FileAsync(string source, string target, CancellationToken ct, bool isPublished = false)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             await using var from = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -426,13 +497,19 @@ public sealed class AppExporter(
             while ((read = await from.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
             {
                 await to.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                _done += read;
-                int percent = (int)Math.Min(99, _done * 100 / Math.Max(1, total));
-                if (percent > _percent)
-                {
-                    _percent = percent;
-                    progress?.Report(percent / 100.0);
-                }
+                Written += isPublished ? 0 : read;
+                Add(read);
+            }
+        }
+
+        public void Add(long bytes)
+        {
+            _done += bytes;
+            int percent = (int)Math.Min(99, _done * 100 / Math.Max(1, total));
+            if (percent > _percent)
+            {
+                _percent = percent;
+                progress?.Report(percent / 100.0);
             }
         }
     }

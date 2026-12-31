@@ -346,7 +346,7 @@ public sealed class VariableSetter(IVariableStore store, IIisVariables iis, IWin
         {
             return AppVariableScan.Read(project.Kind, project.Source, project.Folder, ct);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DeployException)
         {
             return Unknown(project.Kind);
         }

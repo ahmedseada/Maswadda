@@ -6,6 +6,7 @@ using Maswadda.App.Controls;
 using Maswadda.App.Elements;
 using Maswadda.App.ViewModels;
 using Maswadda.Application.Models;
+using Maswadda.Application.Deploy;
 using Maswadda.Domain.Enums;
 using Maswadda.Tests.AppWindows;
 using Maswadda.Tests.Elements;
@@ -133,7 +134,7 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
 
         (ExportAsAppWindow, ExportAsAppViewModel, List<double>) New(Func<CancellationToken, Task<ExportPlan>> read)
         {
-            var model = new ExportAsAppViewModel("Home", false, new ExportServices(read, (_, _, _, _) => Task.FromResult(string.Empty), rig.NewFolder("Place"), () => null, _ => { }, ex => Assert.Fail(ex.ToString())));
+            var model = new ExportAsAppViewModel("Home", false, new ExportServices(read, (_, _, _, _) => Task.FromResult(new MadeApp(string.Empty, 0, 0, [])), rig.NewFolder("Place"), () => null, _ => { }, ex => Assert.Fail(ex.ToString())));
             var made = new ExportAsAppWindow(model);
             var seen = new List<double>();
             made.SizeChanged += (_, e) => seen.Add(e.NewSize.Height);
@@ -242,7 +243,7 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
         foreach (string theme in (string[])["Light", "Dark"])
         {
             rig.Theme = theme;
-            var dialog = new ExportAsAppViewModel("Company server", false, new ExportServices(_ => Task.FromResult(plan), (_, _, _, _) => Task.FromResult(string.Empty), @"D:\Apps", () => null, _ => { }, ex => Assert.Fail(ex.ToString())));
+            var dialog = new ExportAsAppViewModel("Company server", false, new ExportServices(_ => Task.FromResult(plan), (_, _, _, _) => Task.FromResult(new MadeApp(string.Empty, 0, 0, [])), @"D:\Apps", () => null, _ => { }, ex => Assert.Fail(ex.ToString())));
             var window = new ExportAsAppWindow(dialog);
             await window.OpenAsync();
             await AppWindowRig.UntilAsync(() => dialog.IsReady, "the plan");
@@ -252,6 +253,48 @@ public sealed class ExportWindowTests(ITestOutputHelper output)
             await HiddenDesktop.SettleAsync();
             CardPictures.Save((FrameworkElement)window.Content, $"wired-export-{theme}", 2);
             window.Close();
+        }
+    });
+
+    /// <summary>What the dialog says about the published files of a Deploy card, before and after packing them.</summary>
+    [Fact]
+    public void Pictures_OfThePublishedFiles() => Run(async rig =>
+    {
+        await rig.NewAsync(CanvasItemType.Text, "tea", "Shopping");
+        ExportPlan plan = await ActivatorUtilities.CreateInstance<AppExporter>(rig.AppServices).PlanAsync(AppTarget.Pad(rig.Pad.Id));
+        DeployedVersion Published(string name, long bytes, int files, PackedFiles? packed) => new(Guid.NewGuid(), Guid.NewGuid(), name, true, new DeployVersion("v", default, "", bytes, files, packed), "", "");
+        ExportPlan open = plan with { Deployed = new DeployedFiles([Published("Shop", 90_000_000, 4_200, null), Published("Admin", 31_000_000, 812, null)], ["appsettings.json › ConnectionStrings:Shop"]) };
+        ExportPlan packed = plan with { Deployed = new DeployedFiles([Published("Shop", 90_000_000, 4_200, new PackedFiles("", 50_000_000))], []) };
+        foreach (string theme in (string[])["Light", "Dark"])
+        {
+            rig.Theme = theme;
+            (ExportAsAppWindow window, ExportAsAppViewModel dialog) = await ShowAsync(open, new MadeApp(@"D:\Apps\Company server", 290_000_000, 68_000_000, [@"config\mail.json"]));
+            Assert.StartsWith("up to ", dialog.SmallSize, StringComparison.Ordinal);
+            Assert.StartsWith("The published files go along as one zip file for each project: 5,012 files, ", dialog.DeployedText, StringComparison.Ordinal);
+            Assert.Null(dialog.PackedText);
+            CardPictures.Save((FrameworkElement)window.Content, $"zip-export-{theme}", 2);
+            await dialog.ExportCommand.ExecuteAsync(null);
+            Assert.Contains("The 5,012 published files are in 2 zip files, ", dialog.PackedText, StringComparison.Ordinal);
+            Assert.Contains(@"config\mail.json", dialog.FoundText, StringComparison.Ordinal);
+            await HiddenDesktop.SettleAsync();
+            CardPictures.Save((FrameworkElement)window.Content, $"zip-export-done-{theme}", 2);
+            window.Close();
+        }
+
+        (ExportAsAppWindow last, ExportAsAppViewModel again) = await ShowAsync(packed, new MadeApp("", 0, 50_000_000, []));
+        Assert.DoesNotContain("up to", again.SmallSize, StringComparison.Ordinal);
+        Assert.Null(again.FoundText);
+        last.Close();
+
+        async Task<(ExportAsAppWindow, ExportAsAppViewModel)> ShowAsync(ExportPlan what, MadeApp made)
+        {
+            var dialog = new ExportAsAppViewModel("Company server", true, new ExportServices(_ => Task.FromResult(what), (_, _, _, _) => Task.FromResult(made), @"D:\Apps", () => null, _ => { }, ex => Assert.Fail(ex.ToString())));
+            var window = new ExportAsAppWindow(dialog);
+            await window.OpenAsync();
+            await AppWindowRig.UntilAsync(() => dialog.IsReady, "the plan");
+            await Task.Delay(200);
+            await HiddenDesktop.SettleAsync();
+            return (window, dialog);
         }
     });
 

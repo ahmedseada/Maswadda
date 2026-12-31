@@ -54,13 +54,12 @@ public static partial class AppVariableScan
     private static readonly HashSet<string> OfBuild = new(StringComparer.OrdinalIgnoreCase) { "NODE_ENV", "MODE", "DEV", "PROD", "SSR", "BASE_URL", "CI", "npm_package_version", "npm_package_name" };
 
     /// <param name="source">The project's folder or file; empty when it is not on this computer. Of a .NET project only its launchSettings.json is read, for values.</param>
-    /// <param name="folder">The published files; null when there are none yet.</param>
-    public static AppVariables Read(DeployKind kind, string source, string? folder, CancellationToken ct = default)
+    /// <param name="published">The folder or zip file of the published files; null when there are none yet.</param>
+    public static AppVariables Read(DeployKind kind, string source, string? published, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         var found = new Found(ct);
         PublishPlan? plan = PlanOf(source, ct);
-        folder = folder is not null && Directory.Exists(folder) ? folder : null;
         if (kind == DeployKind.Static)
         {
             return OfPages(found, plan);
@@ -68,9 +67,10 @@ public static partial class AppVariableScan
 
         string? note = AppVariables.NotPublished;
         bool isUnsure = true;
-        if (folder is not null)
+        using PublishedFiles? files = PublishedFiles.Open(published);
+        if (files is not null)
         {
-            note = Published(found, folder);
+            note = Published(found, files);
             isUnsure = note is not null || found.HasLeftOut;
         }
 
@@ -80,33 +80,33 @@ public static partial class AppVariableScan
         }
 
         found.Add(VariableRules.Environment, "ASP.NET Core");
-        return new AppVariables(found.All(), found.Launch, found.Own, [.. new[] { folder, plan?.Folder }.OfType<string>().SelectMany(EnvironmentsIn).Append("Production").Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)], AtBuild: false, note) { IsUnsure = isUnsure };
+        return new AppVariables(found.All(), found.Launch, found.Own, [.. EnvironmentsIn((files?.Top ?? []).Concat(plan is null ? [] : Directory.EnumerateFiles(plan.Folder, "appsettings.*.json"))).Append("Production").Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)], AtBuild: false, note) { IsUnsure = isUnsure };
     }
 
-    private static string? Published(Found found, string folder)
+    private static string? Published(Found found, PublishedFiles files)
     {
         string? note = null;
-        string[] apps = [.. Directory.EnumerateFiles(folder, "*.runtimeconfig.json").Select(f => Path.GetFileName(f)[..^".runtimeconfig.json".Length])];
+        string[] apps = [.. files.Top.Where(f => f.EndsWith(".runtimeconfig.json", StringComparison.OrdinalIgnoreCase)).Select(f => f[..^".runtimeconfig.json".Length])];
         HashSet<string> programs = new(apps.Select(a => a + ".dll"), StringComparer.OrdinalIgnoreCase);
         foreach (string app in apps)
         {
-            programs.UnionWith(ProjectsIn(Path.Combine(folder, app + ".deps.json")));
+            programs.UnionWith(ProjectsIn(files, app + ".deps.json"));
         }
 
-        string[] there = [.. programs.Select(p => Path.Combine(folder, Path.GetFileName(p))).Where(File.Exists)];
+        string[] there = [.. programs.Select(p => Path.GetFileName(p)).Where(p => files.LengthOf(p) is not null)];
         if (there.Length == 0)
         {
             note = "Its program is one file, so its code can't be looked into. Add the names below that it reads.";
         }
 
-        string[] small = [.. there.Where(p => found.MayRead(p, MaxProgram))];
+        string[] small = [.. there.Where(p => found.MayRead(files.LengthOf(p)!.Value, MaxProgram))];
         found.HasLeftOut = small.Length < there.Length;
-        foreach (string file in Directory.EnumerateFiles(folder).Where(IsSetting))
+        foreach (string file in files.Top.Where(IsSetting))
         {
-            Setting(found, file);
+            Setting(found, files, file);
         }
 
-        foreach (ReadName read in ProgramVariables.Read(small, found.Ct).Where(r => !r.IsKey || !found.Settings.Contains(r.Name)))
+        foreach (ReadName read in ProgramVariables.Read([.. small.Select(p => (p, (Func<Stream>)(() => files.OpenFile(p))))], found.Ct).Where(r => !r.IsKey || !found.Settings.Contains(r.Name)))
         {
             found.Add(read.Name, read.Program, read.OnlyWindows);
         }
@@ -115,21 +115,22 @@ public static partial class AppVariableScan
     }
 
     /// <summary>The app's own libraries: those that the list beside the program calls projects.</summary>
-    private static List<string> ProjectsIn(string file)
+    private static List<string> ProjectsIn(PublishedFiles files, string file)
     {
         List<string> own = [];
-        if (!File.Exists(file) || new FileInfo(file).Length > 16 * MaxText)
+        if (files.LengthOf(file) is null or > 16 * MaxText)
         {
             return own;
         }
 
         try
         {
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(file));
+            using Stream stream = files.OpenFile(file);
+            using JsonDocument document = JsonDocument.Parse(stream);
             HashSet<string> projects = [.. document.RootElement.GetProperty("libraries").EnumerateObject().Where(l => l.Value.TryGetProperty("type", out JsonElement type) && type.ValueEquals("project")).Select(l => l.Name)];
             foreach (JsonProperty library in document.RootElement.GetProperty("targets").EnumerateObject().SelectMany(t => t.Value.EnumerateObject()).Where(l => projects.Contains(l.Name)))
             {
-                own.AddRange(library.Value.TryGetProperty("runtime", out JsonElement files) ? files.EnumerateObject().Select(f => f.Name) : []);
+                own.AddRange(library.Value.TryGetProperty("runtime", out JsonElement programs) ? programs.EnumerateObject().Select(f => f.Name) : []);
             }
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -170,10 +171,9 @@ public static partial class AppVariableScan
             && !name.EndsWith(".endpoints.json", StringComparison.OrdinalIgnoreCase) && !VariableRules.Same(name, "launchSettings.json") && !name.StartsWith("package", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void Setting(Found found, string file)
+    private static void Setting(Found found, PublishedFiles files, string name)
     {
-        string name = Path.GetFileName(file);
-        if (found.Text(file) is not { } text)
+        if (found.Text(files.LengthOf(name)!.Value, () => files.ReadText(name)) is not { } text)
         {
             return;
         }
@@ -267,7 +267,8 @@ public static partial class AppVariableScan
         }
     }
 
-    private static IEnumerable<string> EnvironmentsIn(string folder) => Directory.EnumerateFiles(folder, "appsettings.*.json").Select(f => Path.GetFileName(f)["appsettings.".Length..^".json".Length]).Where(PublishPlan.IsPlainName);
+    private static IEnumerable<string> EnvironmentsIn(IEnumerable<string> files) => files.Select(f => Path.GetFileName(f))
+        .Where(f => f.StartsWith("appsettings.", StringComparison.OrdinalIgnoreCase) && f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && f.Length > "appsettings..json".Length).Select(f => f["appsettings.".Length..^".json".Length]).Where(PublishPlan.IsPlainName);
 
     private static IEnumerable<string> Files(Found found, string folder)
     {
@@ -339,10 +340,9 @@ public static partial class AppVariableScan
 
         public IReadOnlyList<NeededVariable> All() => [.. _names.Select(n => new NeededVariable(n.Key, n.Value) { OnlyWindows = _onlyWindows.GetValueOrDefault(n.Key) }).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase)];
 
-        public bool MayRead(string file, long most)
+        public bool MayRead(long length, long most)
         {
             ct.ThrowIfCancellationRequested();
-            long length = new FileInfo(file).Length;
             if (length > most || _read + length > MaxAll)
             {
                 return false;
@@ -352,11 +352,13 @@ public static partial class AppVariableScan
             return true;
         }
 
-        public string? Text(string file)
+        public string? Text(string file) => Text(new FileInfo(file).Length, () => File.ReadAllText(file));
+
+        public string? Text(long length, Func<string> read)
         {
             try
             {
-                return MayRead(file, MaxText) ? File.ReadAllText(file) : null;
+                return MayRead(length, MaxText) ? read() : null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

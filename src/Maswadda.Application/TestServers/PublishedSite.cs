@@ -96,32 +96,35 @@ public sealed partial record PublishedSite(string Folder, IReadOnlyList<SiteFile
         foreach (SiteFile file in Files)
         {
             ct.ThrowIfCancellationRequested();
-            if (CredentialFileDetector.Detect(file.Path) is not null)
-            {
-                found.Add(file.Path);
-                continue;
-            }
-
-            string name = Path.GetFileName(file.Path);
-            if (file.Length is 0 or > MaxSettings || !SettingTypes.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)
-                || name.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase) || name.EndsWith(Runtime, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            string text = File.ReadAllText(Path.Combine(Folder, file.Path));
-            List<string> names = App is not null && !file.Path.Contains(Path.DirectorySeparatorChar) && Path.GetExtension(name).Equals(".json", StringComparison.OrdinalIgnoreCase) ? SecretNames(text) : [];
-            if (names.Count > 0)
-            {
-                found.AddRange(names.Select(n => $"{file.Path} › {n}"));
-            }
-            else if (CredentialFileDetector.Detect(file.Path, text) is not null)
-            {
-                found.Add(file.Path);
-            }
+            found.AddRange(SecretsIn(file.Path, file.Length, App is not null, () => File.ReadAllText(Path.Combine(Folder, file.Path))));
         }
 
         return found;
+    }
+
+    /// <summary>What <see cref="FindSecrets"/> says about one file.</summary>
+    /// <param name="path">From the published folder.</param>
+    /// <param name="isOfApp">Of an ASP.NET Core app, whose settings are at the top.</param>
+    /// <param name="read">Its text; only asked when it can be a settings file.</param>
+    public static IReadOnlyList<string> SecretsIn(string path, long length, bool isOfApp, Func<string> read)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(read);
+        if (CredentialFileDetector.Detect(path) is not null)
+        {
+            return [path];
+        }
+
+        string name = Path.GetFileName(path);
+        if (length is 0 or > MaxSettings || !SettingTypes.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)
+            || name.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase) || name.EndsWith(Runtime, StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        string text = read();
+        List<string> names = isOfApp && !path.Contains(Path.DirectorySeparatorChar) && Path.GetExtension(name).Equals(".json", StringComparison.OrdinalIgnoreCase) ? SecretNames(text) : [];
+        return names.Count > 0 ? [.. names.Select(n => $"{path} › {n}")] : CredentialFileDetector.Detect(path, text) is not null ? [path] : [];
     }
 
     /// <summary>
