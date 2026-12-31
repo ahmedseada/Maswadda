@@ -168,6 +168,11 @@ internal sealed partial class PretendIis : IIisManager
         return _states[request.ProjectId] = new(DeployState.Running, null, request.Version.Id, new Uri(IisPlaces.AddressOf(site.Bindings, request.Target.Path)));
     }
 
+    /// <summary>What the helper says about the folders; the card shows it as it is.</summary>
+    public Func<string, DeployTarget, string?, DeployFolderAnswer> Folders { get; set; } = (name, target, folder) => new(folder is { Length: > 0 } ? folder : $@"C:\inetpub\wwwroot{target.Path.Replace('/', '\\')}\{name}");
+
+    public Task<DeployFolderAnswer> FindFolderAsync(Guid projectId, string name, DeployTarget target, string? folder = null, CancellationToken ct = default) => Task.FromResult(Folders(name, target, folder));
+
     public Task<DeployStatus> SwitchAsync(Guid projectId, string versionId, CancellationToken ct = default)
     {
         Note($"switch {versionId}");

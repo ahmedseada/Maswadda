@@ -65,6 +65,9 @@ public sealed partial class HelperIisManager(HelperFolder helper) : IIisManager,
     public Task<DeployStatus> DeployAsync(DeployRequest request, IProgress<string>? steps = null, CancellationToken ct = default) =>
         AskAsync<DeployStatus>(new DeployCommand.Deploy(request), steps, ct);
 
+    public Task<DeployFolderAnswer> FindFolderAsync(Guid projectId, string name, DeployTarget target, string? folder = null, CancellationToken ct = default) =>
+        AskAsync<DeployFolderAnswer>(new DeployCommand.FindFolder(projectId, name, target, folder), null, ct);
+
     public Task<DeployStatus> SwitchAsync(Guid projectId, string versionId, CancellationToken ct = default) =>
         AskAsync<DeployStatus>(new DeployCommand.Switch(projectId, versionId), null, ct);
 

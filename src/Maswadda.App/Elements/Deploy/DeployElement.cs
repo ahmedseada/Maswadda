@@ -833,6 +833,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
         }
 
         InstalledProject? before = runs.InstalledOf(project.Id);
+        string? folder = ElementCore.IisFolderOf(project);
         bool isDone = await runs.RunAsync(project.Id, DeployState.Deploying, async (run, ct) =>
         {
             string from = runs.FilesOf(Id, project.Id, version) ?? string.Empty;
@@ -869,7 +870,7 @@ public sealed partial class DeployElementViewModel : CoreElementViewModel<Deploy
             }
 
             IReadOnlyList<VariableChange> variables = await DeployVariablesAsync(project, runs, ct).ConfigureAwait(false);
-            runs.Keep(project.Id, await iis.DeployAsync(new DeployRequest(project.Id, project.Name, project.Kind, version, from, place.Target, variables), steps, ct).ConfigureAwait(false));
+            runs.Keep(project.Id, await iis.DeployAsync(new DeployRequest(project.Id, project.Name, project.Kind, version, from, place.Target, variables, folder), steps, ct).ConfigureAwait(false));
         });
         await LookAfterAsync(DeployReach.OfProject(project.Id, before?.LivePool, place.Target.Pool));
         return isDone;
